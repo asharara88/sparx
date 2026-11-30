@@ -107,7 +107,8 @@ export function milkTab(day: unknown): boolean {
  * with Meals a switch away once the child eats; the picture stays the milk's drop. On Meals,
  * with the meal's bowl, where the day says no milk is stored: only a child of 12 months or
  * more has such a day, and that child eats. (The tab bar cannot see the entry types: in a home
- * with the Meal type switched off, Meals sends the tap on to the Milk screen.)
+ * with the Meal type switched off as well, Meals is drawn with nothing to log, so the tab
+ * never lands on a closed Milk screen.)
  */
 export function feedingTab(day: unknown): { href: "/baby/milk" | "/baby/meals"; icon: "droplet" | "bowl" } {
   return milkTab(day) ? { href: "/baby/milk", icon: "droplet" } : { href: "/baby/meals", icon: "bowl" };
