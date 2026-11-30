@@ -72,6 +72,11 @@ const pressed = async (group) => (await p.locator(`#day-form [role=group][aria-l
 const choose = (group, words) => p.locator(`#day-form [role=group][aria-label="${group}"]`).getByRole("button", { name: words, exact: true }).click();
 const rows = async () => (await p.locator(".log-card .log-row-name").allInnerTexts()).map((s) => s.trim());
 const tabs = async () => p.locator("nav.tabbar a").evaluateAll((as) => as.map((a) => (a.innerText || a.getAttribute("aria-label") || "").trim()));
+// Where the Feeding tab goes: Milk, or Meals in a home whose day says no milk is stored.
+const feeding = async () => {
+  const a = p.locator("nav.tabbar a", { hasText: "Feeding" });
+  return (await a.count()) ? a.first().getAttribute("href") : null;
+};
 const save = async () => {
   await Promise.all([p.waitForURL((u) => new URL(u).pathname === "/", { timeout: 60_000 }), p.locator(".bottom-action button[type=submit]").click()]);
   await p.waitForLoadState("networkidle");
@@ -107,9 +112,14 @@ await shot("day-first");
 await save();
 check(calls.includes("subject_day_save"), "Save calls subject_day_save");
 check(JSON.stringify(await rows()) === JSON.stringify(["Meal", "Sleep", "Diaper", "Milk"]), "Home's four rows are Meal, Sleep, Diaper, Milk", await rows());
-check((await tabs()).length === 4 && !(await tabs()).includes("Milk"), "the tab bar has four tabs and no Milk", await tabs());
+check((await tabs()).length === 5 && (await tabs()).includes("Feeding") && (await feeding()) === "/baby/meals", "with no stored milk the Feeding tab opens on Meals", { tabs: await tabs(), href: await feeding() });
 check(!/Set up Rima's day|Look at her day/.test(await p.locator("main").innerText()), "Home no longer offers the day");
 await shot("home-saved");
+// Feeding in a home that stores no milk: Meals alone, no switch to a half that is not there.
+await p.goto(base + "/baby/meals", { waitUntil: "networkidle" });
+check((await p.locator("h1").first().innerText()).trim() === "Meals" && (await p.locator("main nav.segmented").count()) === 0, "Meals has no Milk | Meals switch there", await p.locator("h1").first().innerText());
+check((await p.locator('nav.tabbar a[aria-current="page"]').innerText()).trim() === "Feeding" && (await p.getByRole("button", { name: "Log a meal" }).count()) === 1, "the Feeding tab is lit on Meals, with Log a meal");
+await shot("meals-alone");
 
 // ---- 4. From About the child: the saved answers, then milk and diapers not logged.
 await p.goto(base + "/baby?tab=about", { waitUntil: "networkidle" });

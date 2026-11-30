@@ -20,6 +20,8 @@ import { napPattern } from "@/lib/child-insights";
 import { dayFacts, dayPlan, readDay } from "@/lib/day";
 import { possessive } from "@/lib/names";
 import { Icon } from "@/components/Icon";
+import { FeedingSwitch } from "@/components/FeedingSwitch";
+import { eatsNow } from "@/lib/food-day";
 
 export const dynamic = "force-dynamic";
 
@@ -88,10 +90,13 @@ export default async function MilkPage() {
   const safeMl = safeFridgeMl(milk.bottles);
   const lasts = forecastHint(milkForecast(safeMl, history), safeMl, tz);
   // DESIGN.md, "Milk": what is in the fridge and freezer as lists, the plan only on a day
-  // someone is away, the rest folded, "Put a bottle away" at the bottom.
+  // someone is away, the rest folded, "Put a bottle away" at the bottom. It is the Milk half of
+  // the Feeding tab (30 November): once the child eats, Milk | Meals crosses to her meals.
   return (
     <div className="flex flex-col gap-4">
       <PageHeader title="Milk" large />
+      {/* Not where the day says no milk is stored: Meals has no switch back to a half that is gone. */}
+      {!closed && summary.ok && eatsNow(stage, summary) && <FeedingSwitch current="milk" />}
       {away && plan.milkNotices && <FridgePlan milk={milk} lastFeedAt={lastFeedAt} backAtIso={backAt} bottleMl={lastBottleMl} timezone={tz} name={mama?.name ?? "Mama"} milkClock={plan.milkClock} />}
       {plan.milkNotices && <ThawReminder milk={milk} entries={history} timezone={tz} opts={thaw} />}
       <MilkStash data={milk} timezone={tz} />

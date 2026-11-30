@@ -33,7 +33,7 @@ the log cannot. Nothing from before a family joined is called missing.**
 | Milk after the first birthday | A drink with meals: no clock, no "feed due", no counts, in every home, Lana's from 6 June 2027. A family can keep the feed clock (step 2). |
 | Does Home change by itself? | No. Alarms stop by themselves; rows and tabs move only when the family changes "{Name}'s day". |
 | A toddler's four rows | Meal, Sleep, Diaper or Potty, Milk. Medicine, then Note, take a slot the family does not use. |
-| The Milk tab | Only in a home that stores milk. Otherwise four tabs. |
+| The Feeding tab | Milk and Meals (Mido, 30 November; until then it was the Milk tab, gone where no milk is stored). Milk has its half only in a home that stores milk; in any other home Feeding is the meals. |
 | Vaccines from before a family joined | A dose whose window closed before the family joined sits in a closed fold, "From before {Name} was on elnunu", marked "not recorded", never overdue; a dose dated shortly before joining stays "due" and never turns red. Step 2 adds one question ("had them all": shown as given, date not recorded) and "we follow another card" (no due dates worked out). |
 | Potty | Its own entry (Wee, Poo, Tried, Accident), offered from 18 months, only in homes that turn it on. |
 | Who changes a child's day | Parents (admins). |

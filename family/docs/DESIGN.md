@@ -32,9 +32,10 @@ From top to bottom, always in this order:
 2. **The content**, one column, the full width of the phone less a 20 px margin each side.
 3. **The main action**, if the screen has one, as one wide button at the bottom, just above
    the tab bar, where the thumb already is ("Put a bottle away", "+ Log", "Save").
-4. **The tab bar**: Home, the child, a round ＋ (log), Milk, More. Four tabs, without Milk, only
-   where the child's day says no milk is stored (`milkTab` in `lib/day.ts`, 23 November); nothing
-   takes its place, and `/baby/milk` then lights the child's tab. Nothing else is fixed to the
+4. **The tab bar**: Home, the child, a round ＋ (log), Feeding, More. Feeding is the milk and
+   the meals (30 November; the tab was "Milk", and was gone where no milk is stored). It opens
+   on Milk, or on Meals where the child's day says no milk is stored (`feedingTab` in
+   `lib/day.ts`), and both screens light it. Nothing else is fixed to the
    screen but **the helper's button** (Mido, 12 November): round, plum, above the tab bar on the
    right, on every screen but Home (its "Tell me" is in the log card), the helper's own screen,
    the family chat and More (its helper rows come first). It opens the helper in a sheet over the
@@ -268,13 +269,13 @@ Three levels, no more.
 |---|---|---|
 | **Now** | Home | Her state (the next-nap window while awake, the running time while asleep or feeding); the one thing that matters now; the four log rows. |
 | **Today** | The child's page | Today / Week / About her. Today: the totals strip and every entry as a list, "+ Log" at the bottom for anything less common than the four. |
-| **Deeper** | Milk, More | Milk: the fridge and freezer as two cards that open to their bottles. More: one grouped list: Family (chat, members and who's here, calendar, notes, audit log), The helper (ask, what it remembers: suggestions to keep or drop first, then one line to teach it, then the list; what it can do), You (settings). Health and growth live under About her on the child's page. |
+| **Deeper** | Feeding, More | Feeding: Milk (the fridge and freezer as two cards that open to their bottles) and, once she eats, Meals a day at a time. More: one grouped list: Family (chat, members and who's here, calendar, notes, audit log), The helper (ask, what it remembers: suggestions to keep or drop first, then one line to teach it, then the list; what it can do), You (settings). Health and growth live under About her on the child's page. |
 
-The bottom bar has Home, the child, a round **＋** in the middle, Milk and More (Huckleberry's
+The bottom bar has Home, the child, a round **＋** in the middle, Feeding and More (Huckleberry's
 centre button). ＋ opens the child's log sheet (every kind of entry, *From earlier*) from any
 screen: in place on Home and the child's page, so it never moves the person; from anywhere else
 on the child's page, and closing the sheet goes back (13 November, `lib/log-bus.ts`). Its rows
-use Home's line icons and names. Chat and Calendar live in More. Simple mode has no Milk. Home does not repeat the
+use Home's line icons and names. Chat and Calendar live in More. Simple mode has no Feeding. Home does not repeat the
 bottom bar as a grid of tiles.
 
 ### Home
@@ -519,8 +520,9 @@ day"), one white card with a row per question, Save as the bottom button. No hel
   **Stored milk**: Yes · No; with bottles in stock it is not asked, and the row says
   "Stored milk: 4 bottles in Milk." and opens Milk.
 - Under a chosen answer, one muted line only where the answer changes a screen ("Milk is
-  logged. Nothing is due.", "No milk row on Home.", "No nap window and no nap reminder.", "No
-  Milk tab and no Pump in the + menu.", "Sleep between these is the night, on past days too.").
+  logged. Nothing is due.", "No milk row on Home.", "No nap window and no nap reminder.",
+  "Feeding shows meals only. No Pump in the + menu.", "Sleep between these is the night, on
+  past days too.").
 - The answers come filled in (`suggestDay`): a saved day as it is; else from the last week
   where three or more of its days have entries; else by age. Milk is never pre-set to "On a
   clock", and bedtime is never guessed from the log (a guessed time saved unseen would
@@ -548,6 +550,53 @@ here means nothing to do now (rule 7).
 Handover is its own screen (`/baby/handover`); old links to the Patterns, Handover and Ask
 tabs go to Week, that screen and Ask.
 
+### Feeding (`/baby/milk`, `/baby/meals`)
+
+Mido, 30 November: "change milk to feeding and add meals there plus the milk as is inside".
+He had started Lana's first foods and her meals had no place of their own: a row on Home, a
+card below it, rows in the day's list. The fourth tab is now **Feeding**: two screens that
+are one place, as Feeds and Sleep are.
+
+- **Milk | Meals**, a segmented control of two links under the title (`FeedingSwitch`). It is
+  drawn only where both halves have a place: Milk where milk is stored (`milkTab`), Meals once
+  the child eats (`eatsNow` in `lib/food-day.ts`: the home has the Meal type, and she is of
+  the age to eat or a meal was already logged). A baby who does not eat yet has the Milk
+  screen as it always was, with no switch. A child whose day says no milk is stored has Meals
+  alone: the tab opens on it, and the Milk screen, still there for a bag left in the stash,
+  draws no switch either.
+- **Milk** is the screen below, unchanged. Each half keeps its own title ("Milk", "Meals"),
+  as Feeds and Sleep do; the tab's word is the place, the title is the half.
+- **Meals** has the Feeds section's frame, top to bottom: the switch; on today, one button,
+  **Log a meal**, which opens Home's meal sheet over this screen (`LanaNow` with
+  `section="meal"`, so the taps and Undo are Home's own); the day pager (today and the six
+  days before, a swipe); today's card (how many meals, with what is usual at her age under
+  12 months; the week's new foods; the allergens she has had; the last reaction), which is
+  Home's Food card without its title, since the pager says "Today"; that day's meals, a tap
+  opens one to fix or delete; and **The week**, folded: each earlier day that had a meal, with
+  how many and what was eaten ("2 meals · carrot, lentils"). A day with no meal has no row,
+  and with none in the week there is no fold. A day before today is for reading and fixing:
+  no button, and no card (the card's lists are the week's as it stands now, not that day's),
+  only its meals, or "None logged that day."
+- The address `/baby/meals` goes to Milk for a child who does not eat yet, in a home with
+  the Meal type switched off, and for a baby under the age to eat whose only meal was deleted.
+  Only where Milk has no half either (no milk stored and the Meal type off) Meals is drawn
+  all the same, with nothing to log: the tab opens there, and a closed Milk screen would be a
+  dead end.
+- Messages that send someone to the stash still say "Milk" ("add the bottle on Milk"): it
+  is that screen's name, under Feeding.
+
+The tab keeps the milk's drop (the meal's bowl where it opens on Meals); the word is always
+Feeding. Three things carry nearly the same word, and each is its own: the **Feeding** tab is
+the milk kept and the meals eaten; the **Feeds** section (every breastfeed and bottle, beside
+Sleep) stays where it was, reached from Home; and "Feeding" on Home's state card is a feed
+running now, which opens Feeds. Meals is reached from the tab; Home's Food today card does
+not open it.
+
+As an admin at 390 px, two meals today and three earlier in the week (blocks · numbers ·
+words · screens): Meals 7 · 5 · 52 · 1; Milk 6 · 6 · 26 · 1 → 7 · 6 · 28 · 1 (the switch).
+Phone checks pass at 390 and 320 px; "Feeding" fits the bar's fifth at 320 px. Meals makes 3
+database calls (the speed check holds it to 4).
+
 ### Milk
 
 Fridge and Freezer are one card each, closed, saying how many and how much ("2 bottles ·
@@ -566,7 +615,8 @@ is a fold. Pumping is a bar like Fridge and Freezer (`FoldLink`: "Pumping · 250
 opens Home's day cards; the forecast bar gives its answer in the hint ("Fridge lasts · till Sat").
 From 12 months, in a home with no bottle in stock and no pump in 14 days, neither the fold nor
 the bar shows, and a toddler's Milk screen never says supply is lower than last week.
-Where the child's day says no milk is stored, the tab is gone and "Put a bottle away" gives way
+Where the child's day says no milk is stored, Feeding opens on Meals and has no switch to
+Milk; on this screen "Put a bottle away" gives way
 to one line that leads a parent to the day and tells anyone else whom to ask; a bag already in
 the stash can still be used or binned. Nothing new goes into the stash while the answer is No.
 
@@ -989,7 +1039,7 @@ Use these; extend one before adding a new one, and add any new one here.
 | Bottom button | `.bottom-action` around a `.btn-lg` | The screen's one main action | Last thing on the page; held just above the tab bar while the page scrolls; on a short screen it rests at the bottom by the thumb, not mid-screen (13 November: Milk, the nanny's Today). |
 | Log row | `.log-row` in `LanaNow` | The four things logged most | Icon, name, how long ago and one detail; a round `.round-go` on the right, sized in rem so large text grows it; the row opens its sheet. Solid ▶ and the dark ■ (`.round-go-stop`) act at once; a soft ＋ (`.round-go-open`) opens the sheet. Tint = the feature. |
 | Big timer | `.big-timer` | Start or end something now, in a timer sheet and the Sleep section | One per sheet, 188 px round, tinted; clock times for "it already happened" under a `.divider-label`. There is one Sleep timer (`LanaNow`'s): Home draws it in the sheet, the Sleep section on the screen. |
-| Segmented control | `.segmented` | Two ways of the same entry (Breast / Bottle); two sections that are one place (`SectionSwitch`: Feeds / Sleep) | Two or three words; the chosen one raised. Made of links when it changes the page. |
+| Segmented control | `.segmented` | Two ways of the same entry (Breast / Bottle); two sections that are one place (`SectionSwitch`: Feeds / Sleep; `FeedingSwitch`: Milk / Meals) | Two or three words; the chosen one raised. Made of links when it changes the page. |
 | Pager | `Pager` (`DayPager` for days), `DaySwipe`, `lib/day-nav.ts`, `stretchNav` in `lib/leaps.ts` | One of a row of screens: the day a section shows, the stretch Week by week shows, the day on the child's Today tab, the chart Trends shows | A name over a smaller line between two arrows; a swipe does the same; the arrow at either end is faint and does nothing (the child's Today tab has no first day). Which one is in the address (`?day=`, `?stretch=`, `?d=`, `?chart=`); the one the screen opens on has none. A step replaces the address, so the header's Back leaves the screen in one tap. |
 | Day bar | `DayBar` (draws with `SleepBar`) | One day from midnight to midnight on a section | Sleep and feeds on one bar; `lead` says which the screen is about and draws the other faint. No numbers on it: the times are in the list. Not on Home. |
 | Stop button | `.btn-stop` | Ending a timer from a wide button | The dark square's colours, the same on every screen; start wears the feature's own colour. |

@@ -89,7 +89,7 @@ export interface SubjectName {
   /**
    * "{Name}'s day" as stored, when it counts (from 12 months, read whole, saved at that age);
    * null otherwise and for a member who may not view the child. Absent from older sessions.
-   * Read it through lib/day.ts (milkTab), never key by key.
+   * Read it through lib/day.ts (milkTab, feedingTab), never key by key.
    */
   day?: unknown;
 }

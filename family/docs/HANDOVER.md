@@ -158,8 +158,15 @@ Done and live:
   (`effort_totals`, `lib/effort.ts`), with a line on Home for three days at each monthly
   birthday. A breastfeed and a pump count for whoever saved them, everything else for whoever
   had the child (`attributed_to`, which `care_entry_log` sets from the "with ..." switch). Still to come: ticks for looking after herself, a weekly recap and surprises.
+- Feeding (30 November): the fourth tab is "Feeding" (it was "Milk"). Two screens that are
+  one place: Milk (`/baby/milk`, unchanged) and Meals (`/baby/meals`, new: her meals a day at
+  a time, a Log a meal button, the week's foods), with a Milk | Meals switch once the child
+  eats. A home whose day says no milk is stored has the tab too, opening on Meals
+  (`feedingTab` in `lib/day.ts`).
+- The coach plan (27 November): a plan the helper offers and the family starts is a row of
+  the child's Today tab ("Coach plan · day 3 of 7"), no longer inside Week's "Coming up".
 - Speed (25 November): a second weekly workflow (`speed-check.yml`, Mondays) serves a
-  production build with the demo home and runs `scripts/speed-check.mjs`. It reads ten
+  production build with the demo home and runs `scripts/speed-check.mjs`. It reads eleven
   everyday screens and four taps against budgets written in that file: database calls and
   JavaScript per screen (exact figures, so creep shows), time to paint, time blocked, layout
   shift and time to answer a tap (on a page with the processor slowed four times). One issue
@@ -229,7 +236,7 @@ Done and live:
   on the day it was given. `home_summary` leaves out an entry type whose `settings.needs` the
   day has not turned on (none exists yet; Potty will be the first). `milk_add`, the one way
   a bottle enters the stash, refuses while the day says no milk is stored, so a screen opened
-  before a parent answered cannot leave stock the Milk tab no longer shows. The helper keeps two
+  before a parent answered cannot leave stock the tab bar no longer leads to. The helper keeps two
   type lists: `types` for new entries, `allTypes` for labels and edits of saved ones.
   `scripts/walk/` holds the side-by-side walk that shows a change leaves Lana's home alone,
   `scripts/day-scenario.mjs` signs a 13-month-old up and reads Home after each save, and

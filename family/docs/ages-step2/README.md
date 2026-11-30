@@ -23,6 +23,9 @@ and Story from the month a family joined.
   candidates for parents (the other parent's night, after "entries to check"; her own
   question, last but the pumping nudge): `DESIGN.md`, "Cheers and shared nights". A member
   row's account link can no longer be changed by a signed-in role (`members_keep_account`).
+- **The Milk tab is the Feeding tab** (30 November): Milk | Meals, and a home whose day says
+  no milk is stored has it too, opening on Meals (`feedingTab` in `lib/day.ts`; `DESIGN.md`,
+  "Feeding"). Where the spec says the Milk tab leaves, read: Feeding opens on Meals.
 - **The screens moved on.** The spec was written against main 201d654. #159 to #168 redrew Home
   (the strip holds three counts, a More sheet), Feeds and Sleep (one day at a time), Week, Trends
   and the child's page, set new budgets in `DESIGN.md` and added the weekly speed check. The

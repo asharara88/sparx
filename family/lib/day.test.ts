@@ -7,7 +7,7 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { bandOf, dayFacts, dayOffer, dayPlan, homeRows, loggedDays, milkTab, pottyCount, readDay, suggestDay, typesForDay, typesOn, type DayFacts, type SavedDay } from "./day.ts";
+import { bandOf, dayFacts, dayOffer, dayPlan, feedingTab, homeRows, loggedDays, milkTab, pottyCount, readDay, suggestDay, typesForDay, typesOn, type DayFacts, type SavedDay } from "./day.ts";
 import { defaultNaps, pumpingActive, stageOf } from "./stage.ts";
 import { loggedLately } from "./logged.ts";
 import { napPattern } from "./child-insights.ts";
@@ -267,7 +267,7 @@ test("a count needs its kind logged lately: saving the suggested day brings back
   assert.deepEqual(dayPlan(day({ milk: "off", diapers: "off" }), AGE, BUSY).kinds, { feeds: false, diapers: false, naps: true });
 });
 
-test("stored milk: the answer keeps the tab; the notices stop 14 days after the last pump with nothing in stock", () => {
+test("stored milk: the answer keeps Milk's half of Feeding; the notices stop 14 days after the last pump with nothing in stock", () => {
   const yes = day({ stores_milk: true });
   const quiet = dayPlan(yes, 400, facts({ lastPumpAt: iso(at(-15, "09:00")) }));
   assert.deepEqual([quiet.storesMilk, quiet.milkNotices, quiet.on.pump], [true, false, true]);
@@ -277,6 +277,12 @@ test("stored milk: the answer keeps the tab; the notices stop 14 days after the 
   // The answer no: no notice and no Pump, whatever an older build put in the stash.
   const no = dayPlan(day({ stores_milk: false }), 400, facts({ inStock: true, lastPumpAt: iso(at(0, "06:00")) }));
   assert.deepEqual([no.storesMilk, no.milkNotices, no.on.pump], [false, false, false]);
+  // The Milk screen is "closed" (plan.saved, not storesMilk) exactly where the tab bar's milkTab is
+  // false, so the Milk | Meals switch is there on both halves or on neither.
+  for (const d of [yes, day({ stores_milk: false }), null]) {
+    const plan = dayPlan(d, 400, facts());
+    assert.equal(milkTab(d), !(plan.saved && !plan.storesMilk), JSON.stringify(d));
+  }
 });
 
 test("the clock needs a feed logged lately: no 'Feed due now' from last week", () => {
@@ -525,6 +531,13 @@ test("milkTab: gone only when a readable day says no milk is stored", () => {
   assert.equal(milkTab(day({ stores_milk: false })), false);
   assert.equal(milkTab(stored({ stores_milk: true })), true);
   for (const d of [undefined, null, "x", 0, [], {}, stored({ v: 2, stores_milk: false }), stored({ milk: "x", stores_milk: false }), stored({ naps: 3, stores_milk: false }), { stores_milk: false }]) assert.equal(milkTab(d), true, JSON.stringify(d));
+});
+
+test("feedingTab: on Milk wherever milk has a place, on Meals where the day says none is stored", () => {
+  assert.deepEqual(feedingTab(stored({ stores_milk: true })), { href: "/baby/milk", icon: "droplet" });
+  assert.deepEqual(feedingTab(stored({ stores_milk: false })), { href: "/baby/meals", icon: "bowl" });
+  // No day, or one that does not read (a baby's home, an older session): Milk, as the tab always was.
+  for (const d of [undefined, null, {}, stored({ v: 2, stores_milk: false }), { stores_milk: false }]) assert.equal(feedingTab(d).href, "/baby/milk", JSON.stringify(d));
 });
 
 test("pottyCount: a wee or a poo counts, a try or an accident does not", () => {

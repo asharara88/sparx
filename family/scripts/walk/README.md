@@ -16,7 +16,7 @@ alone (see `docs/AGES.md`, "Each step is ... checked the same way").
   `WALK_ROUTES=/,/baby` limits the routes. `FORCE=1` rebuilds the two apps.
 - What is captured, per person and side, under `$WALK_OUT/runs/<label>/` (default
   `/tmp/elnunu-walk`): each route's visible text, each of Home's row sheets opened by a tap, the +
-  sheet, and the tab bar on Home, the child's page and Milk.
+  sheet, and the tab bar on Home, the child's page, Milk and Meals.
 - `judge.py` prints: for each toddler home, each false alarm found on the old side and whether it
   is gone; for Lana's home, every page that differs (lines that differ only by a "minutes ago"
   count are set aside and counted); any page that failed. `JUDGE_DIFF_ALL=1` diffs the toddler
