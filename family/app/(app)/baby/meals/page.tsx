@@ -31,7 +31,9 @@ export const dynamic = "force-dynamic";
  * A day before today is its meals alone: the card's lists are the week's as it stands now.
  * A child who does not eat yet (lib/food-day.ts `eatsNow`) has no Meals: the address goes to
  * Milk. So does a home with the Meal type switched off, and a baby not yet of the age to eat
- * whose only meal was deleted.
+ * whose only meal was deleted. Only where Milk has no half either (the day says no milk is
+ * stored, and the Meal type is off) the screen is drawn all the same, with nothing to log:
+ * the tab opens here, and sending it on to a Milk screen that is closed would be a dead end.
  */
 export default async function MealsPage({ searchParams }: { searchParams: Promise<{ day?: string | string[] }> }) {
   const supabase = await createClient();
@@ -47,12 +49,15 @@ export default async function MealsPage({ searchParams }: { searchParams: Promis
   const now = Date.now();
   const stage = stageFor(summary.subject.birth_date, now, tz);
   const mealType = summary.types.find((t) => t.key === "meal");
-  if (!mealType || !eatsNow(stage, summary)) redirect("/baby/milk");
+  // Milk has its half unless the child's day says no milk is stored: the rule the tab bar follows.
+  const age = summary.subject.birth_date ? ageDays(summary.subject.birth_date, today) : null;
+  const milk = milkTab(readDay(summary.subject.settings, age, summary.subject.birth_date));
+  if (milk && (!mealType || !eatsNow(stage, summary))) redirect("/baby/milk");
   const canAdd = can(me, "lana", "add");
   // Today and the six days before: the pager's reach, and the week the card's lists are read from.
   const { data: listData } = await supabase.rpc("care_entries_list", { p_subject_id: summary.subject.id, p_from: dayRange(addDays(today, -6), tz).from, p_to: new Date(now + 3_600_000).toISOString() });
   const entries = ((listData as { entries?: EntryRow[] } | null)?.entries ?? []) as EntryRow[];
-  const meals = entries.filter((e) => e.type_id === mealType.id);
+  const meals = mealType ? entries.filter((e) => e.type_id === mealType.id) : [];
   const range = dayRange(nav.day, tz);
   const [dayFrom, dayTo] = [Date.parse(range.from), Date.parse(range.to)];
   const dayMeals = meals.filter((e) => Date.parse(e.occurred_at) >= dayFrom && Date.parse(e.occurred_at) < dayTo).sort((x, y) => Date.parse(y.occurred_at) - Date.parse(x.occurred_at));
@@ -61,15 +66,12 @@ export default async function MealsPage({ searchParams }: { searchParams: Promis
     meals,
     Array.from({ length: 6 }, (_, i) => addDays(today, -(i + 1))).map((d) => ({ day: d, fromMs: Date.parse(dayRange(d, tz).from), toMs: Date.parse(dayRange(d, tz).to) })),
   );
-  // Milk has its half unless the child's day says no milk is stored: the rule the tab bar follows.
-  const age = summary.subject.birth_date ? ageDays(summary.subject.birth_date, today) : null;
-  const milk = milkTab(readDay(summary.subject.settings, age, summary.subject.birth_date));
 
   return (
     <div className="flex flex-col gap-4">
       <PageHeader title="Meals" large />
       {milk && <FeedingSwitch current="meals" />}
-      {canAdd && nav.isToday && (
+      {canAdd && nav.isToday && mealType && (
         <LanaNow section="meal" subject={summary.subject} types={summary.types} ongoing={summary.ongoing} recent={entries} timezone={tz} clockIso={new Date(now).toISOString()} defaultMilk={null} lastFeedMethod={null} />
       )}
       <DayPager base="/baby/meals" nav={nav} today={today} />

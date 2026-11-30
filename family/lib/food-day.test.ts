@@ -31,6 +31,7 @@ test("eatsNow: the Meal type, and the age to eat or a meal already logged", () =
   assert.equal(eatsNow({ solids: false }, { types, last: { "lana.meal": { occurred_at: "2026-12-01T08:00:00Z" } } }), true, "a first taste before six months counts");
   assert.equal(eatsNow(null, { types, last: {} }), false, "no birth date, nothing logged");
   assert.equal(eatsNow({ solids: true }, { types: [{ key: "feed" }], last: {} }), false, "a home with the Meal type off");
+  assert.equal(eatsNow({ solids: false }, { types: [{ key: "feed" }], last: { "lana.meal": {} } }), false, "the Meal type off, whatever was logged before");
 });
 
 test("mealsByDay: only days with a meal, each food once in the order eaten", () => {
@@ -43,6 +44,8 @@ test("mealsByDay: only days with a meal, each food once in the order eaten", () 
     m("2026-12-07T09:00:00Z", { food: "" }),
     m("2026-12-10T09:00:00Z", { food: "Banana" }),
   ], days);
+  // A meal at midnight belongs to the day that starts then, not to the one that ends.
+  assert.deepEqual(mealsByDay([m("2026-12-09T00:00:00Z", { food: "Pear" })], days).map((d) => d.day), ["d-1"]);
   assert.deepEqual(got, [
     { day: "d-1", fromMs: day - D, toMs: day, count: 3, foods: ["carrot", "lentils"] },
     { day: "d-3", fromMs: day - 3 * D, toMs: day - 2 * D, count: 1, foods: [] },

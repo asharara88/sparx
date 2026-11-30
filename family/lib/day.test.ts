@@ -277,6 +277,12 @@ test("stored milk: the answer keeps Milk's half of Feeding; the notices stop 14 
   // The answer no: no notice and no Pump, whatever an older build put in the stash.
   const no = dayPlan(day({ stores_milk: false }), 400, facts({ inStock: true, lastPumpAt: iso(at(0, "06:00")) }));
   assert.deepEqual([no.storesMilk, no.milkNotices, no.on.pump], [false, false, false]);
+  // The Milk screen is "closed" (plan.saved, not storesMilk) exactly where the tab bar's milkTab is
+  // false, so the Milk | Meals switch is there on both halves or on neither.
+  for (const d of [yes, day({ stores_milk: false }), null]) {
+    const plan = dayPlan(d, 400, facts());
+    assert.equal(milkTab(d), !(plan.saved && !plan.storesMilk), JSON.stringify(d));
+  }
 });
 
 test("the clock needs a feed logged lately: no 'Feed due now' from last week", () => {

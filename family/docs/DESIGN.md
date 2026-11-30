@@ -579,6 +579,11 @@ are one place, as Feeds and Sleep are.
   only its meals, or "None logged that day."
 - The address `/baby/meals` goes to Milk for a child who does not eat yet, in a home with
   the Meal type switched off, and for a baby under the age to eat whose only meal was deleted.
+  Only where Milk has no half either (no milk stored and the Meal type off) Meals is drawn
+  all the same, with nothing to log: the tab opens there, and a closed Milk screen would be a
+  dead end.
+- Messages that send someone to the stash still say "Milk" ("add the bottle on Milk"): it
+  is that screen's name, under Feeding.
 
 The tab keeps the milk's drop (the meal's bowl where it opens on Meals); the word is always
 Feeding. Three things carry nearly the same word, and each is its own: the **Feeding** tab is
