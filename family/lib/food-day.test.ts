@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { foodDay } from "./food-day.ts";
+import { eatsNow, foodDay, mealsByDay } from "./food-day.ts";
 
 const day = Date.parse("2026-12-10T00:00:00Z");
 const m = (iso: string, payload: Record<string, unknown>) => ({ occurred_at: iso, payload });
@@ -22,4 +22,30 @@ test("today's meals, new foods this week (newest first, once each), allergens in
 
 test("no meals: zeros and nothing to list", () => {
   assert.deepEqual(foodDay([], day, day + 86_400_000), { today: 0, newThisWeek: [], allergens: [], reaction: null });
+});
+
+test("eatsNow: the Meal type, and the age to eat or a meal already logged", () => {
+  const types = [{ key: "feed" }, { key: "meal" }];
+  assert.equal(eatsNow({ solids: true }, { types, last: {} }), true);
+  assert.equal(eatsNow({ solids: false }, { types, last: {} }), false, "a young baby with no meal logged");
+  assert.equal(eatsNow({ solids: false }, { types, last: { "lana.meal": { occurred_at: "2026-12-01T08:00:00Z" } } }), true, "a first taste before six months counts");
+  assert.equal(eatsNow(null, { types, last: {} }), false, "no birth date, nothing logged");
+  assert.equal(eatsNow({ solids: true }, { types: [{ key: "feed" }], last: {} }), false, "a home with the Meal type off");
+});
+
+test("mealsByDay: only days with a meal, each food once in the order eaten", () => {
+  const D = 86_400_000;
+  const days = [1, 2, 3].map((n) => ({ day: `d-${n}`, fromMs: day - n * D, toMs: day - (n - 1) * D }));
+  const got = mealsByDay([
+    m("2026-12-09T12:00:00Z", { food: "Lentils" }),
+    m("2026-12-09T08:00:00Z", { food: "Carrot" }),
+    m("2026-12-09T17:00:00Z", { food: "carrot " }),
+    m("2026-12-07T09:00:00Z", { food: "" }),
+    m("2026-12-10T09:00:00Z", { food: "Banana" }),
+  ], days);
+  assert.deepEqual(got, [
+    { day: "d-1", fromMs: day - D, toMs: day, count: 3, foods: ["carrot", "lentils"] },
+    { day: "d-3", fromMs: day - 3 * D, toMs: day - 2 * D, count: 1, foods: [] },
+  ]);
+  assert.deepEqual(mealsByDay([], days), [], "no meals, no rows");
 });

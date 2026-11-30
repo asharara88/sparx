@@ -22,7 +22,7 @@ const DIAPERS: [DayAnswers["diapers"], string][] = [
 ];
 const STORED: [boolean, string, string][] = [
   [true, "Yes", "Pumped milk in the fridge or freezer."],
-  [false, "No", "No Milk tab and no Pump in the + menu."],
+  [false, "No", "Feeding shows meals only. No Pump in the + menu."],
 ];
 
 /** One question: its name, the answers as a segmented control, and the chosen answer's line. */

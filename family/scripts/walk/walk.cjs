@@ -19,7 +19,7 @@ const PEOPLE = {
 // The carer and the simple-screen member of Noor's home exist only with DAYS=1 (toddler_days.sql).
 const who = process.argv.slice(3).length ? process.argv.slice(3) : Object.keys(PEOPLE).filter((k) => process.env.DAYS || !["noorcarer", "noorsimple"].includes(k));
 const ROUTES = (process.env.WALK_ROUTES ? process.env.WALK_ROUTES.split(",") : [
-  "/", "/baby", "/baby?tab=week", "/baby?tab=about", "/baby/milk", "/baby/sleep", "/baby/feed", "/baby/trends",
+  "/", "/baby", "/baby?tab=week", "/baby?tab=about", "/baby/milk", "/baby/meals", "/baby/sleep", "/baby/feed", "/baby/trends",
   // Trends is one chart a screen since 25 November: the four that carry the rules by age and by sex
   // (a chart the child has none of opens the first one).
   "/baby/trends?chart=age", "/baby/trends?chart=feeds", "/baby/trends?chart=diapers", "/baby/trends?chart=weight",
@@ -79,7 +79,7 @@ const text = (page) => page.evaluate(() => (document.querySelector("main") ?? do
       }
       // The tab bar (on Home and on the child's page) and the + sheet: they sit outside <main>.
       try {
-        for (const [at, r] of [["home", "/"], ["baby", "/baby"], ["milk", "/baby/milk"]]) {
+        for (const [at, r] of [["home", "/"], ["baby", "/baby"], ["milk", "/baby/milk"], ["meals", "/baby/meals"]]) {
           await page.goto(base + r, { waitUntil: "networkidle", timeout: 120_000 });
           const bar = page.locator("nav.tabbar");
           const tabs = (await bar.count()) ? await bar.locator("a").evaluateAll((as) => as.map((a) => `${(a.innerText || a.getAttribute("aria-label") || "").trim()}${a.getAttribute("aria-current") ? " *" : ""}`).join(" | ")) : "(no tab bar)";

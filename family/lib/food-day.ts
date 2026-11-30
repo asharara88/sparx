@@ -48,3 +48,32 @@ export function foodDay(meals: MealRow[], dayStartMs: number, dayEndMs: number):
     reaction: r ? { food: clean(r.payload.food).toLowerCase() || "a meal", reaction: clean(r.payload.reaction).toLowerCase(), at: r.occurred_at } : null,
   };
 }
+
+/**
+ * Meals have a place on screen (the Meals half of the Feeding tab): the home has the Meal
+ * type, and the child is of the age to eat (lib/stage, `solids`) or a meal was already
+ * logged. Home's Food card asks the same of the age and the log.
+ */
+export function eatsNow(stage: { solids: boolean } | null, summary: { types: { key: string }[]; last: Record<string, unknown> }): boolean {
+  return summary.types.some((t) => t.key === "meal") && (!!stage?.solids || !!summary.last["lana.meal"]);
+}
+
+/**
+ * The days before today that had a meal, for the Meals screen's week: how many, and what was
+ * eaten, each food once in the order eaten. `days` are the days to list, each with its own
+ * start and end (the home's calendar is the caller's to work out); a day with no meal has no
+ * row, so a family that does not log meals reads nothing, not a column of zeros.
+ */
+export function mealsByDay<D extends { fromMs: number; toMs: number }>(meals: MealRow[], days: D[]): (D & { count: number; foods: string[] })[] {
+  return days
+    .map((d) => {
+      const own = meals.filter((m) => Date.parse(m.occurred_at) >= d.fromMs && Date.parse(m.occurred_at) < d.toMs).sort((a, b) => Date.parse(a.occurred_at) - Date.parse(b.occurred_at));
+      const foods: string[] = [];
+      for (const m of own) {
+        const food = clean(m.payload.food).toLowerCase();
+        if (food && !foods.includes(food)) foods.push(food);
+      }
+      return { ...d, count: own.length, foods };
+    })
+    .filter((d) => d.count > 0);
+}

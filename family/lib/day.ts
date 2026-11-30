@@ -32,7 +32,7 @@ export interface SavedDay {
   /** Naps a day. */
   naps: 0 | 1 | 2;
   diapers: "diapers" | "both" | "potty" | "off";
-  /** Pumped milk is kept in the fridge or freezer: the Milk tab and Pump. */
+  /** Pumped milk is kept in the fridge or freezer: Milk under the Feeding tab, and Pump. */
   stores_milk: boolean;
 }
 
@@ -93,12 +93,24 @@ export function readDay(settings: unknown, ageDays: number | null, birthDate: st
 }
 
 /**
- * The tab bar's Milk tab: gone only when a readable day says no milk is stored. `day` is
- * me().subjects[].day, which the database has already held against the child's age; the tab
- * bar cannot see the stash, so it follows the answer alone.
+ * Milk has its place under the Feeding tab: gone only when a readable day says no milk is
+ * stored. `day` is me().subjects[].day, which the database has already held against the
+ * child's age; the tab bar cannot see the stash, so it follows the answer alone.
  */
 export function milkTab(day: unknown): boolean {
   return shapeOf(day)?.stores_milk !== false;
+}
+
+/**
+ * The tab bar's Feeding tab (Mido, 30 November: "Milk" became "Feeding", with the meals beside
+ * the milk): where a tap lands and its picture. On Milk wherever milk has a place (`milkTab`),
+ * with Meals a switch away once the child eats; the picture stays the milk's drop. On Meals,
+ * with the meal's bowl, where the day says no milk is stored: only a child of 12 months or
+ * more has such a day, and that child eats. (The tab bar cannot see the entry types: in a home
+ * with the Meal type switched off, Meals sends the tap on to the Milk screen.)
+ */
+export function feedingTab(day: unknown): { href: "/baby/milk" | "/baby/meals"; icon: "droplet" | "bowl" } {
+  return milkTab(day) ? { href: "/baby/milk", icon: "droplet" } : { href: "/baby/meals", icon: "bowl" };
 }
 
 /** What a screen knows when it asks for the plan. Every time is ISO or null for never. */
@@ -178,7 +190,7 @@ export interface DayPlan {
   diapers: SavedDay["diapers"] | null;
   /** Milk feeds have a next-due time. With a day: the answer is the clock and a feed was logged lately. */
   milkClock: boolean;
-  /** Milk is stored: the Milk tab, Pump in the + menu, the sheet's stash options. With a day, the answer. */
+  /** Milk is stored: Milk under the Feeding tab, Pump in the + menu, the sheet's stash options. With a day, the answer. */
   storesMilk: boolean;
   /** The stored-milk notices speak (thaw, fridge low, the fridge plan, the countdown, the pumping nudge, the helper's "milk kept"). */
   milkNotices: boolean;
@@ -283,7 +295,7 @@ export function dayPlan(day: SavedDay | null, ageDays: number | null, f: DayFact
     diapers,
     milkClock,
     storesMilk: d.stores_milk,
-    // The answer keeps the tab; the notices still stop 14 days after the last pump with nothing in stock.
+    // The answer keeps Milk's half of the Feeding tab; the notices still stop 14 days after the last pump with nothing in stock.
     milkNotices: d.stores_milk && (f.inStock || pumping),
     rows: homeRows(d, ageDays, f),
     // A drink has no count on the strip: no feeds cell without the clock.

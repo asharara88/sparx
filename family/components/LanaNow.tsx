@@ -67,10 +67,10 @@ export function LanaNow({
   /** Home's "Tell me" bar, at the bottom of the log card. */
   tell?: React.ReactNode;
   /** On a section (24 November), in place of Home's rows. "feed": the two buttons, or the feed
-   *  that is running. "sleep": the Sleep timer itself, on the screen. The sheet, the taps, Undo
-   *  and Recent are Home's own, so logging there works as it does on Home and nobody leaves
-   *  the section to log. */
-  section?: "feed" | "sleep" | null;
+   *  that is running. "sleep": the Sleep timer itself, on the screen. "meal" (30 November, the
+   *  Meals screen): one button. The sheet, the taps, Undo and Recent are Home's own, so logging
+   *  there works as it does on Home and nobody leaves the section to log. */
+  section?: "feed" | "sleep" | "meal" | null;
 }) {
   const me = useMe();
   const router = useRouter();
@@ -506,6 +506,11 @@ export function LanaNow({
         </div>
       )}
       {section === "sleep" && <div className="flex flex-col gap-3">{sleepBody(true)}</div>}
+      {section === "meal" && mealType && (
+        <button type="button" className="btn btn-primary btn-lg" disabled={!canAdd} onClick={() => openSheet("meal")}>
+          Log a meal
+        </button>
+      )}
       {section === "feed" && !feedEntry && (
         <div className={`grid ${breastfeeds ? "grid-cols-2" : "grid-cols-1"} gap-2`} role="group" aria-label="Log a feed">
           {breastfeeds && (
