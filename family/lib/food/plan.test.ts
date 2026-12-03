@@ -1,0 +1,434 @@
+/**
+ * The week's plan (lib/food/plan.ts): what is stored reads back or reads as nothing, a week
+ * of rows by her age, "logged" from the log, the next planned meal, and what one tap on
+ * Log it may write. The recipe case uses a made-up recipe: no recipe ships with this file.
+ */
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { logsRow, MEAL_WORDS, mayAdd, nextPlanned, PLAN_BABY_ROWS_MAX, PLAN_MEALS_MAX, planDone, planDoneDay, plannedNew, plannedWords, planRows, planWeek, prefill, readPlan, withMeal, type MealPlan, type PlanMeal, type PlanRecipe } from "./plan.ts";
+import { foodLog, type LogMeal } from "./log.ts";
+import { eatsNow, type MealRow } from "../food-day.ts";
+import { ageInDays, isToddler, stageFor, stageOf } from "../stage.ts";
+import { addDays, fromLocalInput } from "../time.ts";
+
+const TZ = "Asia/Dubai";
+const TODAY = "2026-12-02"; // a Wednesday
+const OPTIONS = ["None", "Egg", "Peanut", "Milk", "Wheat", "Fish", "Sesame", "Tree nuts", "Soy", "Shellfish"];
+const EMPTY: MealPlan = { v: 1, days: {} };
+
+let ids = 0;
+const at = (daysAgo: number, hhmm = "12:00") => fromLocalInput(`${addDays(TODAY, -daysAgo)}T${hhmm}`, TZ);
+const meal = (daysAgo: number, hhmm: string, payload: Record<string, unknown>): LogMeal => ({ id: `m${++ids}`, occurred_at: at(daysAgo, hhmm), payload: { new_food: "No", allergen: "None", reaction: "None", ...payload } });
+/** A meal of today, as the day's list holds it. */
+const ate = (payload: Record<string, unknown>): MealRow => meal(0, "12:00", payload);
+/** settings.meal_plan as subject_meal_plan_save writes it, beside the keys a child's settings already hold. */
+const stored = (days: unknown, over: Record<string, unknown> = {}) => ({ night_from: "19:30", night_to: "06:30", meal_plan: { v: 1, days, saved_at: "2026-12-01T08:12:00Z", saved_by: "m1", ...over } });
+const read = (days: unknown, recipeRows = false) => readPlan(stored(days), TODAY, { recipeRows });
+/** The clock her log is read at: noon on the home's today. */
+const NOW = Date.parse(at(0, "12:00"));
+
+// ---- what is stored -----------------------------------------------------------------------------
+
+test("a broken settings reads as no plan", () => {
+  const good = { [TODAY]: [{ food: "Carrot mash" }] };
+  assert.deepEqual(read(good), { v: 1, days: { [TODAY]: [{ food: "Carrot mash" }] } }, "the same days, whole, read back");
+  const broken: unknown[] = [
+    null, undefined, "plan", 7, true, [], {},
+    { meal_plan: null }, { meal_plan: "x" }, { meal_plan: 7 }, { meal_plan: [] }, { meal_plan: [{ v: 1, days: good }] },
+    { meal_plan: { days: good } }, { meal_plan: { v: 2, days: good } }, { meal_plan: { v: "1", days: good } },
+    { meal_plan: { v: 1 } }, { meal_plan: { v: 1, days: null } }, { meal_plan: { v: 1, days: "x" } }, { meal_plan: { v: 1, days: [[{ food: "Carrot mash" }]] } },
+  ];
+  for (const settings of broken) assert.deepEqual(readPlan(settings, TODAY, { recipeRows: true }), EMPTY, JSON.stringify(settings) ?? "undefined");
+  for (const today of ["", "today", "2026-12-32", "02/12/2026"]) assert.deepEqual(readPlan(stored(good), today, { recipeRows: true }), EMPTY, `today "${today}"`);
+});
+
+test("a broken day or meal reads as nothing, and what is good beside it is kept", () => {
+  const days: [string, unknown][] = [
+    ["a key that is no date", { tomorrow: [{ food: "Pear" }] }],
+    ["a 13th month", { "2026-13-01": [{ food: "Pear" }] }],
+    ["a 32nd day", { "2026-12-32": [{ food: "Pear" }] }],
+    ["a day that is no list", { [TODAY]: { food: "Pear" } }],
+    ["a day that is text", { [TODAY]: "Pear" }],
+    ["a cleared day", { [TODAY]: null }],
+    ["an empty day", { [TODAY]: [] }],
+    ["a meal that is text", { [TODAY]: ["Pear"] }],
+    ["a meal that is null", { [TODAY]: [null] }],
+    ["a meal that is a list", { [TODAY]: [["Pear"]] }],
+    ["no food", { [TODAY]: [{ which: "Lunch" }] }],
+    ["an empty food", { [TODAY]: [{ food: "" }] }],
+    ["a food of spaces", { [TODAY]: [{ food: "   " }] }],
+    ["a food that is no text", { [TODAY]: [{ food: 7 }] }],
+    ["81 characters", { [TODAY]: [{ food: "x".repeat(81) }] }],
+    ["a recipe id with a capital", { [TODAY]: [{ food: "Pear", recipe: "Pear-mash" }] }],
+    ["a recipe id that is no text", { [TODAY]: [{ food: "Pear", recipe: 7 }] }],
+    ["allergen None", { [TODAY]: [{ food: "Pear", allergen: "None" }] }],
+    ["an empty allergen", { [TODAY]: [{ food: "Pear", allergen: " " }] }],
+    ["an allergen that is no text", { [TODAY]: [{ food: "Pear", allergen: ["Egg"] }] }],
+    ["a meal word that is not one of the three", { [TODAY]: [{ food: "Pear", which: "Snack" }] }],
+    ["a meal word in lower case", { [TODAY]: [{ food: "Pear", which: "lunch" }] }],
+  ];
+  for (const [why, d] of days) assert.deepEqual(read(d, true), EMPTY, why);
+  // One broken meal does not take the day with it, nor one broken day the week.
+  assert.deepEqual(read({ [TODAY]: [{ food: 7 }, { food: "Pear" }, "x"], tomorrow: [{ food: "Rice" }], [addDays(TODAY, 2)]: [{ food: "Rice" }] }, true), { v: 1, days: { [TODAY]: [{ food: "Pear" }], [addDays(TODAY, 2)]: [{ food: "Rice" }] } });
+});
+
+test("a good meal reads back with its four parts, trimmed, in the order of the day, four at most", () => {
+  const plan = read({ [TODAY]: [
+    { food: "  Pasta ", which: "Dinner" },
+    { food: "Banana" },
+    { food: "Toast fingers", allergen: " Wheat ", which: "Breakfast", note: "for Wafa" },
+    { food: "Test mash", recipe: "test-mash", which: "Lunch" },
+    { food: "A fifth" },
+  ] }, true);
+  assert.deepEqual(plan.days[TODAY], [
+    { food: "Toast fingers", allergen: "Wheat", which: "Breakfast" },
+    { food: "Test mash", recipe: "test-mash", which: "Lunch" },
+    { food: "Pasta", which: "Dinner" },
+    { food: "Banana" },
+  ], "Breakfast, Lunch, Dinner, then the rest as stored; a key that is not one of the four is not read");
+  assert.deepEqual(read({ [TODAY]: [{ food: "x".repeat(80) }] }).days[TODAY], [{ food: "x".repeat(80) }], "80 characters is a food");
+  assert.deepEqual(read({ [TODAY]: [{ food: "🥕".repeat(80) }] }).days[TODAY], [{ food: "🥕".repeat(80) }], "counted as the database counts them, by character");
+  assert.deepEqual(read({ [TODAY]: [{ food: "Pear", recipe: null, allergen: null, which: null }] }).days[TODAY], [{ food: "Pear" }]);
+  // A baby's two meals stay in the order a parent put them.
+  assert.deepEqual(read({ [TODAY]: [{ food: "Pear" }, { food: "Carrot mash" }] }).days[TODAY], [{ food: "Pear" }, { food: "Carrot mash" }]);
+});
+
+test("days before today are not shown", () => {
+  const plan = read({ [addDays(TODAY, -3)]: [{ food: "Old" }], [addDays(TODAY, -1)]: [{ food: "Yesterday" }], [TODAY]: [{ food: "Carrot mash" }], [addDays(TODAY, 1)]: [{ food: "Pear" }], [addDays(TODAY, 7)]: [{ food: "Next week" }] });
+  assert.deepEqual(Object.keys(plan.days), [TODAY, addDays(TODAY, 1), addDays(TODAY, 7)]);
+  const week = planWeek(plan, TODAY, 1, false);
+  assert.deepEqual(week.map((d) => d.date), [0, 1, 2, 3, 4, 5, 6].map((i) => addDays(TODAY, i)), "seven days, today first");
+  assert.deepEqual(week.map((d) => d.rows[0].meal?.food ?? null), ["Carrot mash", "Pear", null, null, null, null, null], "the eighth day waits its turn");
+  // Tomorrow, today's row is gone and the week has moved on.
+  const next = readPlan(stored({ [TODAY]: [{ food: "Carrot mash" }], [addDays(TODAY, 1)]: [{ food: "Pear" }] }), addDays(TODAY, 1), { recipeRows: false });
+  assert.deepEqual(planWeek(next, addDays(TODAY, 1), 1, false).map((d) => d.rows[0].meal?.food ?? null), ["Pear", null, null, null, null, null, null]);
+  assert.deepEqual(planWeek(plan, "today", 1, false), [], "no day to start from");
+});
+
+// ---- rows a day ---------------------------------------------------------------------------------
+
+// The days a month turns, as lib/stage.ts counts months (30.4375 days): 7 months is day 214, 10 is
+// day 305, 12 is day 366 (where isToddler turns). Each "less a day" is the day before.
+const M7 = 214;
+const M10 = 305;
+const M12 = 366;
+
+test("rows a day by age: 1 to start, 2 from 7 months, 3 from 10 months, 3 with the meal words from 12 months", () => {
+  assert.deepEqual([isToddler(M12 - 1), isToddler(M12)], [false, true], "12 months is the day stage.ts makes her a toddler");
+  assert.deepEqual([stageOf(273).band, stageOf(274).band], ["6-9", "9-12"], "and months are counted as stage.ts counts them");
+  const cases: [string, number | null, number, boolean][] = [
+    ["167 days", 167, 1, false],
+    ["168 days", 168, 1, false],
+    ["7 months less a day", M7 - 1, 1, false],
+    ["7 months", M7, 2, false],
+    ["10 months less a day", M10 - 1, 2, false],
+    ["10 months", M10, 3, false],
+    ["12 months less a day", M12 - 1, 3, false],
+    ["12 months", M12, 3, true],
+    ["24 months", 731, 3, true],
+    ["no birth date", null, 1, false],
+  ];
+  for (const [name, age, rows, toddler] of cases) {
+    assert.equal(planRows(age), rows, name);
+    const stage = age === null ? stageFor(null, Date.parse(at(0)), TZ) : stageOf(age);
+    assert.equal(stage.toddler, toddler, `${name}: her stage`);
+    const week = planWeek(EMPTY, TODAY, planRows(age), stage.toddler);
+    assert.equal(week.length, 7);
+    for (const d of week) assert.deepEqual(d.rows, Array.from({ length: rows }, (_, i) => ({ which: toddler ? MEAL_WORDS[i] : null, meal: null })), `${name}, ${d.date}`);
+  }
+  for (const age of [-3, NaN, Infinity]) assert.equal(planRows(age), 1, `${age}`);
+  // From a birth date on the home's calendar, as the page reads it: 7 months on the day stage.ts says.
+  const born = addDays(TODAY, -M7);
+  assert.equal(planRows(ageInDays(born, Date.parse(at(0, "00:00")), TZ)), 2, "7 months from the home's midnight");
+  assert.equal(planRows(ageInDays(born, Date.parse(at(1, "23:59")), TZ)), 1, "a minute before it, 7 months less a day");
+  assert.equal(planRows(ageInDays(null, Date.parse(at(0)), TZ)), 1);
+});
+
+test("a parent may still add a meal up to 3 a day under 12 months, 4 after", () => {
+  assert.equal(PLAN_BABY_ROWS_MAX, 3);
+  // The rows a day holds when "Add another meal" goes: the day filled one meal at a time.
+  const most = (age: number) => {
+    const toddler = stageOf(age).toddler;
+    for (let k = 0; k <= PLAN_MEALS_MAX; k++) {
+      const meals: PlanMeal[] = Array.from({ length: k }, (_, i) => ({ food: `Food ${i + 1}`, ...(toddler && i < MEAL_WORDS.length ? { which: MEAL_WORDS[i] } : {}) }));
+      const day = planWeek({ v: 1, days: k > 0 ? { [TODAY]: meals } : {} }, TODAY, planRows(age), toddler)[0];
+      if (!mayAdd(day, toddler)) return day.rows.length;
+    }
+    return -1;
+  };
+  assert.deepEqual([168, M7 - 1, M7, M10, M12 - 1, M12].map(most), [3, 3, 3, 3, 3, 4]);
+});
+
+test("one row a day, not a crash, for a baby of 150 days with a meal logged and for a child with no birth date", () => {
+  const types = [{ key: "feed" }, { key: "meal" }];
+  const logged = { types, last: { "lana.meal": { occurred_at: at(1) } } };
+  // 150 days: not yet of the age to eat, so her stage has no meals; Meals opens because one was logged.
+  const baby = stageOf(150);
+  assert.equal(baby.meals, null);
+  assert.equal(eatsNow(baby, logged), true);
+  assert.equal(planRows(150), 1);
+  // No birth date: the stage is taken as 120 days, and the plan has one row.
+  const unknown = stageFor(null, Date.parse(at(0)), TZ);
+  assert.equal(unknown.meals, null);
+  assert.equal(eatsNow(unknown, logged), true);
+  assert.equal(planRows(null), 1);
+  for (const [stage, rows] of [[baby, planRows(150)], [unknown, planRows(null)]] as const) {
+    const week = planWeek(read({ [addDays(TODAY, 2)]: [{ food: "Pear" }] }), TODAY, rows, stage.toddler);
+    assert.deepEqual(week.map((d) => d.rows), [0, 1, 2, 3, 4, 5, 6].map((i) => [{ which: null, meal: i === 2 ? { food: "Pear" } : null }]));
+  }
+  // A number that is no number of rows is one row.
+  for (const perDay of [0, -2, NaN, Infinity]) assert.equal(planWeek(EMPTY, TODAY, perDay, false)[0].rows.length, 1, `perDay ${perDay}`);
+  assert.equal(planWeek(EMPTY, TODAY, 2.9, false)[0].rows.length, 2);
+  assert.equal(planWeek(EMPTY, TODAY, 9, false)[0].rows.length, 4, "never more rows than a day can hold");
+});
+
+test("a parent's added meals show too, under 12 months in the order stored", () => {
+  const plan = read({ [TODAY]: [{ food: "Pear" }, { food: "Carrot mash" }], [addDays(TODAY, 1)]: [{ food: "Rice" }] });
+  const one = planWeek(plan, TODAY, 1, false);
+  assert.deepEqual(one[0].rows, [{ which: null, meal: { food: "Pear" } }, { which: null, meal: { food: "Carrot mash" } }], "one row a day, and the one she added");
+  assert.deepEqual(one[1].rows, [{ which: null, meal: { food: "Rice" } }]);
+  const two = planWeek(plan, TODAY, 2, false);
+  assert.deepEqual(two[1].rows, [{ which: null, meal: { food: "Rice" } }, { which: null, meal: null }], "two rows a day, one still empty");
+  // A meal word stored for a baby is not shown as one: under 12 months no meal word shows.
+  const worded = planWeek(read({ [TODAY]: [{ food: "Pear", which: "Lunch" }] }), TODAY, 1, false);
+  assert.deepEqual(worded[0].rows, [{ which: null, meal: { food: "Pear", which: "Lunch" } }]);
+});
+
+test("from 12 months the rows are Breakfast, Lunch and Dinner, and no meal is put under a word nobody chose", () => {
+  const plan = read({
+    [TODAY]: [{ food: "Pasta", which: "Dinner" }, { food: "Banana" }, { food: "Porridge", which: "Breakfast" }],
+    [addDays(TODAY, 1)]: [{ food: "Rice", which: "Lunch" }, { food: "Soup", which: "Lunch" }],
+    // Planned before her first birthday, with no meal word.
+    [addDays(TODAY, 2)]: [{ food: "Carrot mash" }],
+  });
+  const week = planWeek(plan, TODAY, 3, true);
+  assert.deepEqual(week[0].rows, [
+    { which: "Breakfast", meal: { food: "Porridge", which: "Breakfast" } },
+    { which: "Lunch", meal: null },
+    { which: "Dinner", meal: { food: "Pasta", which: "Dinner" } },
+    { which: null, meal: { food: "Banana" } },
+  ]);
+  assert.deepEqual(week[1].rows, [
+    { which: "Breakfast", meal: null },
+    { which: "Lunch", meal: { food: "Rice", which: "Lunch" } },
+    { which: "Dinner", meal: null },
+    { which: "Lunch", meal: { food: "Soup", which: "Lunch" } },
+  ]);
+  assert.deepEqual(week[2].rows.map((r) => [r.which, r.meal?.food ?? null]), [["Breakfast", null], ["Lunch", null], ["Dinner", null], [null, "Carrot mash"]]);
+  assert.deepEqual(week[3].rows.map((r) => r.which), ["Breakfast", "Lunch", "Dinner"]);
+  assert.equal(plannedWords({ food: "Chicken and rice", which: "Lunch" }, true), "Lunch · Chicken and rice");
+  assert.equal(plannedWords({ food: "Banana" }, true), "Banana");
+  assert.equal(plannedWords({ food: "Pear", which: "Lunch" }, false), "Pear", "under 12 months no meal word shows");
+});
+
+test("from 12 months, a day planned before with two or three meals keeps to four rows, and every row on it can be filled", () => {
+  const before = read({ [TODAY]: [{ food: "Carrot mash" }, { food: "Banana" }, { food: "Lentils" }], [addDays(TODAY, 1)]: [{ food: "Pear" }, { food: "Rice" }] });
+  const week = planWeek(before, TODAY, 3, true);
+  assert.deepEqual(week[0].rows.map((r) => [r.which, r.meal?.food ?? null]), [["Breakfast", null], [null, "Carrot mash"], [null, "Banana"], [null, "Lentils"]]);
+  assert.deepEqual(week[1].rows.map((r) => [r.which, r.meal?.food ?? null]), [["Breakfast", null], ["Lunch", null], [null, "Pear"], [null, "Rice"]]);
+  assert.equal(mayAdd(week[0], true), false);
+  assert.equal(mayAdd(week[1], true), false);
+  for (const first of week.slice(0, 2)) {
+    // Fill each empty row, one save at a time, as a parent would: no save holds more than the function takes.
+    let day = first;
+    for (let i = day.rows.findIndex((r) => !r.meal); i >= 0; i = day.rows.findIndex((r) => !r.meal)) {
+      const meals = withMeal(day, i, { food: "Toast" });
+      assert.ok(meals.length <= PLAN_MEALS_MAX, `${day.date}: ${meals.length} meals`);
+      day = planWeek(read({ [day.date]: meals }), TODAY, 3, true).find((d) => d.date === day.date) ?? day;
+    }
+    assert.equal(day.rows.length, PLAN_MEALS_MAX);
+  }
+  // A meal cleared gives a word row back.
+  const cleared = planWeek(read({ [TODAY]: withMeal(week[0], 1, null) }), TODAY, 3, true)[0];
+  assert.deepEqual(cleared.rows.map((r) => [r.which, r.meal?.food ?? null]), [["Breakfast", null], ["Lunch", null], [null, "Banana"], [null, "Lentils"]]);
+});
+
+test("setting one row gives the whole day to save, and a day takes only so many meals", () => {
+  const baby = planWeek(read({ [TODAY]: [{ food: "Pear" }] }), TODAY, 2, false)[0];
+  assert.deepEqual(withMeal(baby, 1, { food: "Carrot mash" }), [{ food: "Pear" }, { food: "Carrot mash" }]);
+  assert.deepEqual(withMeal(baby, 0, { food: "Rice" }), [{ food: "Rice" }]);
+  assert.deepEqual(withMeal(baby, 0, null), [], "the last meal cleared: an empty list clears the day");
+  assert.deepEqual(withMeal(baby, 2, { food: "Banana" }), [{ food: "Pear" }, { food: "Banana" }], "add another meal");
+  assert.deepEqual(withMeal(baby, 2, null), [{ food: "Pear" }]);
+  assert.equal(mayAdd(baby, false), true, "two rows: a third may come");
+  assert.equal(mayAdd(planWeek(read({ [TODAY]: [{ food: "Pear" }, { food: "Rice" }, { food: "Peas" }] }), TODAY, 2, false)[0], false), false, "three is the most under 12 months");
+  assert.equal(mayAdd(planWeek(EMPTY, TODAY, 1, false)[0], false), true);
+
+  const toddler = planWeek(read({ [TODAY]: [{ food: "Pasta", which: "Dinner" }] }), TODAY, 3, true)[0];
+  assert.deepEqual(withMeal(toddler, 1, { food: "Chicken and rice" }), [{ food: "Chicken and rice", which: "Lunch" }, { food: "Pasta", which: "Dinner" }], "the row gives the meal its word");
+  assert.deepEqual(withMeal(toddler, 0, { food: "Porridge", which: "Dinner" }), [{ food: "Porridge", which: "Breakfast" }, { food: "Pasta", which: "Dinner" }], "the row's word, whatever came with the meal");
+  assert.deepEqual(withMeal(toddler, 2, null), []);
+  assert.deepEqual(withMeal(toddler, 3, { food: "Banana" }), [{ food: "Pasta", which: "Dinner" }, { food: "Banana" }]);
+  assert.equal(mayAdd(toddler, true), true, "three rows: a fourth may come");
+  assert.equal(mayAdd(planWeek(read({ [TODAY]: [{ food: "Pasta", which: "Dinner" }, { food: "Banana" }] }), TODAY, 3, true)[0], true), false, "four is what the function takes");
+  // What is saved reads back as the same rows.
+  const saved = planWeek(read({ [TODAY]: withMeal(toddler, 1, { food: "Chicken and rice" }) }), TODAY, 3, true)[0];
+  assert.deepEqual(saved.rows.map((r) => [r.which, r.meal?.food ?? null]), [["Breakfast", null], ["Lunch", "Chicken and rice"], ["Dinner", "Pasta"]]);
+});
+
+// ---- logged -------------------------------------------------------------------------------------
+
+test("logged by key, by meal word, and by a meal with no food and the same meal word", () => {
+  // By key: the same food, however it was typed.
+  assert.equal(planDone({ food: "Carrot mash" }, [ate({ food: " carrot  MASH " })]), true);
+  assert.equal(planDone({ food: "Carrot mash" }, [ate({ food: "Carrot" })]), false, "another food");
+  assert.equal(planDone({ food: "Carrot mash" }, [ate({ food: "Mashed carrot" })]), false, "no guessing");
+  assert.equal(planDone({ food: "Carrot mash" }, []), false);
+  assert.equal(planDone({ food: "Carrot mash" }, [ate({ food: "Pear" }), ate({ food: "Carrot mash", reaction: "Rash" })]), true, "logged is logged, whatever followed");
+  // By meal word: the same food, and the same word where both have one.
+  const lunch: PlanMeal = { food: "Chicken and rice", which: "Lunch" };
+  assert.equal(planDone(lunch, [ate({ food: "Chicken and rice", which: "Lunch" })]), true);
+  assert.equal(planDone(lunch, [ate({ food: "Chicken and rice", which: "Dinner" })]), false, "the same food at dinner is not lunch");
+  assert.equal(planDone(lunch, [ate({ food: "chicken and rice" })]), true, "a meal logged with no meal word");
+  assert.equal(planDone({ food: "Chicken and rice" }, [ate({ food: "Chicken and rice", which: "Dinner" })]), true, "a planned meal with no meal word");
+  // By a meal with no food and the same meal word.
+  assert.equal(planDone(lunch, [ate({ which: "Lunch" })]), true, "Lunch · Chicken and rice logged as just Lunch is logged");
+  assert.equal(planDone(lunch, [ate({ food: "", which: "Lunch" })]), true);
+  assert.equal(planDone(lunch, [ate({ which: "Dinner" })]), false);
+  assert.equal(planDone(lunch, [ate({ food: "Soup", which: "Lunch" })]), false, "lunch was something else: that food is logged, this one is not");
+  assert.equal(planDone({ food: "Chicken and rice" }, [ate({ which: "Lunch" })]), false, "no word to go by");
+  assert.equal(planDone(lunch, [ate({})]), false, "a meal with no food and no word says nothing");
+});
+
+test("one logged meal stands for one planned meal", () => {
+  const rice: PlanMeal = { food: "Rice" };
+  assert.deepEqual(planDoneDay([rice, rice], [ate({ food: "Rice" })]), [true, false], "planned twice, logged once");
+  assert.deepEqual(planDoneDay([rice, rice], [ate({ food: "Rice" }), ate({ food: "rice" })]), [true, true]);
+  assert.deepEqual(planDoneDay([rice], [ate({ food: "Rice" }), ate({ food: "Rice" })]), [true]);
+  assert.deepEqual(planDoneDay([rice, null, { food: "Pear" }], [ate({ food: "Pear" })]), [false, false, true], "an empty row is never logged");
+  assert.deepEqual(planDoneDay([], [ate({ food: "Pear" })]), []);
+  const lunch: PlanMeal = { food: "Rice", which: "Lunch" };
+  const dinner: PlanMeal = { food: "Rice", which: "Dinner" };
+  assert.deepEqual(planDoneDay([lunch, dinner], [ate({ food: "Rice" })]), [true, false], "the earlier row's");
+  assert.deepEqual(planDoneDay([lunch, dinner], [ate({ food: "Rice", which: "Dinner" })]), [false, true], "the word says which");
+  assert.deepEqual(planDoneDay([lunch, dinner], [ate({ food: "Rice" }), ate({ which: "Lunch" })]), [true, true], "the wordless rice may stand for dinner, so both are logged");
+  assert.deepEqual(planDoneDay([lunch, dinner], [ate({ which: "Lunch" }), ate({ which: "Lunch" })]), [true, false]);
+});
+
+test("a row offers to log only a meal the plan would count for it", () => {
+  const planned: PlanMeal[] = [{ food: "Pasta", which: "Lunch" }, { food: "Pasta", which: "Dinner" }, { food: "Banana" }];
+  // A meal saved with no word counts for the first Pasta that waits: Dinner's would tick Lunch off.
+  assert.deepEqual([0, 1, 2].map((i) => logsRow(planned, [], i, false)), [true, false, true]);
+  // Saved with its word (the Meal entry asks which meal, one tap): each row counts its own.
+  assert.deepEqual([0, 1, 2].map((i) => logsRow(planned, [], i, true)), [true, true, true]);
+  // Once Lunch is logged, Dinner's turn comes; a logged row offers nothing.
+  const lunch = ate({ food: "Pasta" });
+  assert.deepEqual([0, 1, 2].map((i) => logsRow(planned, [lunch], i, false)), [false, true, true]);
+  assert.deepEqual([0, 1, 2].map((i) => logsRow(planned, [lunch, ate({ food: "Pasta" }), ate({ food: "banana" })], i, false)), [false, false, false]);
+  assert.equal(logsRow([null, { food: "Pear" }], [], 0, false), false, "an empty row offers nothing");
+});
+
+test("the next planned meal is the first of today's not logged yet", () => {
+  const plan = read({ [TODAY]: [{ food: "Porridge" }, { food: "Carrot mash" }], [addDays(TODAY, 1)]: [{ food: "Pear" }] });
+  assert.deepEqual(nextPlanned(plan, TODAY, []), { food: "Porridge" });
+  assert.deepEqual(nextPlanned(plan, TODAY, [ate({ food: "porridge" })]), { food: "Carrot mash" });
+  assert.deepEqual(nextPlanned(plan, TODAY, [ate({ food: "Carrot mash" })]), { food: "Porridge" });
+  assert.equal(nextPlanned(plan, TODAY, [ate({ food: "Carrot mash" }), ate({ food: "Porridge" })]), null, "all of it logged");
+  assert.equal(nextPlanned(plan, addDays(TODAY, 2), []), null, "nothing planned that day");
+  assert.equal(nextPlanned(EMPTY, TODAY, []), null);
+  assert.equal(nextPlanned(plan, "__proto__", []), null, "a day that is no day");
+  // A toddler's day goes Breakfast, Lunch, Dinner, in whatever order it was stored.
+  const toddler = read({ [TODAY]: [{ food: "Pasta", which: "Dinner" }, { food: "Porridge", which: "Breakfast" }, { food: "Rice", which: "Lunch" }] });
+  assert.deepEqual(nextPlanned(toddler, TODAY, []), { food: "Porridge", which: "Breakfast" });
+  assert.deepEqual(nextPlanned(toddler, TODAY, [ate({ which: "Breakfast" })]), { food: "Rice", which: "Lunch" });
+  assert.deepEqual(nextPlanned(toddler, TODAY, [ate({ which: "Breakfast" }), ate({ food: "Rice" })]), { food: "Pasta", which: "Dinner" });
+  // The same food twice a day: after one is logged the other still waits.
+  const twice = read({ [TODAY]: [{ food: "Lentil mash" }, { food: "Lentil mash" }] });
+  assert.deepEqual(nextPlanned(twice, TODAY, [ate({ food: "Lentil mash" })]), { food: "Lentil mash" });
+  assert.equal(nextPlanned(twice, TODAY, [ate({ food: "Lentil mash" }), ate({ food: "Lentil mash" })]), null);
+});
+
+// ---- rows that hold a recipe id -----------------------------------------------------------------
+
+test("with recipeRows false a row with a recipe id is dropped, and nextPlanned passes over it", () => {
+  const days = {
+    [TODAY]: [{ food: "Test mash", recipe: "test-mash" }, { food: "Pear" }],
+    [addDays(TODAY, 1)]: [{ food: "Other test mash", recipe: "other-test-mash", allergen: "Fish" }],
+    [addDays(TODAY, 2)]: [{ food: "Rice" }],
+  };
+  const off = read(days, false);
+  assert.deepEqual(off, { v: 1, days: { [TODAY]: [{ food: "Pear" }], [addDays(TODAY, 2)]: [{ food: "Rice" }] } });
+  assert.deepEqual(nextPlanned(off, TODAY, []), { food: "Pear" });
+  assert.equal(nextPlanned(off, TODAY, [ate({ food: "Pear" })]), null);
+  assert.deepEqual(planWeek(off, TODAY, 1, false).slice(0, 3).map((d) => d.rows.map((r) => r.meal?.food ?? null)), [["Pear"], [null], ["Rice"]], "the dropped row's day reads as nothing planned");
+  assert.equal(/mash|recipe/i.test(JSON.stringify(off)), false, "nothing of a dropped row is left to send to the phone");
+  // The stored row stays: read with recipeRows true it is back, first in its day.
+  const on = read(days, true);
+  assert.deepEqual(on.days[TODAY], [{ food: "Test mash", recipe: "test-mash" }, { food: "Pear" }]);
+  assert.deepEqual(on.days[addDays(TODAY, 1)], [{ food: "Other test mash", recipe: "other-test-mash", allergen: "Fish" }]);
+  assert.deepEqual(nextPlanned(on, TODAY, []), { food: "Test mash", recipe: "test-mash" });
+  // A parent who plans that day by hand saves what is on screen: the dropped row is not kept.
+  assert.deepEqual(withMeal(planWeek(off, TODAY, 1, false)[0], 0, { food: "Banana" }), [{ food: "Banana" }]);
+});
+
+// ---- Log it -------------------------------------------------------------------------------------
+
+/** Her log: carrot and toast, a recipe's title once, an egg rash that egg was logged after, an omelette before it, a strawberry rash and strawberry since. */
+const LOG = foodLog([
+  meal(8, "12:00", { food: "Omelette", allergen: "Egg" }),
+  meal(7, "17:00", { food: "Strawberry", reaction: "Rash" }),
+  meal(3, "17:00", { food: "strawberry" }),
+  meal(6, "12:00", { food: "Carrot", new_food: "Yes" }),
+  meal(5, "12:00", { food: "carrot", amount: "A taste" }),
+  meal(5, "08:00", { food: "Toast", allergen: "Wheat" }),
+  meal(4, "08:00", { food: "Egg", allergen: "Egg", reaction: "Rash" }),
+  meal(3, "12:00", { food: "Test mash", allergen: "Fish", new_food: "Yes" }),
+  meal(2, "08:00", { food: "Egg", allergen: "Egg" }),
+  meal(0, "08:00", { food: "Pear", new_food: "Yes" }),
+], [], OPTIONS, TODAY, TZ, NOW, { complete: true });
+/** A made-up recipe: its title and its one allergen are all Log it reads. */
+const TEST_MASH: PlanRecipe = { title: "Test mash", allergen: "Fish" };
+
+test("the pill New: not logged under this name, and never said past the cap", () => {
+  assert.equal(plannedNew({ food: "Mango" }, LOG), true);
+  assert.equal(plannedNew({ food: "Carrots" }, LOG), true, "typed another way: not logged under this name");
+  assert.equal(plannedNew({ food: " carrot " }, LOG), false);
+  assert.equal(plannedNew({ food: "Pear" }, LOG), false, "logged this morning");
+  assert.equal(plannedNew({ food: "Egg" }, LOG), false);
+  assert.equal(plannedNew({ food: "Mango" }, { ...LOG, complete: false }), false, "her older meals were not read: nothing is called new");
+  assert.equal(plannedNew({ food: "Mango" }, foodLog([], [], OPTIONS, TODAY, TZ, NOW, { complete: true })), true, "an empty log");
+});
+
+test("prefill, case 1: a food already in her log under this name is one tap, written as last logged", () => {
+  assert.deepEqual(prefill({ food: "Carrot" }, LOG, null, false), { food: "Carrot", allergen: "None", isNew: false, oneTap: true });
+  assert.deepEqual(prefill({ food: " CARROT" }, LOG, null, false), { food: " CARROT", allergen: "None", isNew: false, oneTap: true }, "food as planned, found by its key");
+  assert.deepEqual(prefill({ food: "Toast" }, LOG, null, false), { food: "Toast", allergen: "Wheat", isNew: false, oneTap: true }, "the allergen as last logged with it");
+  assert.deepEqual(prefill({ food: "Pear" }, LOG, null, false), { food: "Pear", allergen: "None", isNew: false, oneTap: true }, "first logged this morning: it is in her log");
+  assert.deepEqual(prefill({ food: "Test mash", recipe: "test-mash" }, LOG, TEST_MASH, false), { food: "Test mash", allergen: "Fish", isNew: false, oneTap: true }, "a recipe's title counts once it was logged");
+  // The planned meal word goes along; whether it is written is the caller's to ask of the home's Meal entry.
+  assert.deepEqual(prefill({ food: "Carrot", which: "Lunch" }, LOG, null, false), { food: "Carrot", allergen: "None", isNew: false, oneTap: true, which: "Lunch" });
+});
+
+test("prefill, case 2: a recipe whose title is not in her log yet opens the sheet with the food, its allergen and First time", () => {
+  assert.deepEqual(prefill({ food: "Other test mash", recipe: "other-test-mash" }, LOG, { title: "Other test mash", allergen: "Sesame" }, false), { food: "Other test mash", allergen: "Sesame", isNew: true, oneTap: false });
+  assert.deepEqual(prefill({ food: "Plain test mash", recipe: "plain-test-mash" }, LOG, { title: "Plain test mash", allergen: null }, false), { food: "Plain test mash", allergen: "None", isNew: true, oneTap: false }, "a first-time recipe is never one tap, allergen or none");
+  // Past the cap "not in the meals read" is not "not logged": First time is left for the person.
+  const cut = { ...LOG, complete: false };
+  assert.equal(prefill({ food: "Other test mash", recipe: "other-test-mash" }, cut, { title: "Other test mash", allergen: null }, false).isNew, false);
+});
+
+test("prefill, case 3: a food typed by hand and never logged opens the sheet with the food, and a row's own allergen reaches the sheet", () => {
+  assert.deepEqual(prefill({ food: "Mango" }, LOG, null, false), { food: "Mango", allergen: "None", isNew: false, oneTap: false }, "First time is the person's to tap");
+  assert.deepEqual(prefill({ food: "Toast fingers", allergen: "Wheat" }, LOG, null, false), { food: "Toast fingers", allergen: "Wheat", isNew: false, oneTap: false });
+  assert.deepEqual(prefill({ food: "Carrots" }, LOG, null, false), { food: "Carrots", allergen: "None", isNew: false, oneTap: false }, "typed another way is another food");
+  assert.deepEqual(prefill({ food: "Mango" }, foodLog([], [], OPTIONS, TODAY, TZ, NOW, { complete: true }), null, false), { food: "Mango", allergen: "None", isNew: false, oneTap: false }, "an empty log");
+  // The row's own allergen comes before the recipe's and before what was last logged.
+  assert.equal(prefill({ food: "Test mash", recipe: "test-mash", allergen: "Milk" }, LOG, TEST_MASH, false).allergen, "Milk");
+  // An allergen the food was not last logged with is never saved by one tap: the sheet shows it.
+  assert.deepEqual(prefill({ food: "Carrot", allergen: "Wheat" }, LOG, null, false), { food: "Carrot", allergen: "Wheat", isNew: false, oneTap: false });
+  assert.deepEqual(prefill({ food: "Toast", allergen: "Wheat" }, LOG, null, false), { food: "Toast", allergen: "Wheat", isNew: false, oneTap: true }, "the one it was last logged with is");
+  assert.equal(prefill({ food: "Carrot", recipe: "carrot-test" }, LOG, { title: "Carrot", allergen: "Milk" }, false).oneTap, false, "nor the recipe's, where the log has none");
+});
+
+test("prefill, case 4: a food with a reaction on record, or a held recipe, opens the sheet and is never one tap", () => {
+  assert.deepEqual(LOG.reactions.map((r) => [r.food, r.open]), [["Egg", false], ["Strawberry", false]], "both were logged again since, with no reaction");
+  assert.deepEqual(prefill({ food: "Egg" }, LOG, null, false), { food: "Egg", allergen: "Egg", isNew: false, oneTap: false }, "on record means ever");
+  assert.deepEqual(prefill({ food: "Strawberry" }, LOG, null, false), { food: "Strawberry", allergen: "None", isNew: false, oneTap: false }, "a food with no allergen, the same");
+  assert.deepEqual(prefill({ food: "Omelette" }, LOG, null, false), { food: "Omelette", allergen: "Egg", isNew: false, oneTap: false }, "logged with no reaction itself, and it would be saved with an allergen that has one");
+  assert.deepEqual(prefill({ food: "Meringue", allergen: "Egg" }, LOG, null, false), { food: "Meringue", allergen: "Egg", isNew: false, oneTap: false });
+  // A recipe the caller holds (blocked by a reaction, or an allergen recipe while the health card has a note).
+  assert.deepEqual(prefill({ food: "Test mash", recipe: "test-mash" }, LOG, TEST_MASH, true), { food: "Test mash", allergen: "Fish", isNew: false, oneTap: false }, "logged before, and still the sheet");
+  assert.deepEqual(prefill({ food: "Other test mash", recipe: "other-test-mash" }, LOG, { title: "Other test mash", allergen: "Sesame" }, true), { food: "Other test mash", allergen: "Sesame", isNew: false, oneTap: false });
+  assert.equal(prefill({ food: "Carrot" }, LOG, null, true).oneTap, false);
+  assert.equal(prefill({ food: "Egg test mash", recipe: "egg-test-mash" }, LOG, { title: "Egg test mash", allergen: "Egg" }, false).isNew, false, "an allergen with a reaction on record: nothing but the food and the allergen is filled in");
+});

@@ -1,11 +1,13 @@
 #!/usr/bin/env bash
 # Build one local database for screenshot mode from one checkout's migrations:
-#   db.sh <family dir of a checkout> <database name>
+#   db.sh <family dir of a checkout> <database name> [<a second name: a copy of the first>]
 # Lana's demo home (Asia/Dubai) and the four toddler homes, put in a zone where it is about 17:00
 # now, so their "today" has a day in it. LANA_DAYS=<n> sets Lana's age in days (LANA_DAYS=none
 # takes her birth date away). DAYS=1 also loads toddler_days.sql (each toddler home's saved day).
+# The second name is for a walk with SEED_FROM=new (run.sh): the database is built once, from the
+# new side's migrations and seeds, and copied whole, so both builds read the very same homes.
 set -euo pipefail
-TREE="${1:?family dir}"; DB="${2:?database}"
+TREE="${1:?family dir}"; DB="${2:?database}"; COPY="${3:-}"
 OUT="${WALK_OUT:-/tmp/elnunu-walk}"; mkdir -p "$OUT"
 export PGPASSWORD="${PGPASSWORD:-postgres}"
 P="psql -h localhost -U postgres -v ON_ERROR_STOP=1 -q"
@@ -39,4 +41,7 @@ if [ "${LANA_DAYS:-}" = "none" ]; then
 elif [ -n "${LANA_DAYS:-}" ]; then
   $P -d "$DB" -c "update public.care_subjects set birth_date = (now() at time zone 'Asia/Dubai')::date - ${LANA_DAYS} where id = '$LANA'" >/dev/null
 fi
-echo "built $DB from $TREE (toddler homes in $TZ_PICK${LANA_DAYS:+, Lana: $LANA_DAYS}${DAYS:+, saved days loaded})"
+if [ -n "$COPY" ]; then
+  $P -c "drop database if exists $COPY" -c "create database $COPY template $DB" >/dev/null
+fi
+echo "built $DB from $TREE (toddler homes in $TZ_PICK${LANA_DAYS:+, Lana: $LANA_DAYS}${DAYS:+, saved days loaded})${COPY:+; $COPY is a copy of it}"

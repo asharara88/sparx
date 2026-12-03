@@ -26,7 +26,7 @@ CI (`.github/workflows/ci.yml`) runs the family job. A weekly audit workflow run
 in `family/` and opens one issue when something is found; `docs/SECURITY_UPDATES.md` is the
 record of what was upgraded and when. Dependabot was added and removed on purpose: do not
 bring it back. A weekly speed workflow (`speed-check.yml`, Mondays, free: no model calls)
-serves a production build with the demo home and runs `family/scripts/speed-check.mjs`: eleven
+serves a production build with the demo home and runs `family/scripts/speed-check.mjs`: twelve
 everyday screens and four taps against the budgets in that file (database calls and JavaScript
 per screen, time to paint, time blocked, layout shift, time to answer a tap). It opens one
 issue when something is over and closes it when the check is clean. A change that adds a

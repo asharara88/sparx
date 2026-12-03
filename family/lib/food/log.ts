@@ -1,0 +1,268 @@
+/**
+ * Her meal log, read as facts: every food that was logged and how often, every allergen, every
+ * reaction. "{Name}'s foods", the plan's "logged" and Log it all read it from here. It holds
+ * only what the family logged and says nothing about what to do with it.
+ *
+ * One wording rule for whoever shows these: the word is always "logged". The log is what was
+ * typed: a food typed another way, or an allergen left at "None", was eaten and is not in it.
+ *
+ * Pure: relative imports only, so the unit tests load it on its own.
+ */
+import type { MealRow } from "../food-day.ts";
+import { addDays, dateWords, dayRange, fmtDate, ymdInZone } from "../time.ts";
+
+/** A meal as the log's select returns it (id, occurred_at, payload): the card's row, with the entry's id. */
+export type LogMeal = MealRow & { id: string };
+
+export interface LoggedFood {
+  /** `foodKey` of the food: what makes two meals the same food. */
+  key: string;
+  /** The food as it was last typed. */
+  food: string;
+  times: number;
+  /** Of those, the meals that are clean (`cleanMeal`). */
+  cleanTimes: number;
+  firstAt: string;
+  lastAt: string;
+  /** How much, on the newest meal of this food; null when that meal does not say. */
+  lastAmount: string | null;
+  /** The allergen on the newest meal of this food; null for none. */
+  allergen: string | null;
+  /** A reaction after this food is on record, ever: whatever was logged since. */
+  reacted: boolean;
+}
+
+export interface LoggedAllergen {
+  allergen: string;
+  times: number;
+  cleanTimes: number;
+  firstAt: string;
+  lastAt: string;
+  lastCleanAt: string | null;
+  /** A reaction after a meal with this allergen is on record, ever. */
+  reacted: boolean;
+}
+
+export interface LoggedReaction {
+  entryId: string;
+  /** The food as typed; "" for a meal logged with no food. */
+  food: string;
+  allergen: string | null;
+  reaction: string;
+  at: string;
+  /** No clean meal of the same food since. A meal with no food stays open. */
+  open: boolean;
+}
+
+export interface FoodLog {
+  /** Newest first. Only foods among `meals`: past the cap, the counts are of the meals read. */
+  foods: LoggedFood[];
+  /** Newest first. Only what was logged; never "None". */
+  allergens: LoggedAllergen[];
+  /** Newest first. Every reaction on record, also one older than the meals read. */
+  reactions: LoggedReaction[];
+  /** How many meals were read. */
+  meals: number;
+  /** Her whole log was read (fewer meals than the cap). */
+  complete: boolean;
+}
+
+/** What the Meal entry stores for "no allergen" and "no reaction". */
+export const NONE = "None";
+
+/**
+ * A meal counts as eaten with no reaction only once this many of the home's days have passed.
+ * It is saved at the moment of feeding, before a reaction can show, so a meal of today proves
+ * nothing yet.
+ */
+export const CLEAN_AFTER_DAYS = 1;
+/**
+ * And only once it is this many hours old (row P10 of docs/HEALTH_CLAIMS.md, PR 2): a day and
+ * a night, so a meal late in the evening is not clean at midnight. A meal exactly this old
+ * counts.
+ */
+export const CLEAN_AFTER_HOURS = 12;
+
+const YMD = /^\d{4}-\d{2}-\d{2}$/;
+const text = (v: unknown): string => (typeof v === "string" ? v.trim() : "");
+const isNone = (v: string) => !v || v.toLowerCase() === NONE.toLowerCase();
+
+/** What makes two meals the same food: lower case, trimmed, spaces joined. No guessing: "lentil" is not "lentils". */
+export function foodKey(food: string): string {
+  return (typeof food === "string" ? food : "").normalize("NFC").trim().toLowerCase().replace(/\s+/g, " ");
+}
+
+/** The food a meal was logged with, as typed (spaces joined); "" for a meal with no food. */
+export function foodOf(meal: MealRow): string {
+  return text(meal.payload.food).replace(/\s+/g, " ");
+}
+
+/** The meal word a meal was logged with ("Lunch"); "" where the home's meals have none. */
+export function mealWord(meal: MealRow): string {
+  return text(meal.payload.which);
+}
+
+/** A meal row's first line: the food, else the meal word, else "Meal". */
+export function mealTitle(meal: MealRow): string {
+  return foodOf(meal) || mealWord(meal) || "Meal";
+}
+
+/** The reaction a meal was logged with ("Rash"); "" for none. */
+export function reactionOf(meal: MealRow): string {
+  const r = text(meal.payload.reaction);
+  return isNone(r) ? "" : r;
+}
+
+/**
+ * The first instant too new to be clean: the earlier of the start of today on the home's
+ * calendar (the same line the Meals screen draws between today's meals and yesterday's,
+ * `dayRange`) and `CLEAN_AFTER_HOURS` before `now` (one millisecond on, so a meal exactly that
+ * old counts). No day or no clock to hold it against: nothing is clean.
+ */
+function cleanBefore(today: string, tz: string, now: number): number {
+  if (!YMD.test(today) || !Number.isFinite(now)) return -Infinity;
+  return Math.min(Date.parse(dayRange(addDays(today, 1 - CLEAN_AFTER_DAYS), tz).from), now - CLEAN_AFTER_HOURS * 3_600_000 + 1);
+}
+
+/**
+ * Nothing of it was eaten: logged, and proof of nothing. (`eaten` is the "How much was eaten"
+ * answer a toddler's meal gains with step 2's second half, docs/ages-step2; no meal has it yet.)
+ */
+const untouched = (meal: MealRow) => text(meal.payload.eaten).toLowerCase() === "none";
+
+function isClean(meal: MealRow, before: number): boolean {
+  return !reactionOf(meal) && !untouched(meal) && Date.parse(meal.occurred_at) < before;
+}
+
+/**
+ * A clean meal: its reaction is None, its home day is before `today` (the home's date,
+ * YYYY-MM-DD), and it is at least `CLEAN_AFTER_HOURS` old at `now` (ms). A meal at 22:30
+ * yesterday is not clean at 08:00 today, and is at 11:00. A meal saved a minute ago is not one,
+ * whatever it says; nor is one logged as not eaten at all.
+ */
+export function cleanMeal(meal: MealRow, today: string, tz: string, now: number): boolean {
+  return isClean(meal, cleanBefore(today, tz, now));
+}
+
+/** One meal, read once: its time as a number, its food and key, what it says. */
+type Read = { id: string; at: string; t: number; food: string; key: string; allergen: string | null; amount: string | null; reaction: string; clean: boolean };
+
+/** The allergen as the Meal entry spells it ("egg" reads "Egg"); null for none. One it does not list is kept as logged. */
+function allergenReader(options: string[]): (v: unknown) => string | null {
+  const spelt = new Map<string, string>();
+  for (const o of options) if (typeof o === "string" && !isNone(o.trim())) spelt.set(o.trim().toLowerCase(), o.trim());
+  return (v) => {
+    const a = text(v);
+    return isNone(a) ? null : (spelt.get(a.toLowerCase()) ?? a);
+  };
+}
+
+/**
+ * Her log, from the two selects of lib/server/meals.ts.
+ *
+ * `meals` is the newest meals, at most the cap. `reactionRows` is every meal of hers with a
+ * reaction, read only when `meals` came back full (else pass []): a child past the cap must
+ * not lose an old reaction. `reactions` and every `reacted` are built from both; the counts
+ * are of `meals` alone. `allergenOptions` is the Meal entry's own "Allergen in it" answers.
+ * `today` is the home's date, `tz` its timezone and `now` the clock (ms), for what is clean
+ * (`cleanMeal`).
+ */
+export function foodLog(meals: LogMeal[], reactionRows: LogMeal[], allergenOptions: string[], today: string, tz: string, now: number, opts: { complete: boolean }): FoodLog {
+  const before = cleanBefore(today, tz, now);
+  const allergenOf = allergenReader(allergenOptions);
+  const seen = new Set<string>();
+  // Each meal once, whichever select brought it.
+  const read = (rows: LogMeal[]): Read[] => {
+    const out: Read[] = [];
+    for (const m of rows) {
+      if (seen.has(m.id)) continue;
+      seen.add(m.id);
+      const t = Date.parse(m.occurred_at);
+      const food = foodOf(m);
+      // A time that cannot be read sorts as the oldest: a reaction is never dropped for it.
+      out.push({ id: m.id, at: m.occurred_at, t: Number.isFinite(t) ? t : 0, food, key: foodKey(food), allergen: allergenOf(m.payload.allergen), amount: text(m.payload.amount) || null, reaction: reactionOf(m), clean: isClean(m, before) });
+    }
+    return out;
+  };
+  const counted = read(meals).sort((a, b) => a.t - b.t);
+  // Reactions older than the meals read: they count for `reactions` and `reacted`, never for a count.
+  const older = read(reactionRows).filter((m) => m.reaction);
+
+  const foods = new Map<string, LoggedFood & { t: number }>();
+  const allergens = new Map<string, LoggedAllergen & { t: number }>();
+  const lastClean = new Map<string, number>();
+  for (const m of counted) {
+    if (m.key) {
+      const f = foods.get(m.key) ?? { key: m.key, food: m.food, times: 0, cleanTimes: 0, firstAt: m.at, lastAt: m.at, lastAmount: null, allergen: null, reacted: false, t: m.t };
+      foods.set(m.key, { ...f, food: m.food, times: f.times + 1, cleanTimes: f.cleanTimes + (m.clean ? 1 : 0), lastAt: m.at, lastAmount: m.amount, allergen: m.allergen, reacted: f.reacted || !!m.reaction, t: m.t });
+      if (m.clean) lastClean.set(m.key, m.t);
+    }
+    if (m.allergen) {
+      const k = m.allergen.toLowerCase();
+      const a = allergens.get(k) ?? { allergen: m.allergen, times: 0, cleanTimes: 0, firstAt: m.at, lastAt: m.at, lastCleanAt: null, reacted: false, t: m.t };
+      allergens.set(k, { ...a, times: a.times + 1, cleanTimes: a.cleanTimes + (m.clean ? 1 : 0), lastAt: m.at, lastCleanAt: m.clean ? m.at : a.lastCleanAt, reacted: a.reacted || !!m.reaction, t: m.t });
+    }
+  }
+  for (const m of older) {
+    const f = foods.get(m.key);
+    if (f) f.reacted = true;
+    const a = allergens.get(m.allergen?.toLowerCase() ?? "");
+    if (a) a.reacted = true;
+  }
+
+  const newestFirst = <T extends { t: number }>(rows: Map<string, T>): Omit<T, "t">[] => [...rows.values()].sort((x, y) => y.t - x.t).map(({ t: _t, ...row }) => row);
+  return {
+    foods: newestFirst(foods),
+    allergens: newestFirst(allergens),
+    reactions: [...counted, ...older]
+      .filter((m) => m.reaction)
+      .sort((a, b) => b.t - a.t)
+      // Closed only by a clean meal of the same food, later than the reaction. A meal with no
+      // food has no key and so no such meal: it stays open.
+      .map((m) => ({ entryId: m.id, food: m.food, allergen: m.allergen, reaction: m.reaction, at: m.at, open: !((lastClean.get(m.key) ?? -Infinity) > m.t) })),
+    meals: counted.length,
+    complete: opts.complete,
+  };
+}
+
+/**
+ * The newest reaction on record for a food, or null. "On record" means ever: also one older
+ * than the meals read, and also after the food was logged again with no reaction. Ask this,
+ * not `foods`, for a food that may be outside the meals read.
+ */
+export function reactionFor(log: FoodLog, food: string): LoggedReaction | null {
+  const key = foodKey(food);
+  return (key && log.reactions.find((r) => foodKey(r.food) === key)) || null;
+}
+
+/** A reaction is on record after a meal logged with this allergen, ever. */
+export function allergenReacted(log: FoodLog, allergen: string | null | undefined): boolean {
+  const a = text(allergen).toLowerCase();
+  return !isNone(a) && log.reactions.some((r) => r.allergen?.toLowerCase() === a);
+}
+
+/** A reaction in one word, for a line or a pill: "Rash", "Vomiting", "Swelling"; "Other" reads "A reaction". */
+export function reactionWord(reaction: string): string {
+  const word = text(reaction).toLowerCase();
+  return isNone(word) || word === "other" ? "A reaction" : word[0].toUpperCase() + word.slice(1);
+}
+
+/** "Rash after egg": the reaction and the food it followed, the food in lower case; "a meal" where no food was logged. */
+export function reactionAfter(r: { reaction: string; food: string }): string {
+  return `${reactionWord(r.reaction)} after ${text(r.food).replace(/\s+/g, " ").toLowerCase() || "a meal"}`;
+}
+
+/**
+ * The card's reaction line: "Rash after egg, Monday". A reaction on the home's `today` says
+ * "today"; one of the six days before says its weekday; an older one its date, so a weekday
+ * is never read as this week's.
+ */
+export function reactionLine(r: { reaction: string; food: string; at: string }, today: string, tz: string): string {
+  const line = reactionAfter(r);
+  const at = new Date(r.at);
+  if (!Number.isFinite(at.getTime()) || !YMD.test(today)) return line;
+  const day = ymdInZone(at, tz);
+  if (day === today) return `${line}, today`;
+  if (day < today && day >= addDays(today, -6)) return `${line}, ${dateWords(at, { weekday: "long", timeZone: tz })}`;
+  return `${line}, ${fmtDate(r.at, tz, day.slice(0, 4) === today.slice(0, 4) ? {} : { year: "numeric" })}`;
+}

@@ -1,7 +1,8 @@
 "use client";
 import { useState } from "react";
 import type { EntryRow, EntryType } from "@/lib/types";
-import { entryDetail, fmtDuration, fmtTime } from "@/lib/time";
+import { describePayload, entryDetail, fmtDuration, fmtTime } from "@/lib/time";
+import { foodOf, mealTitle, reactionOf, reactionWord } from "@/lib/food/log";
 import { iconFor, tintFor } from "@/lib/tints";
 import { Icon } from "./Icon";
 import { EntrySheet } from "./EntrySheet";
@@ -12,10 +13,21 @@ export function lastedMin(e: Pick<EntryRow, "occurred_at" | "ended_at">): number
 }
 
 /**
+ * A meal's second line on the Meals screen: how much, "first time", the allergen, then
+ * whatever else it holds ("A few spoons · first time · allergen: egg"). The food is the row's
+ * first line and the reaction its pill, so neither is said twice; the meal word leads the
+ * line where the food took the first ("Lunch · Half a bowl").
+ */
+function mealDetail(e: Pick<EntryRow, "occurred_at" | "payload">): string {
+  const { food: _food, reaction: _reaction, which, amount, new_food, allergen, ...rest } = e.payload;
+  return describePayload({ which: foodOf(e) ? which : null, amount, new_food, allergen, ...rest });
+}
+
+/**
  * The day's entries as a timeline list (time, icon, what, who). Tapping one opens its edit
  * sheet in place (EntrySheet), never a separate page.
  */
-export function EntryList({ entries, types, timezone, canEdit, canDelete, bare = false, running: runningIds = [] }: { entries: EntryRow[]; types: EntryType[]; timezone: string; canEdit: boolean; canDelete: boolean; /** Inside a fold: no card of its own (a card in a card). */ bare?: boolean; /** The ids of the timers running now (home_summary's ongoing): those rows say "now". Having no end is not enough to tell: a bottle saved from the full form has none either. */ running?: readonly string[] }) {
+export function EntryList({ entries, types, timezone, canEdit, canDelete, bare = false, running: runningIds = [], mealFirst = false }: { entries: EntryRow[]; types: EntryType[]; timezone: string; canEdit: boolean; canDelete: boolean; /** Inside a fold: no card of its own (a card in a card). */ bare?: boolean; /** The ids of the timers running now (home_summary's ongoing): those rows say "now". Having no end is not enough to tell: a bottle saved from the full form has none either. */ running?: readonly string[]; /** The Meals screen only: a meal's row leads with the food (else the meal word, else "Meal") and wears a reaction as an amber pill on the right, where it is never cut. The child's Today tab draws its day with this list and keeps its rows as they are. */ mealFirst?: boolean }) {
   const [open, setOpen] = useState<EntryRow | null>(null);
   return (
     <>
@@ -24,7 +36,9 @@ export function EntryList({ entries, types, timezone, canEdit, canDelete, bare =
           const len = lastedMin(e);
           const key = e.type_id.split(".")[1];
           const icon = iconFor(key);
-          const detail = entryDetail(e.payload, !!len);
+          const meal = mealFirst && key === "meal";
+          const detail = meal ? mealDetail(e) : entryDetail(e.payload, !!len);
+          const reaction = meal ? reactionOf(e) : "";
           // A timer still going: a sleep with no end, as always; anything else only when the server says it runs.
           const running = !e.ended_at && (e.type_id === "lana.sleep" || runningIds.includes(e.id));
           return (
@@ -37,10 +51,11 @@ export function EntryList({ entries, types, timezone, canEdit, canDelete, bare =
                   {icon ? <Icon name={icon} size={17} /> : e.icon}
                 </span>
                 <span className="min-w-0 flex-1">
-                  <span className="block truncate font-semibold">{e.type_label}</span>
+                  {/* A food is the family's own words ("cereal with milk, strawberries"): it may take a second line rather than be cut. */}
+                  <span className={meal ? "line-clamp-2 font-semibold [overflow-wrap:anywhere]" : "block truncate font-semibold"}>{meal ? mealTitle(e) : e.type_label}</span>
                   <span className="muted block truncate text-sm">{[detail, e.note, e.attributed_name ?? e.logged_by_name].filter(Boolean).join(" · ")}</span>
                 </span>
-                {len ? <span className="shrink-0 font-semibold tabular-nums">{fmtDuration(len)}</span> : running ? <span className="muted shrink-0 font-semibold">now</span> : null}
+                {reaction ? <span className="pill pill-warn shrink-0">{reactionWord(reaction)}</span> : len ? <span className="shrink-0 font-semibold tabular-nums">{fmtDuration(len)}</span> : running ? <span className="muted shrink-0 font-semibold">now</span> : null}
               </button>
             </li>
           );

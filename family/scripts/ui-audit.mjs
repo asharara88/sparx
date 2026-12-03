@@ -27,7 +27,7 @@ const as = process.env.AUDIT_AS ?? "00000000-0000-4000-8000-000000000002";
 const out = process.env.AUDIT_OUT ?? "/tmp/ui-audit";
 // With no routes given it sweeps every screen (the list below; add a screen here when it is built).
 const ALL = [
-  "/", "/baby", "/baby?tab=week", "/baby?tab=about", "/baby/day", "/baby/milk", "/baby/meals", "/baby/sleep", "/baby/feed", "/baby/trends",
+  "/", "/baby", "/baby?tab=week", "/baby?tab=about", "/baby/day", "/baby/milk", "/baby/meals", "/baby/meals/foods", "/baby/meals/plan", "/baby/sleep", "/baby/feed", "/baby/trends",
   // Trends is one chart a screen: each chart is a screen to measure (one the child has none of opens the first).
   "/baby/trends?chart=age", "/baby/trends?chart=sleep", "/baby/trends?chart=stretch", "/baby/trends?chart=feeds", "/baby/trends?chart=bottle",
   "/baby/trends?chart=diapers", "/baby/trends?chart=weight", "/baby/trends?chart=length", "/baby/trends?chart=head", "/baby/trends?chart=firsts",

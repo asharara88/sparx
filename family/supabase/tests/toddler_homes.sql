@@ -5,6 +5,9 @@
 -- part-time potty at 24, no nap and no diapers at 36. Meals and snacks at every age. A sleep
 -- that has begun and not ended when the file runs (tonight's night, a nap) is left running, as a
 -- family with a timer has it.
+-- The 24-month home also has today planned (migration 7075): Breakfast, Lunch and Dinner, saved by
+-- the parent through subject_meal_plan_save, each a food that home logs every day. So the plan and
+-- Meals show the meal words, and a meal reads as logged once its hour has passed.
 --
 -- Load it after the migrations, 01_test_household.sql and demo_data.sql (a home made before the
 -- test household exists would become the first home, which has no helper limit):
@@ -110,6 +113,14 @@ begin
     r := public.care_entry_log(subj, 'lana.growth', n - interval '3 days', null,
       case home.age when 12 then '{"weight_kg":9.6,"length_cm":75.5,"head_cm":45.5}' when 18 then '{"weight_kg":11.2,"length_cm":82,"head_cm":47}'
         when 24 then '{"weight_kg":12.4,"length_cm":87,"head_cm":48}' else '{"weight_kg":14.6,"length_cm":96,"head_cm":49.5}' end::jsonb);
+    -- Today's three meals, planned by the parent: the foods of the 07:30, 12:00 and 18:00 rows above.
+    if home.age = 24 then
+      r := public.subject_meal_plan_save(subj, jsonb_build_object(to_char((n at time zone tz)::date, 'YYYY-MM-DD'), '[
+        {"food": "Cereal with milk, strawberries", "which": "Breakfast"},
+        {"food": "Chicken and rice", "which": "Lunch"},
+        {"food": "Pasta and meatballs", "which": "Dinner"}]'::jsonb));
+      if not coalesce((r->>'ok')::boolean, false) then fails := fails + 1; raise notice 'FAILED meal plan: %', r; end if;
+    end if;
     execute 'reset role';
     if fails > 0 then raise exception '%: % entries failed', home.child, fails; end if;
     raise notice '%: % days old, % entries', home.child, home.days, made + 1;

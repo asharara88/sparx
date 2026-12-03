@@ -58,9 +58,15 @@ const EVERY = { lcp: 2500, blocked: 400, shift: 0.1 };
 // Per screen: database calls (one more than the build of 25 November 2026 made: Home 9,
 // Today 5, Week 10, Feeds 5, Sleep 4, Milk 5, Trends 4, Calendar 5, More 4; the simple Home
 // 6 on 26 November, the first day it was really the simple screen; Meals 3 on 30 November,
-// the day the screen was added) and
+// the day the screen was added; the week's plan 3 on 3 December, the day it was added) and
 // kB of JavaScript (5% over what it loaded, to the next ten). Raise one only with the reason
 // in the pull request that needs it; lower it when a screen gets lighter.
+// Meals keeps its 4 and now uses them (3 December): it makes 3, and a fourth, her whole meal
+// log, while a meal planned for today waits for someone who may log it, as one does in the demo
+// home, so the row reads 4 of 4. A child past 1,000 meals makes a fifth there (her reactions,
+// read apart so that an old one is never lost) and a fourth on the plan. No seeded home is
+// that far (a toddler's home reaches it after about seven months of meals), so this check
+// never sees the fifth and Meals' budget does not hold it: seed such a home and Meals reads 5.
 // `must` is something only that screen has: without it on the page, the row fails.
 const SCREENS = [
   { name: "Home", route: "/", db: 10, js: 940 },
@@ -71,6 +77,8 @@ const SCREENS = [
   { name: "Sleep", route: "/baby/sleep", db: 5, js: 900 },
   { name: "Milk", route: "/baby/milk", db: 6, js: 870 },
   { name: "Meals", route: "/baby/meals", must: '.segmented a[href="/baby/meals"][aria-current="page"]', db: 4, js: 900 },
+  // The title and the week's rows under it: an address that sent the person on to Meals or Milk has neither.
+  { name: "Meals, plan", route: "/baby/meals/plan", must: `main:has(h1:has-text("This week's plan")) ul.card > li.row`, db: 4, js: 910 },
   { name: "Trends", route: "/baby/trends", db: 5, js: 880 },
   { name: "Calendar", route: "/calendar", db: 6, js: 870 },
   { name: "More", route: "/me", db: 5, js: 860 },

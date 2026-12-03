@@ -1,7 +1,7 @@
 # Weekly speed check for the family app (family/), and on demand. Is it still fast and
 # responsive? It builds the app as Vercel does, serves it against a fresh Postgres holding the
 # demo home (screenshot mode: no Supabase, no secrets), and runs family/scripts/speed-check.mjs,
-# which reads eleven everyday screens and four taps against the budgets written in that file:
+# which reads twelve everyday screens and four taps against the budgets written in that file:
 # database calls and JavaScript per screen (exact), time to paint, time blocked, layout shift
 # and time to answer a tap (on a page with the processor slowed four times).
 # When something is over, the job opens (or refreshes) the issue "Speed check: a screen is over

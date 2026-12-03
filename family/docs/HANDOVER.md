@@ -160,13 +160,14 @@ Done and live:
   had the child (`attributed_to`, which `care_entry_log` sets from the "with ..." switch). Still to come: ticks for looking after herself, a weekly recap and surprises.
 - Feeding (30 November): the fourth tab is "Feeding" (it was "Milk"). Two screens that are
   one place: Milk (`/baby/milk`, unchanged) and Meals (`/baby/meals`, new: her meals a day at
-  a time, a Log a meal button, the week's foods), with a Milk | Meals switch once the child
-  eats. A home whose day says no milk is stored has the tab too, opening on Meals
-  (`feedingTab` in `lib/day.ts`).
+  a time, a Log a meal button), with a Milk | Meals switch once the child eats. A home whose
+  day says no milk is stored has the tab too, opening on Meals (`feedingTab` in `lib/day.ts`).
+  Since 3 December: "{Name}'s foods" (her log, as facts) and "This week's plan" (by a parent, by
+  hand, on the child's row: `subject_meal_plan_save`, `…7075`), with Log it on Meals; no advice yet.
 - The coach plan (27 November): a plan the helper offers and the family starts is a row of
   the child's Today tab ("Coach plan · day 3 of 7"), no longer inside Week's "Coming up".
 - Speed (25 November): a second weekly workflow (`speed-check.yml`, Mondays) serves a
-  production build with the demo home and runs `scripts/speed-check.mjs`. It reads eleven
+  production build with the demo home and runs `scripts/speed-check.mjs`. It reads twelve
   everyday screens and four taps against budgets written in that file: database calls and
   JavaScript per screen (exact figures, so creep shows), time to paint, time blocked, layout
   shift and time to answer a tap (on a page with the processor slowed four times). One issue

@@ -402,7 +402,7 @@ New kind of Lana entry (solids, teething…): insert a row in `care_entry_types`
 usual now: awake window, naps, the longest gap between milk feeds (3 h under 6 months, 4 h to
 12; `home_summary`'s next feed due uses the same; from 12 months milk has no due time), and meals. Home's fourth row is
 Meal from 24 weeks; the + menu offers Meal from then (or once one was logged); Home's day cards
-(below the log rows) show "Food today" (meals, new foods this week, allergens tried, the last reaction) and "N of
+(below the log rows) show "Food today" (meals, new foods this week, allergens this week, the last reaction) and "N of
 M naps"; the guide's "last feed" warning moves with the stage; the helper is told the stage
 and today's meals. Pumping fades on its own: the Pump row and Home's pumping cards go
 two weeks after the last pump (the part stays while bottles are in stock).
