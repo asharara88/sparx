@@ -89,9 +89,14 @@ export function MealPlanWeek({
   const out = useRef(0);
   const [refreshing, startRefresh] = useTransition();
   const was = useRef(false);
+  // A refresh started and not landed yet (`refreshing`, read in a save's closure, would be stale).
+  const catching = useRef(false);
   useEffect(() => {
-    // The refresh has landed and no save is out: the server's week is the week.
-    if (was.current && !refreshing && out.current === 0) setChanges({});
+    if (was.current && !refreshing) {
+      catching.current = false;
+      // The refresh has landed and no save is out: the server's week is the week.
+      if (out.current === 0) setChanges({});
+    }
     was.current = refreshing;
   }, [refreshing]);
 
@@ -120,14 +125,16 @@ export function MealPlanWeek({
     }
     out.current -= 1;
     if (message) {
-      // Refused: the day goes back to what the server holds, and the screen says why. With nothing
-      // else out, the screen catches up with the server, so a day another save changed is not left
-      // shown from this phone's copy (the effect above clears the rest once the refresh lands).
+      // Refused: the day goes back to what the server holds, and the screen says why. With no other
+      // save out and no refresh on its way, any other day still shown from this phone's copy was
+      // saved and its refresh has landed, so the server's week holds it: the copies go. No fetch
+      // here: a save refused for want of a signal would turn a refresh into a reload of the page.
       setChanges(({ [day.date]: _back, ...rest }) => rest);
       setRefused(message);
-      if (out.current === 0) startRefresh(() => router.refresh());
+      if (out.current === 0 && !catching.current) setChanges({});
       return;
     }
+    catching.current = true;
     startRefresh(() => router.refresh());
   }
 
