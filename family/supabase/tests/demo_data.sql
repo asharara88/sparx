@@ -1,5 +1,5 @@
 -- Demo data for screenshots and local play: two weeks of Lana's log,
--- notes, chat, milk, calendar, vaccines. Run after the
+-- her first meals and this week's meal plan, notes, chat, milk, calendar, vaccines. Run after the
 -- migrations on a local database built by run-local.sh (needs the stub).
 --   su postgres -c "psql -d family_shots -v ON_ERROR_STOP=1 -f supabase/tests/demo_data.sql"
 \set ON_ERROR_STOP on
@@ -72,6 +72,45 @@ begin
 end $$;
 reset role;
 
+-- Her first meals: eight over six days, saved as the meal sheet saves them (all five answers, in
+-- the Meal entry's own words, migration 5800). Carrot three times, avocado twice (the second this
+-- morning), lentils and banana for the first time this week (the banana only a taste), and egg
+-- once, two days ago, with a rash. One at 07:40, which Dana gives before work; the one at 17:00 is
+-- Luda's on a weekday and Dana's at the weekend, as the bottles are. A meal still to come today is
+-- not logged, so a database built before 07:40 in Dubai has seven. Before the "with ..." switch
+-- below, so each meal carries the name of who gave it.
+create or replace function pg_temp.log_meals(p_who text) returns void language plpgsql as $f$
+declare m record; day date; n timestamptz := now(); r jsonb;
+begin
+  for m in
+    select * from (values
+      (5, '07:40', 'Carrot',  'A few spoons', 'No',  'None', 'None'),
+      (4, '07:40', 'Avocado', 'A few spoons', 'No',  'None', 'None'),
+      (4, '17:00', 'Carrot',  'A few spoons', 'No',  'None', 'None'),
+      (3, '07:40', 'Lentils', 'A few spoons', 'Yes', 'None', 'None'),
+      (2, '07:40', 'Egg',     'A few spoons', 'No',  'Egg',  'Rash'),
+      (1, '07:40', 'Banana',  'A taste',      'Yes', 'None', 'None'),
+      (1, '17:00', 'Carrot',  'A few spoons', 'No',  'None', 'None'),
+      (0, '07:40', 'Avocado', 'A few spoons', 'No',  'None', 'None')
+    ) as t(d, hm, food, amount, new_food, allergen, reaction)
+  loop
+    day := (n at time zone 'Asia/Dubai')::date - m.d;
+    if pg_temp.at(day, m.hm) < n and (p_who = 'dana') = (m.hm = '07:40' or extract(isodow from day) > 5) then
+      r := public.care_entry_log('00000000-0000-4000-8000-00000000a001', 'lana.meal', pg_temp.at(day, m.hm), null,
+        jsonb_build_object('food', m.food, 'amount', m.amount, 'new_food', m.new_food, 'allergen', m.allergen, 'reaction', m.reaction));
+      if not coalesce((r->>'ok')::boolean, false) then raise exception 'demo_data.sql: the meal % on day -% was not logged: %', m.food, m.d, r; end if;
+    end if;
+  end loop;
+end $f$;
+select pg_temp.act_as(:dana);
+set role authenticated;
+select pg_temp.log_meals('dana');
+reset role;
+select pg_temp.act_as(:luda);
+set role authenticated;
+select pg_temp.log_meals('luda');
+reset role;
+
 -- Right now: a nap that started 25 minutes ago, Dana has Lana, Lilly is in
 select pg_temp.act_as(:dana);
 set role authenticated;
@@ -107,6 +146,16 @@ select public.vaccine_record(:lana, 'pcv_1', date '2026-08-06', 'NMC Royal Hospi
 select public.vaccine_record(:lana, 'rota_1', date '2026-08-06', 'NMC Royal Hospital Abu Dhabi, Dr Sameh Abdelazim', 'AROLES24AE', 'Rotarix');
 select public.subject_profile_save(:lana, (select profile from public.care_subjects where id = :lana) || '{"doctor_questions":"Hip screening was not ticked on the card. Was it done?\nFlu jab from 6 months?"}'::jsonb, null, null);
 
+-- This week's plan, by hand (migration 7075): four days from today, one meal a day as her age has
+-- it. Today and tomorrow are foods from her log (carrot, lentils), then one typed that is not in
+-- her log (sweet potato), then avocado again; the last three days of the week are left empty.
+-- Today's is not the avocado she was given this morning, so it is still waiting on Meals.
+select public.subject_meal_plan_save(:lana, jsonb_build_object(
+  to_char((now() at time zone 'Asia/Dubai')::date,     'YYYY-MM-DD'), '[{"food": "Carrot"}]'::jsonb,
+  to_char((now() at time zone 'Asia/Dubai')::date + 1, 'YYYY-MM-DD'), '[{"food": "Lentils"}]'::jsonb,
+  to_char((now() at time zone 'Asia/Dubai')::date + 2, 'YYYY-MM-DD'), '[{"food": "Sweet potato"}]'::jsonb,
+  to_char((now() at time zone 'Asia/Dubai')::date + 3, 'YYYY-MM-DD'), '[{"food": "Avocado"}]'::jsonb));
+
 -- Calendar and notes
 select public.calendar_save(null, 'Lana: 4-month vaccines (second doses)', 'appointment', timestamptz '2026-10-15 09:00+04', timestamptz '2026-10-15 10:00+04', true, 'household', null, 'Second doses of the 2-month vaccines.');
 select public.calendar_save(null, 'Dana''s parents for dinner', 'guest', (current_date + 3 + time '19:00') at time zone 'Asia/Dubai', (current_date + 3 + time '22:00') at time zone 'Asia/Dubai', false, 'household', null, null);
@@ -136,9 +185,15 @@ begin
          (select count(*) from public.vaccinations where subject_id = lana) as doses,
          (select count(*) from public.notes where household_id = home) as notes,
          (select count(*) from public.calendar_events where household_id = home) as events,
-         (select count(*) from public.care_custody where subject_id = lana) as custody
+         (select count(*) from public.care_custody where subject_id = lana) as custody,
+         -- seven meals on the days before today, and an eighth once it is past 07:40 in Dubai
+         (select count(*) from public.care_entries where subject_id = lana and deleted_at is null and type_id = 'lana.meal') as meals,
+         (select count(*) from public.care_entries where subject_id = lana and deleted_at is null and type_id = 'lana.meal'
+            and (payload->>'new_food' = 'Yes' or payload->>'reaction' = 'Rash' or payload->>'amount' = 'A taste')) as meals_marked,
+         (select count(*) from public.care_subjects s, jsonb_each(s.settings->'meal_plan'->'days') where s.id = lana) as plan_days
     into n;
-  if n.log < 100 or n.bottles < 4 or n.doses < 5 or n.notes < 3 or n.events < 4 or n.custody < 1 then
+  if n.log < 100 or n.bottles < 4 or n.doses < 5 or n.notes < 3 or n.events < 4 or n.custody < 1
+     or n.meals < 7 or n.meals_marked < 3 or n.plan_days < 4 then
     raise exception 'demo_data.sql left Lana''s home short of what it makes: %', row_to_json(n);
   end if;
 end $$;

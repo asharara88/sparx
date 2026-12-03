@@ -1,12 +1,14 @@
 import { foodDay, type MealRow } from "@/lib/food-day";
+import { reactionLine } from "@/lib/food/log";
 import type { Stage } from "@/lib/stage";
 import { foodHeadline } from "@/lib/logged";
-import { fmtDate } from "@/lib/time";
+import { ymdInZone } from "@/lib/time";
 
 /**
  * Food today, on the dashboard once the child eats (lib/stage): one number (meals
  * today, against what is usual at this age; from 12 months the count alone), then the
- * week's new foods and the allergens she has had, and the last reaction if there was one.
+ * week's new foods and the allergens logged this week, and the last reaction if there was one
+ * ("Rash after egg, Monday"; lib/food/log.ts `reactionLine`).
  * Server-rendered. On the Meals screen (`section`) it is today's card: no title of its own,
  * since the pager over it says "Today". A day before today has no card there: these lists are
  * the week's as it stands now, not that day's.
@@ -22,12 +24,10 @@ export function FoodDay({ meals, dayStartMs, dayEndMs, stage, timezone, section 
         {usual && <span className="muted text-base font-normal"> · {usual}</span>}
       </p>
       {f.newThisWeek.length > 0 && <p className="text-sm">New this week: {f.newThisWeek.join(", ")}</p>}
-      {f.allergens.length > 0 && <p className="text-sm">Allergens tried: {f.allergens.join(", ")}</p>}
-      {f.reaction && (
-        <p className="text-sm font-semibold">
-          A {f.reaction.reaction} after {f.reaction.food}, {fmtDate(f.reaction.at, timezone, { weekday: "long" })}
-        </p>
-      )}
+      {/* Seven days are all this card reads, so it says so. */}
+      {f.allergens.length > 0 && <p className="text-sm">Allergens this week: {f.allergens.join(", ")}</p>}
+      {/* The card is only drawn for today, so the day it starts on is the home's today. */}
+      {f.reaction && <p className="text-sm font-semibold">{reactionLine(f.reaction, ymdInZone(new Date(dayStartMs), timezone), timezone)}</p>}
     </section>
   );
 }

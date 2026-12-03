@@ -1,0 +1,236 @@
+/**
+ * The week's meals, as a parent planned them ("This week's plan", and "Planned today" on
+ * Meals). The plan is kept on the child's row (settings.meal_plan, a map from the home's date
+ * to that day's meals) and changed only by subject_meal_plan_save; this file reads it, lays
+ * out a week of rows, says which planned meal is logged, and decides what one tap on Log it
+ * may write. Everything here is the family's own words: a food they typed or logged.
+ *
+ * "Logged" is read from the log every time, never stored, so the plan and the log cannot
+ * disagree.
+ *
+ * Pure: relative imports only, so the unit tests load it on its own.
+ */
+import type { MealRow } from "../food-day.ts";
+import { addDays } from "../time.ts";
+import { allergenReacted, foodKey, foodOf, mealWord, NONE, reactionFor, type FoodLog } from "./log.ts";
+
+/** The meal words a planned meal may carry, in the order of the day. From 12 months they name the day's three rows. */
+export const MEAL_WORDS = ["Breakfast", "Lunch", "Dinner"] as const;
+export type MealWord = (typeof MEAL_WORDS)[number];
+
+/** The days the plan's screen shows, today first. */
+export const PLAN_DAYS = 7;
+/** The most meals a day may hold (what subject_meal_plan_save takes). */
+export const PLAN_MEALS_MAX = 4;
+/** The most rows a day shows under 12 months, added meals included. */
+export const PLAN_BABY_ROWS_MAX = 3;
+
+/** One planned meal, as stored: the food, and where it has them a recipe id, an allergen (never "None") and a meal word. */
+export type PlanMeal = { food: string; recipe?: string; allergen?: string; which?: MealWord };
+/** The plan as read: each day from today on that holds a meal, in the order of the day. */
+export type MealPlan = { v: 1; days: Record<string, PlanMeal[]> };
+/** One row of a day: its meal word where the day has them, and the meal planned there or null ("Nothing planned"). */
+export type PlanRow = { which: MealWord | null; meal: PlanMeal | null };
+export type PlanDay = { date: string; rows: PlanRow[] };
+/** What Log it needs to know of a recipe. Its own small type, so this file needs no recipe. */
+export type PlanRecipe = { title: string; allergen: string | null };
+/** What Log it writes or fills in (`prefill`): the food, the allergen ("None" for none), "First time", and whether one tap may save it. */
+export type Prefill = { food: string; allergen: string; isNew: boolean; oneTap: boolean; which?: string };
+
+const RECIPE_ID = /^[a-z][a-z0-9-]{1,39}$/;
+const isDay = (v: unknown): v is string => typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v) && addDays(v, 0) === v;
+const rank = (m: PlanMeal) => (m.which ? MEAL_WORDS.indexOf(m.which) : MEAL_WORDS.length);
+
+/** One stored meal, or null for anything that is not one. A row that holds a recipe id is read only when `recipeRows`. */
+function readMeal(raw: unknown, recipeRows: boolean): PlanMeal | null {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+  const m = raw as Record<string, unknown>;
+  const food = typeof m.food === "string" ? m.food.trim() : "";
+  const length = [...food].length;
+  if (length < 1 || length > 80) return null;
+  const meal: PlanMeal = { food };
+  if (m.recipe !== undefined && m.recipe !== null) {
+    if (!recipeRows || typeof m.recipe !== "string" || !RECIPE_ID.test(m.recipe)) return null;
+    meal.recipe = m.recipe;
+  }
+  if (m.allergen !== undefined && m.allergen !== null) {
+    if (typeof m.allergen !== "string" || !m.allergen.trim() || m.allergen.trim().toLowerCase() === NONE.toLowerCase()) return null;
+    meal.allergen = m.allergen.trim();
+  }
+  if (m.which !== undefined && m.which !== null) {
+    const which = MEAL_WORDS.find((w) => w === m.which);
+    if (!which) return null;
+    meal.which = which;
+  }
+  return meal;
+}
+
+/**
+ * The plan from a child's settings, from the home's `today` on. Anything malformed reads as
+ * empty: no plan, a day with nothing, a meal that is not there. With `recipeRows` false a row
+ * that holds a recipe id is dropped here, before a page draws, so it reads "Nothing planned",
+ * `nextPlanned` passes over it and it is never sent to the phone; the stored row stays. A
+ * day's meals come back in the order of the day: Breakfast, Lunch, Dinner, then the rest as
+ * stored.
+ */
+export function readPlan(settings: unknown, today: string, opts: { recipeRows: boolean }): MealPlan {
+  const plan: MealPlan = { v: 1, days: {} };
+  if (!isDay(today) || !settings || typeof settings !== "object") return plan;
+  const raw = (settings as Record<string, unknown>).meal_plan;
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return plan;
+  const { v, days } = raw as Record<string, unknown>;
+  if (v !== 1 || !days || typeof days !== "object" || Array.isArray(days)) return plan;
+  for (const date of Object.keys(days).sort()) {
+    const list = (days as Record<string, unknown>)[date];
+    if (!isDay(date) || date < today || !Array.isArray(list)) continue;
+    const meals = list.map((m) => readMeal(m, opts.recipeRows)).filter((m): m is PlanMeal => m !== null).slice(0, PLAN_MEALS_MAX);
+    if (meals.length > 0) plan.days[date] = meals.sort((a, b) => rank(a) - rank(b));
+  }
+  return plan;
+}
+
+/** A month in days, as lib/stage.ts counts one (so do lib/norms.ts and lib/who.ts): day 214 is 7 months, day 366 is 12. */
+const MONTH = 30.4375;
+
+/**
+ * The plan's rows a day, by her age in days: 1 to start, 2 from 7 months, 3 from 10 months
+ * (row P5 of docs/HEALTH_CLAIMS.md, PR 2: NHS, once a day to start, "gradually move towards
+ * eating 3 meals a day" from about 7 months, 3 a day from about 10; the 2 is ours). From 12
+ * months the three are Breakfast, Lunch and Dinner (`planWeek`'s `toddler`, from her stage).
+ * No birth date, or an age that is no number: 1. It is the plan's shape, the same for every
+ * viewer; a parent may still add a meal (`mayAdd`). Not her stage's `meals`, which the Food
+ * card says as "usually 1–2 a day".
+ */
+export function planRows(ageDays: number | null): number {
+  if (ageDays === null || !Number.isFinite(ageDays)) return 1;
+  const months = ageDays / MONTH;
+  return months >= 10 ? 3 : months >= 7 ? 2 : 1;
+}
+
+/**
+ * Seven days of rows, today first. A day has `perDay` rows (`planRows`), and one more for
+ * each meal a parent added beyond them. Under 12 months a row has no meal word and the meals
+ * sit in the order stored. From 12 months (`toddler`) the rows are Breakfast, Lunch and
+ * Dinner, each holding the meal planned under its word; a meal with no word, or a second one
+ * under the same word, is a row of its own after them, never put under a word nobody chose.
+ */
+export function planWeek(plan: MealPlan, today: string, perDay: number, toddler: boolean): PlanDay[] {
+  if (!isDay(today)) return [];
+  const n = Math.max(1, Math.min(PLAN_MEALS_MAX, Number.isFinite(perDay) ? Math.floor(perDay) : 1));
+  return Array.from({ length: PLAN_DAYS }, (_, i) => {
+    const date = addDays(today, i);
+    const left = [...(plan.days[date] ?? [])];
+    const rows: PlanRow[] = [];
+    for (const which of toddler ? MEAL_WORDS.slice(0, n) : []) {
+      const at = left.findIndex((m) => m.which === which);
+      rows.push({ which, meal: at < 0 ? null : left.splice(at, 1)[0] });
+    }
+    for (const meal of left) rows.push({ which: toddler ? (meal.which ?? null) : null, meal });
+    while (rows.length < n) rows.push({ which: null, meal: null });
+    return { date, rows };
+  });
+}
+
+/** A day may take one more meal: up to 3 rows under 12 months, 4 after (what the function takes). */
+export function mayAdd(day: PlanDay, toddler: boolean): boolean {
+  return day.rows.length < (toddler ? PLAN_MEALS_MAX : PLAN_BABY_ROWS_MAX);
+}
+
+/**
+ * The day's meals to save after a parent set one row: `meal` in row `row`, null to clear it,
+ * and `row` = `day.rows.length` to add another meal. A row with a meal word gives its word to
+ * the meal. It is the whole day, in row order, as subject_meal_plan_save takes it ([] clears
+ * the day). It is built from the rows on screen, so a row `readPlan` dropped is not kept.
+ */
+export function withMeal(day: PlanDay, row: number, meal: PlanMeal | null): PlanMeal[] {
+  const meals = day.rows.map((r, i) => (i !== row ? r.meal : meal && r.which ? { ...meal, which: r.which } : meal));
+  if (row >= day.rows.length) meals.push(meal);
+  return meals.filter((m): m is PlanMeal => m !== null);
+}
+
+/** A planned meal in words: the food, and from 12 months the meal first ("Lunch · Chicken and rice"). */
+export function plannedWords(meal: PlanMeal, toddler: boolean): string {
+  return toddler && meal.which ? `${meal.which} · ${meal.food}` : meal.food;
+}
+
+/**
+ * Which of a day's planned meals are logged, one answer a row (false for an empty row). A
+ * planned meal is logged by a meal of that day with the same food (`foodKey`), and where both
+ * carry a meal word the same word; or by a meal with no food and the same meal word, so
+ * "Lunch · Chicken and rice" logged as just "Lunch" is logged. One logged meal stands for one
+ * planned meal: the same food planned for lunch and dinner and logged once is one "logged",
+ * the earlier row's. `dayMeals` are that home day's meals.
+ */
+export function planDoneDay(planned: (PlanMeal | null)[], dayMeals: MealRow[]): boolean[] {
+  const logged = dayMeals.map((m) => ({ key: foodKey(foodOf(m)), word: mealWord(m).toLowerCase() }));
+  const fits = (p: PlanMeal, l: { key: string; word: string }) => {
+    const word = (p.which ?? "").toLowerCase();
+    return l.key ? l.key === foodKey(p.food) && (!word || !l.word || word === l.word) : !!word && word === l.word;
+  };
+  // Each logged meal is given to at most one planned row; a row already given one keeps one
+  // (it may be handed another so a later row can have the first).
+  const givenTo: number[] = logged.map(() => -1);
+  const give = (p: number, asked: Set<number>): boolean => {
+    const meal = planned[p];
+    if (!meal) return false;
+    for (let l = 0; l < logged.length; l++) {
+      if (asked.has(l) || !fits(meal, logged[l])) continue;
+      asked.add(l);
+      if (givenTo[l] < 0 || give(givenTo[l], asked)) {
+        givenTo[l] = p;
+        return true;
+      }
+    }
+    return false;
+  };
+  return planned.map((_, p) => give(p, new Set()));
+}
+
+/** One planned meal against that home day's meals: logged by the same food, or by a meal with no food and the same meal word. For a whole day, `planDoneDay`. */
+export function planDone(meal: PlanMeal, dayMeals: MealRow[]): boolean {
+  return planDoneDay([meal], dayMeals)[0];
+}
+
+/** The first meal planned for today that is not logged yet, or null. `todayMeals` are today's meals. */
+export function nextPlanned(plan: MealPlan, today: string, todayMeals: MealRow[]): PlanMeal | null {
+  const planned = isDay(today) ? (plan.days[today] ?? []) : [];
+  const done = planDoneDay(planned, todayMeals);
+  return planned.find((_, i) => !done[i]) ?? null;
+}
+
+/**
+ * The plan's pill "New": this food is not logged under this name. Never said of a child past
+ * the cap, whose older meals were not read.
+ */
+export function plannedNew(meal: PlanMeal, log: FoodLog): boolean {
+  const key = foodKey(meal.food);
+  return log.complete && !log.foods.some((f) => f.key === key);
+}
+
+/**
+ * What Log it does with a planned meal: `oneTap` saves it as given here; otherwise the sheet
+ * opens with these filled in, and the person saves what they see. Nothing is saved that
+ * nobody saw.
+ *
+ * `allergen` is the row's own, else the recipe's, else as last logged with this food, else
+ * "None". One tap only for a food already in her log under this name, written exactly as it
+ * was last logged: never while a reaction is on record for the food or for that allergen
+ * (ever: a later meal with no reaction does not bring the tap back), never with an allergen
+ * the food was not last logged with, never when `hold`. `isNew` ("First time") is filled in
+ * only for a recipe whose title is not in her log yet. `which` is the planned meal word; the
+ * caller writes it only where the home's Meal entry asks for one.
+ */
+export function prefill(meal: PlanMeal, log: FoodLog, recipe: PlanRecipe | null, hold: boolean): Prefill {
+  const key = foodKey(meal.food);
+  const known = log.foods.find((f) => f.key === key) ?? null;
+  const allergen = meal.allergen ?? recipe?.allergen ?? known?.allergen ?? null;
+  const onRecord = !!reactionFor(log, meal.food) || allergenReacted(log, allergen);
+  const asLogged = (known?.allergen ?? "").toLowerCase() === (allergen ?? "").toLowerCase();
+  return {
+    food: meal.food,
+    allergen: allergen ?? NONE,
+    isNew: !!recipe && plannedNew(meal, log) && !hold && !onRecord,
+    oneTap: !!known && !hold && !onRecord && asLogged,
+    ...(meal.which ? { which: meal.which } : {}),
+  };
+}

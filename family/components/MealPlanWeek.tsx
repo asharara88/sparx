@@ -1,0 +1,309 @@
+"use client";
+import { Fragment, useEffect, useRef, useState, useTransition } from "react";
+import { useRouter } from "next/navigation";
+import type { EntryRow, EntryType, OngoingEntry, Subject } from "@/lib/types";
+import { dayLabel } from "@/lib/by-day";
+import { dayRange } from "@/lib/time";
+import { foodKey } from "@/lib/food/log";
+import { mayAdd, planDoneDay, planWeek, withMeal, type PlanMeal, type PlanRow, type Prefill } from "@/lib/food/plan";
+import { supabaseBrowser } from "@/lib/supabase/client";
+import { Icon } from "./Icon";
+import { LanaNow, type PlanLog } from "./LanaNow";
+import { Sheet } from "./Sheet";
+
+/**
+ * What her log says of one planned meal, worked out on the server (the log itself stays there):
+ * the pill "New" (not logged under this name), the reaction on record for the food ("Rash"),
+ * and, for a meal of today and someone who may add, what the round ＋ writes or fills in.
+ */
+export type PlanFact = { isNew: boolean; onRecord: string | null; fill: Prefill | null };
+export type WeekRow = PlanRow & { fact: PlanFact | null };
+export type WeekDay = { date: string; rows: WeekRow[] };
+
+const NOT_SAVED = "Could not save the plan. Try again.";
+
+/**
+ * "This week's plan", the rows and the day's sheet (DESIGN.md, "Feeding"). Seven days in one
+ * white list, today first. With one meal a day the row leads with the day; with more, the day
+ * is a small label over its rows, as Calendar's are, and from 12 months a row leads with its
+ * meal word. A row wears one pill at most: grey "logged" (read from today's meals each time,
+ * never stored), amber "Rash on record" for a food with a reaction on record, or "New" for a
+ * food not logged under this name.
+ *
+ * Today's meal that is not logged yet is drawn as Home's log row: the food's disc, the food
+ * with the day (or the meal) under it, and one round ＋ on the right. The ＋ logs it for anyone
+ * who may add, through LanaNow's own save, so Undo and the no-signal queue are Home's: solid
+ * where one tap saves, soft where it opens the meal sheet filled in. The row itself opens the
+ * day's sheet, for a parent only. No other row carries a button.
+ *
+ * A parent's tap on any row opens a sheet named for the day: the foods she has logged as
+ * chips (never one with a reaction on record), a box to type one, "Add another meal" where
+ * the day may take one, and "Clear". A tap on a chip saves and closes. The row changes at
+ * once; a refusal puts it back and says why. Anyone else reads the same rows, may log if they
+ * may add, and reads "A parent sets the plan." Each save sends one whole day
+ * (subject_meal_plan_save), so two parents on two phones do not wipe each other's day.
+ */
+export function MealPlanWeek({
+  days: served,
+  today,
+  perDay,
+  toddler,
+  chips,
+  parent,
+  canAdd,
+  subject,
+  types,
+  ongoing,
+  recent,
+  timezone,
+  clockIso,
+}: {
+  /** The week as the server read it, today first, each row with what her log says of it. */
+  days: WeekDay[];
+  /** The home's date, YYYY-MM-DD. */
+  today: string;
+  /** Rows a day by her age (lib/food/plan.ts `planRows`). */
+  perDay: number;
+  /** From 12 months: the rows are Breakfast, Lunch and Dinner. */
+  toddler: boolean;
+  /** The day sheet's chips: up to 8 foods she has logged, newest first, none with a reaction on record. Empty for anyone but a parent. */
+  chips: string[];
+  /** A parent (an admin of the home): the one who changes the plan. */
+  parent: boolean;
+  canAdd: boolean;
+  subject: Subject;
+  types: EntryType[];
+  ongoing: OngoingEntry[];
+  /** Today's meals, as home_summary sends them: what "logged" is read from. */
+  recent: EntryRow[];
+  timezone: string;
+  clockIso: string;
+}) {
+  const router = useRouter();
+  // A day a parent just changed, shown at once while its save is out and until the screen has caught up.
+  const [changes, setChanges] = useState<Record<string, PlanMeal[]>>({});
+  const [refused, setRefused] = useState<string | null>(null);
+  // The day's sheet: which row it was opened from, and whether it now adds a meal to that day.
+  const [open, setOpen] = useState<{ date: string; row: number; adding: boolean } | null>(null);
+  const [typed, setTyped] = useState("");
+  const out = useRef(0);
+  const [refreshing, startRefresh] = useTransition();
+  const was = useRef(false);
+  useEffect(() => {
+    // The refresh has landed and no save is out: the server's week is the week.
+    if (was.current && !refreshing && out.current === 0) setChanges({});
+    was.current = refreshing;
+  }, [refreshing]);
+
+  const days: WeekDay[] = served.map((d) => {
+    const meals = changes[d.date];
+    if (!meals) return d;
+    // A row the change left alone keeps what her log says of it; a changed row waits for the server.
+    const facts = new Map(d.rows.map((r) => [r.meal, r.fact]));
+    const rows = planWeek({ v: 1, days: meals.length > 0 ? { [d.date]: meals } : {} }, d.date, perDay, toddler)[0]?.rows ?? [];
+    return { date: d.date, rows: rows.map((r) => ({ ...r, fact: (r.meal && facts.get(r.meal)) || null })) };
+  });
+
+  async function save(day: WeekDay, row: number, meal: PlanMeal | null) {
+    const meals = withMeal(day, row, meal);
+    setOpen(null);
+    setRefused(null);
+    setChanges((c) => ({ ...c, [day.date]: meals }));
+    out.current += 1;
+    let message: string | null = null;
+    try {
+      const { data, error } = await supabaseBrowser().rpc("subject_meal_plan_save", { p_subject_id: subject.id, p_days: { [day.date]: meals } });
+      const res = data as { ok: boolean; message?: string } | null;
+      if (error || !res?.ok) message = res?.message ?? NOT_SAVED;
+    } catch {
+      message = NOT_SAVED;
+    }
+    out.current -= 1;
+    if (message) {
+      // Refused: the day goes back to what the server holds, and the screen says why.
+      setChanges(({ [day.date]: _back, ...rest }) => rest);
+      setRefused(message);
+      return;
+    }
+    startRefresh(() => router.refresh());
+  }
+
+  const openSheet = (day: WeekDay, row: number) => {
+    const food = day.rows[row]?.meal?.food ?? "";
+    // A food typed by hand is in the box, to be fixed there; one of the chips is the chip that is pressed.
+    setTyped(food && !chips.some((c) => foodKey(c) === foodKey(food)) ? food : "");
+    setOpen({ date: day.date, row, adding: false });
+  };
+
+  // With one meal a day the row leads with the day; with more, the day is a small label over its rows.
+  const labels = perDay > 1;
+  const range = dayRange(today, timezone);
+  const [from, to] = [Date.parse(range.from), Date.parse(range.to)];
+
+  const plus = (
+    <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true">
+      <path d="M12 5v14M5 12h14" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" fill="none" />
+    </svg>
+  );
+
+  // `log` is LanaNow's, for someone who may add; null for someone who may only view.
+  const list = (log: PlanLog | null) => {
+    // A meal this phone holds counts as logged at once, as Home's rows count it.
+    const held = (log?.held ?? []).filter((m) => Date.parse(m.occurred_at) >= from && Date.parse(m.occurred_at) < to);
+    const done = planDoneDay(days[0]?.rows.map((r) => r.meal) ?? [], [...recent, ...held]);
+    return (
+      <>
+        {refused && (
+          <p role="alert" className="notice notice-warn text-sm">
+            {refused}
+          </p>
+        )}
+        <ul className={`card flex flex-col overflow-hidden p-0 ${labels ? "agenda" : ""}`}>
+          {days.map((day, d) => (
+            <Fragment key={day.date}>
+              {labels && (
+                <li className="agenda-day px-4">
+                  <h2 className="section-title p-0">{dayLabel(day.date, today)}</h2>
+                </li>
+              )}
+              {day.rows.map((r, i) => {
+                const { meal, fact } = r;
+                const logged = d === 0 && !!meal && done[i];
+                // What leads the row: the day (once), the meal word, or nothing.
+                const lead = labels ? (toddler ? (r.which ?? "") : null) : i === 0 ? dayLabel(day.date, today) : "";
+                const pill = !meal ? null : logged ? (
+                  <span className="pill shrink-0">logged</span>
+                ) : fact?.onRecord ? (
+                  <span className="pill pill-warn shrink-0">{fact.onRecord} on record</span>
+                ) : fact?.isNew ? (
+                  <span className="pill pill-accent shrink-0">New</span>
+                ) : null;
+                // Today's meal that waits is drawn as Home's log row: the food's disc, the food with the day
+                // (or the meal) under it, and the round ＋ that logs it. What the ＋ writes was worked out on
+                // the server from her log; a row just changed opens the sheet filled in until the server has said.
+                if (d === 0 && meal && !logged && log) {
+                  const fill: Prefill = fact?.fill ?? { food: meal.food, allergen: meal.allergen ?? "None", isNew: false, oneTap: false, ...(meal.which ? { which: meal.which } : {}) };
+                  const body = (
+                    <>
+                      <span className="icon-disc tint-food">
+                        <Icon name="bowl" size={21} />
+                      </span>
+                      <span className="min-w-0 flex-1">
+                        <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                          <span className="log-row-name min-w-0 [overflow-wrap:anywhere]">{meal.food}</span>
+                          {pill}
+                        </span>
+                        <span className="log-row-sub muted">{r.which ?? "Today"}</span>
+                      </span>
+                    </>
+                  );
+                  return (
+                    <li key={i} className="row log-row">
+                      {parent ? (
+                        <button type="button" className="log-row-body" onClick={() => openSheet(day, i)}>
+                          {body}
+                        </button>
+                      ) : (
+                        <div className="log-row-body">{body}</div>
+                      )}
+                      {/* Solid where the tap saves at once, soft where it opens the sheet, as Home's round buttons are. */}
+                      <button type="button" className={`round-go ${fill.oneTap ? "" : "round-go-open"}`} aria-label={`Log ${meal.food}`} disabled={log.off || !!changes[day.date]} onClick={() => log.log(fill)}>
+                        {plus}
+                      </button>
+                    </li>
+                  );
+                }
+                const words = (
+                  <>
+                    {/* The column holds the longest word it may show, "Wednesday" or "Breakfast". Under 360 px the
+                        words step down a size, in px so large text does not undo it: "Nothing planned" stays on one line. */}
+                    {lead !== null && <span className={`shrink-0 font-semibold max-[360px]:text-[15px] ${labels ? "w-[5.2rem] max-[360px]:w-[74px]" : "w-24 max-[360px]:w-[88px]"}`}>{lead}</span>}
+                    {/* The food is the family's own words and is never cut: whoever cooks reads it here. The pill
+                        sits on the right where it fits beside the food, and under it where it does not. */}
+                    <span className="flex min-w-0 flex-1 flex-wrap items-center justify-between gap-x-2 gap-y-1 max-[360px]:text-[16px]">
+                      <span className={meal ? "min-w-0 [overflow-wrap:anywhere]" : "muted"}>{meal ? meal.food : "Nothing planned"}</span>
+                      {pill}
+                    </span>
+                  </>
+                );
+                return (
+                  <li key={i} className="row px-4 py-0">
+                    {parent ? (
+                      <button type="button" className="flex min-h-[48px] w-full items-center gap-3 py-3 text-left" onClick={() => openSheet(day, i)}>
+                        {words}
+                      </button>
+                    ) : (
+                      <div className="flex min-h-[48px] w-full items-center gap-3 py-3">{words}</div>
+                    )}
+                  </li>
+                );
+              })}
+            </Fragment>
+          ))}
+        </ul>
+        {!parent && <p className="muted px-1 text-sm">A parent sets the plan.</p>}
+      </>
+    );
+  };
+
+  const sheetDay = open ? days.find((d) => d.date === open.date) : undefined;
+  const current = open && !open.adding ? (sheetDay?.rows[open.row]?.meal ?? null) : null;
+  const sheetRow = open ? sheetDay?.rows[open.row] : undefined;
+  const close = () => setOpen(null);
+
+  return (
+    <>
+      {canAdd ? (
+        <LanaNow section="plan" plan={list} subject={subject} types={types} ongoing={ongoing} recent={recent} timezone={timezone} clockIso={clockIso} defaultMilk={null} lastFeedMethod={null} />
+      ) : (
+        <div className="flex flex-col gap-3">{list(null)}</div>
+      )}
+      {parent && open && sheetDay && (
+        <Sheet title={`${dayLabel(sheetDay.date, today)}${open.adding ? " · another meal" : sheetRow?.which ? ` · ${sheetRow.which}` : ""}`} onClose={close}>
+          {chips.length > 0 && (
+            <div className="flex flex-wrap gap-2" role="group" aria-label="Foods logged">
+              {chips.map((c) => {
+                // The row's own food is the chip that is pressed; a tap on it changes nothing and closes.
+                const pressed = !!current && foodKey(current.food) === foodKey(c);
+                return (
+                  <button key={c} type="button" className="chip" aria-pressed={pressed} onClick={() => (pressed ? close() : void save(sheetDay, open.adding ? sheetDay.rows.length : open.row, { food: c }))}>
+                    <span className="min-w-0 truncate">{c}</span>
+                  </button>
+                );
+              })}
+            </div>
+          )}
+          <form
+            className="flex flex-col gap-3"
+            onSubmit={(e) => {
+              e.preventDefault();
+              const food = typed.trim().replace(/\s+/g, " ");
+              if (food && food !== current?.food) void save(sheetDay, open.adding ? sheetDay.rows.length : open.row, { food });
+            }}
+          >
+            {/* With chips the box does not take focus by itself: a food she has logged needs no keyboard. */}
+            <input className="input" value={typed} onChange={(e) => setTyped(e.target.value)} placeholder={chips.length > 0 ? "Or type a food" : "Type a food"} aria-label="Type a food" maxLength={80} autoFocus={chips.length === 0} enterKeyHint="done" />
+            <button type="submit" className="btn btn-primary btn-lg" disabled={!typed.trim() || typed.trim().replace(/\s+/g, " ") === current?.food}>
+              Save
+            </button>
+          </form>
+          {current && (
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              {mayAdd(sheetDay, toddler) ? (
+                <button type="button" className="btn whitespace-nowrap" onClick={() => { setTyped(""); setOpen({ ...open, adding: true }); }}>
+                  Add another meal
+                </button>
+              ) : (
+                <span />
+              )}
+              {/* Removing is a word, and never the first button (DESIGN.md rule 8). */}
+              <button type="button" className="min-h-[44px] px-2 font-bold text-[var(--danger)]" onClick={() => void save(sheetDay, open.row, null)}>
+                Clear
+              </button>
+            </div>
+          )}
+        </Sheet>
+      )}
+    </>
+  );
+}

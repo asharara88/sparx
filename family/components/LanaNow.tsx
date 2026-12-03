@@ -23,6 +23,22 @@ import { cap, possessive, pronouns } from "@/lib/names";
 import { isNightAt } from "@/lib/night";
 import { ageInDays } from "@/lib/stage";
 import { homeRows, readDay } from "@/lib/day";
+import { foodKey, foodOf } from "@/lib/food/log";
+import type { MealRow } from "@/lib/food-day";
+import type { Prefill } from "@/lib/food/plan";
+
+/**
+ * What "This week's plan" is handed to draw its rows inside this log (`section="plan"`): the
+ * tap that logs a planned meal, and what the screen does not show yet.
+ */
+export type PlanLog = {
+  /** Log a planned meal (lib/food/plan.ts `prefill`): saved in one tap where `oneTap`, else the meal sheet opens filled in. */
+  log: (meal: Prefill) => void;
+  /** No tap may save now: a save is out, the screen is catching up with one, or this member may not add. */
+  off: boolean;
+  /** The meals this phone holds that the screen does not show yet (a tap in flight, or kept for when the signal is back). */
+  held: MealRow[];
+};
 
 /**
  * Home's log (DESIGN.md, "Home"): one row per activity, Huckleberry-style. Each row says
@@ -50,6 +66,8 @@ export function LanaNow({
   lastPumpAt = null,
   tell = null,
   section = null,
+  planned,
+  plan,
 }: {
   subject: Subject;
   types: EntryType[];
@@ -68,9 +86,20 @@ export function LanaNow({
   tell?: React.ReactNode;
   /** On a section (24 November), in place of Home's rows. "feed": the two buttons, or the feed
    *  that is running. "sleep": the Sleep timer itself, on the screen. "meal" (30 November, the
-   *  Meals screen): one button. The sheet, the taps, Undo and Recent are Home's own, so logging
+   *  Meals screen): one button. "plan" (2 December, "This week's plan"): the screen's own rows
+   *  (`plan`). The sheet, the taps, Undo and Recent are Home's own, so logging
    *  there works as it does on Home and nobody leaves the section to log. */
-  section?: "feed" | "sleep" | "meal" | null;
+  section?: "feed" | "sleep" | "meal" | "plan" | null;
+  /** On Meals (`section="meal"`), the planned meal that waits (lib/food/plan.ts `prefill`): **Log it**
+   *  stands in place of **Log a meal**, and **Something else** beside it when `other`. Log it saves
+   *  the meal in one tap where `oneTap`; else it opens the meal sheet with these filled in, and the
+   *  person saves what they see. The words over the buttons ("Planned today", the food) are the page's. */
+  planned?: Prefill & { other: boolean };
+  /** On "This week's plan" (`section="plan"`): the week's rows, drawn by the screen inside this log,
+   *  under its "saved" line. Today's waiting row carries the round ＋ of a log row, and its tap is
+   *  `log`: the same one tap or filled-in sheet as Log it, with the same Undo and no-signal queue.
+   *  The meal sheet it opens is Home's own (no chips: this screen holds today's meals, not the week's). */
+  plan?: (log: PlanLog) => React.ReactNode;
 }) {
   const me = useMe();
   const router = useRouter();
@@ -384,6 +413,30 @@ export function LanaNow({
   const feedName = rows.includes("milk") ? "Milk" : "Feed";
   const lastMeal = lastOf(mealType?.id);
   const mealSub = lastMeal && ago(mealType?.id, "") !== "" ? `${ago(mealType?.id, "")}${lastMeal.payload.food ? ` · ${String(lastMeal.payload.food).toLowerCase()}` : ""}` : "What was eaten";
+  // Meals only (`section="meal"`, where the screen holds the week): the foods logged this week as
+  // chips in the meal sheet, newest first, each with the allergen last logged with it. Home's Meal
+  // sheet is the same form and has none: it holds entries only since yesterday noon.
+  const foodChips: FoodChip[] = [];
+  for (const e of section === "meal" ? seen : []) {
+    const food = e.type_id === mealType?.id ? foodOf(e) : "";
+    if (food && foodChips.length < 6 && !foodChips.some((c) => foodKey(c.food) === foodKey(food))) foodChips.push({ food, allergen: String(e.payload.allergen ?? "None") });
+  }
+  // The meal sheet, opened filled in. An allergen its menu cannot show is not filled in: nothing is saved unseen.
+  const openMeal = (v: { food: string; isNew: boolean; allergen: string }) => {
+    setMeal({ food: v.food, amount: null, isNew: v.isNew, allergen: mealType?.fields.find((f) => f.key === "allergen")?.options?.includes(v.allergen) ? v.allergen : "None", reaction: "None" });
+    openSheet("meal");
+  };
+  // Log it (`planned`): one tap writes the food as planned, the allergen as it was last logged with
+  // it, not a first time, no reaction and no amount (a tap on the new row adds how much). The meal
+  // word goes with it only where the home's Meal entry asks which meal. Anything else opens the sheet.
+  const logPlanned = (meal: Prefill) =>
+    meal.oneTap
+      ? run(`${meal.food} saved.`, () => start(mealType, { food: meal.food, new_food: "No", allergen: meal.allergen, reaction: "None", ...(meal.which && mealType?.fields.some((f) => f.key === "which") ? { which: meal.which } : {}) }, nowIso))
+      : openMeal(meal);
+  // A meal of the planned food that this phone holds and the screen does not show yet (the tap in
+  // flight, or kept for when the signal is back): Log it waits, so a second tap is not a second meal.
+  const heldMeals = seen.filter((e) => e.id.startsWith(QUEUED_ID_PREFIX) && e.type_id === mealType?.id);
+  const plannedHeld = !!planned && heldMeals.some((e) => foodKey(foodOf(e)) === foodKey(planned.food));
   const lastPump = lastOf(pumpType?.id);
   const pumpSub = lastPump && ago(pumpType?.id, "") !== "" ? `${ago(pumpType?.id, "")}${lastPump.payload.amount_ml ? ` · ${lastPump.payload.amount_ml} ml` : ""}` : "To the fridge";
   // A sheet's Recent list: the last few of its kind the server has (one still on this phone
@@ -506,11 +559,26 @@ export function LanaNow({
         </div>
       )}
       {section === "sleep" && <div className="flex flex-col gap-3">{sleepBody(true)}</div>}
-      {section === "meal" && mealType && (
+      {section === "meal" && mealType && !planned && (
         <button type="button" className="btn btn-primary btn-lg" disabled={!canAdd} onClick={() => openSheet("meal")}>
           Log a meal
         </button>
       )}
+      {section === "meal" && mealType && planned && (
+        // Side by side where both fit on one line; one over the other where they do not (320 px in large text), never a label in two.
+        <div className="flex flex-wrap gap-2" role="group" aria-label="Log the planned meal">
+          {/* While the save is out, and until the screen has caught up with it, a second tap must not be a second meal. */}
+          <button type="button" className="btn btn-primary btn-lg flex-1 whitespace-nowrap" disabled={off || refreshing || plannedHeld} onClick={() => logPlanned(planned)}>
+            Log it
+          </button>
+          {planned.other && (
+            <button type="button" className="btn btn-lg flex-1 whitespace-nowrap" disabled={!canAdd} onClick={() => openMeal({ food: "", isNew: false, allergen: "None" })}>
+              Something else
+            </button>
+          )}
+        </div>
+      )}
+      {section === "plan" && mealType && plan?.({ log: logPlanned, off: off || refreshing, held: heldMeals })}
       {section === "feed" && !feedEntry && (
         <div className={`grid ${breastfeeds ? "grid-cols-2" : "grid-cols-1"} gap-2`} role="group" aria-label="Log a feed">
           {breastfeeds && (
@@ -653,7 +721,7 @@ export function LanaNow({
       )}
       {sheet === "meal" && mealType && (
         <Sheet title="Meal" onClose={closeSheet} when={when} onWhen={setWhen} onWhenValid={(ok) => setWhenBad(!ok)} timezone={timezone} busy={busy}>
-          <MealForm types={mealType} value={meal} onChange={setMeal} disabled={off}
+          <MealForm types={mealType} value={meal} onChange={setMeal} disabled={off} chips={foodChips}
             onSave={() =>
               run(`${meal.food.trim()} saved.`, async () => {
                 await start(mealType, { food: meal.food.trim(), ...(meal.amount ? { amount: meal.amount } : {}), new_food: meal.isNew ? "Yes" : "No", allergen: meal.allergen, reaction: meal.reaction }, nowIso);
@@ -787,12 +855,24 @@ function Sheet({ title, onClose, when, onWhen, onWhenValid, timezone, busy, when
 
 /** The Meal sheet's form: food first (the keyboard opens on it), then one tap per detail. */
 type MealValue = { food: string; amount: string | null; isNew: boolean; allergen: string; reaction: string };
-function MealForm({ types, value, onChange, onSave, disabled }: { types: EntryType; value: MealValue; onChange: (v: MealValue) => void; onSave: () => void; disabled: boolean }) {
+/** A food logged this week, offered in the Meal sheet on Meals: a tap fills it in. */
+type FoodChip = { food: string; allergen: string };
+function MealForm({ types, value, onChange, onSave, disabled, chips }: { types: EntryType; value: MealValue; onChange: (v: MealValue) => void; onSave: () => void; disabled: boolean; chips: FoodChip[] }) {
   const opts = (k: string, dflt: string[]) => (types.fields.find((f) => f.key === k)?.options as string[] | undefined) ?? dflt;
   const set = (p: Partial<MealValue>) => onChange({ ...value, ...p });
   return (
     <form className="flex flex-col gap-3" onSubmit={(e) => { e.preventDefault(); if (value.food.trim()) onSave(); }}>
-      <input className="input" value={value.food} onChange={(e) => set({ food: e.target.value })} placeholder="What was eaten (avocado, porridge…)" aria-label="What was eaten" maxLength={80} autoFocus enterKeyHint="done" />
+      {/* Meals only. A chip fills the food and, since the allergen is on this form, the allergen last logged with it. With chips the box does not take focus by itself: a repeat needs no keyboard. */}
+      {chips.length > 0 && (
+        <div className="flex flex-wrap gap-2" role="group" aria-label="Logged this week">
+          {chips.map((c) => (
+            <button key={c.food} type="button" className="chip" aria-pressed={foodKey(value.food) === foodKey(c.food)} disabled={disabled} onClick={() => set({ food: c.food, allergen: opts("allergen", ["None"]).includes(c.allergen) ? c.allergen : "None" })}>
+              <span className="min-w-0 truncate">{c.food}</span>
+            </button>
+          ))}
+        </div>
+      )}
+      <input className="input" value={value.food} onChange={(e) => set({ food: e.target.value })} placeholder="What was eaten (avocado, porridge…)" aria-label="What was eaten" maxLength={80} autoFocus={chips.length === 0} enterKeyHint="done" />
       <div className="grid grid-cols-2 gap-2" role="group" aria-label="How much">
         {opts("amount", ["A taste", "A few spoons", "Half a bowl", "A full bowl"]).map((a) => (
           <button key={a} type="button" className="chip" aria-pressed={value.amount === a} disabled={disabled} onClick={() => set({ amount: value.amount === a ? null : a })}>

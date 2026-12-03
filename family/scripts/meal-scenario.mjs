@@ -1,0 +1,314 @@
+// The meal loop, end to end (docs/DESIGN.md, "Feeding"): a parent plans the week, whoever feeds
+// her logs from the plan, and her foods say what the log holds. In Lana's demo home, as Mido (a
+// parent) and Luda (a carer who may log): "This week's plan", Meals and "Lana's foods". Every
+// check prints a line; the script exits 1 if one fails.
+//
+// Screenshot mode (root CLAUDE.md, "The app") against a production build, where taps work, on a
+// throwaway copy of the demo database (the stub, the migrations, 01_test_household.sql and
+// demo_data.sql). The scenario plans and logs in it, so every run takes a fresh copy:
+//   createdb -T family_shots family_meal
+//   FAMILY_LOCAL_DB=family_meal npx next start
+//   SCENARIO_DB=family_meal node scripts/meal-scenario.mjs
+// Env: SCENARIO_DB, SCENARIO_URL (default http://localhost:3000), SCENARIO_OUT (default
+// /tmp/meal-scenario; a screenshot per step).
+// The days are the home's own: the day it plans is two days on ("Friday" on a Wednesday). Not to
+// be run across the home's midnight.
+import { execFileSync } from "node:child_process";
+import { mkdirSync, writeFileSync } from "node:fs";
+import { createRequire } from "node:module";
+
+const require = createRequire(import.meta.url); // Playwright: preinstalled in cloud sessions (NODE_PATH); on a laptop, npm i --no-save playwright
+const { chromium } = require("playwright");
+
+const DB = process.env.SCENARIO_DB ?? "family_meal";
+const base = process.env.SCENARIO_URL ?? "http://localhost:3000";
+const out = process.env.SCENARIO_OUT ?? "/tmp/meal-scenario";
+// The demo home (supabase/tests/01_test_household.sql): a member's id is also the account's.
+const MIDO = "00000000-0000-4000-8000-000000000001"; // a parent: an admin of the home
+const LUDA = "00000000-0000-4000-8000-000000000004"; // a family carer on the normal screen: may log, may not change the plan
+const LANA = "00000000-0000-4000-8000-00000000a001";
+mkdirSync(out, { recursive: true });
+
+const psql = (sql) => {
+  const file = `${out}/q.sql`;
+  writeFileSync(file, sql);
+  return execFileSync("psql", ["-h", "localhost", "-U", "postgres", "-X", "-A", "-t", "-q", "-v", "ON_ERROR_STOP=1", "-d", DB, "-f", file], { encoding: "utf8", env: { ...process.env, PGPASSWORD: process.env.PGPASSWORD ?? "postgres" } });
+};
+// Test harness only: the browser's Supabase calls go to a placeholder host in screenshot mode,
+// so RPCs are answered here from the same local database, as the member, row security on.
+const lit = (v) => (v === null || v === undefined ? "null" : typeof v === "number" || typeof v === "boolean" ? String(v) : typeof v === "string" ? `'${v.replace(/'/g, "''")}'` : `'${JSON.stringify(v).replace(/'/g, "''")}'::jsonb`);
+function rpc(as, fn, args) {
+  const named = Object.entries(args ?? {}).map(([k, v]) => `${k} => ${lit(v)}`).join(", ");
+  return psql(`\\set QUIET on\n\\o /dev/null\nselect set_config('request.jwt.claims', '{"sub":"${as}","role":"authenticated"}', false);\nset role authenticated;\n\\o\nselect coalesce(to_jsonb(public.${fn}(${named})), 'null'::jsonb)::text;\n`).trim().split("\n").pop();
+}
+
+// ---- What the database holds (read as the owner: the checks' own eyes, not a member's).
+/** Her meals that are not deleted, newest first, each with who logged it and whether it is of the home's today. */
+const meals = () => JSON.parse(psql(`select coalesce(jsonb_agg(jsonb_build_object('id', e.id, 'payload', e.payload, 'by', m.display_name, 'today', (e.occurred_at at time zone h.timezone)::date = (now() at time zone h.timezone)::date) order by e.occurred_at desc), '[]')::text
+  from public.care_entries e join public.care_subjects s on s.id = e.subject_id join public.household h on h.id = s.household_id left join public.members m on m.id = e.logged_by
+  where e.subject_id = '${LANA}' and e.type_id = 'lana.meal' and e.deleted_at is null;`).trim());
+const food = (m) => String(m.payload.food ?? "");
+/** The stored plan's days: { "YYYY-MM-DD": [{ food, ... }] }. */
+const plan = () => JSON.parse(psql(`select coalesce(settings->'meal_plan'->'days', '{}')::text from public.care_subjects where id = '${LANA}';`).trim());
+const foods = (day) => (plan()[day] ?? []).map((m) => m.food).join(", ");
+
+// ---- The copy must be the demo home as demo_data.sql leaves it: the scenario leans on her log.
+let home;
+try {
+  home = psql(`select (now() at time zone h.timezone)::date::text || ' ' || h.timezone from public.household h join public.care_subjects s on s.household_id = h.id where s.id = '${LANA}';`).trim();
+} catch {
+  home = "";
+}
+if (!home) {
+  console.error(`Lana's demo home is not in the database "${DB}": build it with demo_data.sql and copy it (see the top of this file).`);
+  process.exit(1);
+}
+const [today, tz] = home.split(" ");
+// Her age is pinned in this copy at 181 days, under 7 months, so the plan has one row a day
+// (lib/food/plan.ts `planRows`) whatever day the copy is made; demo_data.sql leaves her birth date fixed.
+psql(`update public.care_subjects set birth_date = date '${today}' - 181 where id = '${LANA}';`);
+const logged = meals();
+const eggs = logged.filter((m) => food(m) === "Egg");
+if (!(eggs.length === 1 && eggs[0].payload.reaction === "Rash" && !eggs[0].today) || !logged.some((m) => food(m) === "Carrot" && !m.today) || logged.some((m) => food(m) === "Carrot" && (m.today || m.payload.reaction !== "None")) || !["Banana", "Lentils"].every((f) => logged.some((m) => food(m) === f)) || logged.some((m) => food(m) === "Pear")) {
+  console.error("Lana's meal log is not as demo_data.sql leaves it (or the scenario already ran here): use a fresh copy.");
+  process.exit(1);
+}
+/** The home's date `n` days on, and what the plan calls it. */
+const day = (n) => new Date(Date.parse(`${today}T12:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
+const label = (n) => (n === 0 ? "Today" : ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"][new Date(`${day(n)}T12:00:00Z`).getUTCDay()]);
+const [d0, d2, D2] = [day(0), day(2), label(2)];
+// The week the scenario starts from, whatever day the copy was made: today's meal is Carrot (in
+// her log, nothing on record), the six days after it are empty. Saved as Mido, by the app's own function.
+const start = JSON.parse(rpc(MIDO, "subject_meal_plan_save", { p_subject_id: LANA, p_days: Object.fromEntries([0, 1, 2, 3, 4, 5, 6].map((n) => [day(n), n === 0 ? [{ food: "Carrot" }] : null])) }));
+if (!start?.ok) {
+  console.error(`The week could not be set up: ${JSON.stringify(start)}`);
+  process.exit(1);
+}
+
+let failed = 0;
+const check = (ok, what, got) => {
+  if (!ok) failed++;
+  console.log(`${ok ? "ok  " : "FAIL"} ${what}${ok || got === undefined ? "" : `: got ${JSON.stringify(got)}`}`);
+};
+const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+
+const b = await chromium.launch({ executablePath: process.env.CHROMIUM ?? "/opt/pw-browsers/chromium" });
+const errs = [];
+let n = 0;
+/** A phone signed in as one member: its page, and the RPCs it made. */
+async function phone(as, who) {
+  const ctx = await b.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, timezoneId: tz });
+  await ctx.addCookies([{ name: "shot_as", value: as, domain: new URL(base).hostname, path: "/" }]);
+  const calls = [];
+  await ctx.route("https://example.supabase.co/**", async (route) => {
+    const m = new URL(route.request().url()).pathname.match(/^\/rest\/v1\/rpc\/(\w+)$/);
+    if (!m) return route.fulfill({ status: 200, contentType: "application/json", body: "{}" });
+    try {
+      const args = route.request().postDataJSON();
+      calls.push({ fn: m[1], args });
+      route.fulfill({ status: 200, contentType: "application/json", body: rpc(as, m[1], args) });
+    } catch (e) {
+      route.fulfill({ status: 400, contentType: "application/json", body: JSON.stringify({ message: String(e.stderr ?? e) }) });
+    }
+  });
+  const p = await ctx.newPage();
+  p.on("pageerror", (e) => errs.push(`${who}, ${new URL(p.url()).pathname}: ${e.message}`));
+  return { p, ctx, calls };
+}
+const go = (p, route) => p.goto(base + route, { waitUntil: "networkidle", timeout: 60_000 });
+const shot = (p, name) => p.screenshot({ path: `${out}/${String(++n).padStart(2, "0")}-${name}.png`, fullPage: true });
+/** Wait until `read()` gives what `want` accepts (the screen catching up with a tap), and return the last reading either way. */
+async function until(read, want, ms = 10_000) {
+  const end = Date.now() + ms;
+  let got = await read();
+  while (!want(got) && Date.now() < end) {
+    await new Promise((r) => setTimeout(r, 100));
+    got = await read();
+  }
+  return got;
+}
+const words = (s) => s.replace(/\s+/g, " ").trim();
+/** The plan's rows, top to bottom: the words, the round ＋ ("solid" saves in one tap, "soft" opens the sheet) and whether the row itself is a button. */
+const planRows = (p) => p.locator("main ul.card > li").evaluateAll((ls) => ls.map((l) => ({ text: l.innerText.replace(/\s+/g, " ").trim(), plus: l.querySelector(".round-go") ? (l.querySelector(".round-go-open") ? "soft" : "solid") : null, opens: !!l.querySelector("button:not(.round-go)") })));
+const planRow = (p, i) => p.locator("main ul.card > li").nth(i).locator("button:not(.round-go)");
+/** That day's meals on Meals, newest first ("07:40 Avocado A few spoons · Dana"). */
+const mealRows = async (p) => (await p.locator("main ul.card > li").allInnerTexts()).map(words);
+/** The block over the pager on Meals: its label ("Planned today"), the planned food with its pill, and its buttons (the "saved" line and its Undo left out). */
+const block = (p) =>
+  p.locator("main [data-block]").first().evaluate((el) => ({
+    label: el.querySelector("h2")?.textContent.trim() ?? null,
+    food: el.querySelector("h2 + p")?.innerText.replace(/\s+/g, " ").trim() ?? null,
+    buttons: [...el.querySelectorAll("button")].filter((x) => !x.closest("[role=status]")).map((x) => x.innerText.trim()),
+  }));
+const PLANNED = (food) => ({ label: "Planned today", food, buttons: ["Log it", "Something else"] });
+const NOTHING = { label: null, food: null, buttons: ["Log a meal"] };
+const said = async (p) => ((await p.locator("[role=status]").count()) ? words(await p.locator("[role=status]").first().innerText()) : "");
+/** The sheet that is open, or null: its title, its food chips, what its box holds and, on the meal sheet, the three answers. */
+const sheet = (p) =>
+  p.evaluate(() => {
+    const s = document.querySelector('.sheet[role="dialog"]');
+    if (!s) return null;
+    const pick = (name) => s.querySelector(`select[aria-label="${name}"]`)?.value ?? null;
+    const first = [...s.querySelectorAll("button.chip")].find((c) => c.textContent.trim() === "First time");
+    return {
+      title: s.querySelector(".action-label")?.textContent ?? "",
+      chips: [...s.querySelectorAll('[role=group][aria-label="Foods logged"] .chip, [role=group][aria-label="Logged this week"] .chip')].map((c) => c.textContent.trim()),
+      box: s.querySelector("input.input")?.value ?? null,
+      firstTime: first ? first.getAttribute("aria-pressed") === "true" : null,
+      allergen: pick("Allergen in it"),
+      reaction: pick("Any reaction"),
+    };
+  });
+const opened = (p) => until(() => sheet(p), (s) => !!s, 5_000);
+const closeSheet = async (p) => {
+  await p.locator('.sheet[role="dialog"]').getByRole("button", { name: "Close" }).click();
+  await until(() => sheet(p), (s) => !s, 5_000);
+};
+
+const mido = await phone(MIDO, "Mido");
+const luda = await phone(LUDA, "Luda");
+
+// ---- 1. A parent plans a day from a food she has logged.
+await go(mido.p, "/baby/meals/plan");
+let rows = await planRows(mido.p);
+check((await mido.p.locator("h1").first().innerText()).trim() === "This week's plan" && rows.length === 7 && same(rows[0], { text: "Carrot Today", plus: "solid", opens: true }) && rows[2].text === `${D2} Nothing planned`, "the plan opens on seven days, today first: Carrot waits with a round ＋, the rest are empty", rows);
+await planRow(mido.p, 2).click();
+let s = await opened(mido.p);
+check(s?.title === D2 && s.chips.includes("Banana"), `a parent's tap on ${D2}'s row opens a sheet named ${D2}, with the foods she has logged as chips`, s);
+await shot(mido.p, "plan-day-sheet");
+await mido.p.locator(".sheet .chip", { hasText: "Banana" }).click();
+rows = await until(() => planRows(mido.p), (r) => r[2]?.text === `${D2} Banana`);
+const sent = mido.calls.filter((c) => c.fn === "subject_meal_plan_save").at(-1)?.args?.p_days;
+check(rows[2]?.text === `${D2} Banana` && !(await sheet(mido.p)) && foods(d2) === "Banana" && same(Object.keys(sent ?? {}), [d2]), `a parent plans ${D2} from a logged food: one tap on Banana saves that one day, and the row says so`, { row: rows[2], stored: plan()[d2], sent });
+
+// ---- 2. A second meal on the same day.
+await planRow(mido.p, 2).click();
+await opened(mido.p);
+await mido.p.locator(".sheet").getByRole("button", { name: "Add another meal" }).click();
+s = await until(() => sheet(mido.p), (x) => x?.title === `${D2} · another meal`, 5_000);
+await mido.p.locator(".sheet .chip", { hasText: "Lentils" }).click();
+rows = await until(() => planRows(mido.p), (r) => r.length === 8 && r[3]?.text === "Lentils");
+check(s?.title === `${D2} · another meal` && rows[2]?.text === `${D2} Banana` && rows[3]?.text === "Lentils" && foods(d2) === "Banana, Lentils", `a parent adds a second meal to a day: ${D2} holds Banana and Lentils, on the screen and in the stored plan`, { sheet: s?.title, rows: rows.slice(2, 4), stored: plan()[d2] });
+await shot(mido.p, "plan-two-meals");
+
+// ---- 3. Meals: Log it saves the planned meal in one tap; Undo takes it back.
+await go(mido.p, "/baby/meals");
+const before = await mealRows(mido.p);
+check(same(await block(mido.p), PLANNED("Carrot")), "Meals says Planned today, Carrot, over Log it and Something else", await block(mido.p));
+await shot(mido.p, "meals-planned");
+await mido.p.getByRole("button", { name: "Log it", exact: true }).click();
+let list = await until(() => mealRows(mido.p), (r) => r.length === before.length + 1);
+check(list.length === before.length + 1 && /^\d\d:\d\d Carrot\b/.test(list[0]) && /^Carrot saved\..*Undo$/.test(await said(mido.p)), "on Meals, Log it adds the row: Carrot leads today's meals, and the screen says Carrot saved. with Undo", { list, said: await said(mido.p) });
+let carrot = meals().filter((m) => m.today && food(m) === "Carrot");
+check(carrot.length === 1 && same(Object.keys(carrot[0].payload).sort(), ["allergen", "food", "new_food", "reaction"]) && carrot[0].payload.new_food === "No" && carrot[0].payload.allergen === "None" && carrot[0].payload.reaction === "None", "one tap wrote the food as planned, not a first time, no allergen, no reaction, and no amount", carrot.map((m) => m.payload));
+let now = await until(() => block(mido.p), (x) => same(x, NOTHING));
+check(same(now, NOTHING), "the block changes: nothing waits, so it is the one button, Log a meal", now);
+// The plan, on a second tab, so the Undo on Meals stays where it is.
+const tab = await mido.ctx.newPage();
+await go(tab, "/baby/meals/plan");
+rows = await planRows(tab);
+check(same(rows[0], { text: "Today Carrot logged", plus: null, opens: true }), 'the plan says "logged" on today\'s row, with no ＋ left', rows[0]);
+await shot(tab, "plan-logged");
+await mido.p.locator("[role=status]").getByRole("button", { name: "Undo" }).click();
+list = await until(() => mealRows(mido.p), (r) => r.length === before.length);
+now = await until(() => block(mido.p), (x) => same(x, PLANNED("Carrot")));
+await go(tab, "/baby/meals/plan");
+rows = await planRows(tab);
+check(same(list, before) && same(now, PLANNED("Carrot")) && same(rows[0], { text: "Carrot Today", plus: "solid", opens: true }) && !meals().some((m) => m.today && food(m) === "Carrot"), "Undo puts all three back: the row is gone, the block is Planned today again, the plan's row waits", { list, block: now, plan: rows[0] });
+await tab.close();
+
+// ---- 4. On the plan, today's row: its body opens the day's sheet for a parent only, its ＋ logs.
+await go(mido.p, "/baby/meals/plan");
+await mido.p.locator("main ul.card > li").first().locator("button.log-row-body").click();
+s = await opened(mido.p);
+check(s?.title === "Today" && s.chips.includes("Carrot"), "on the plan, the body of today's row opens the day's sheet for a parent", s);
+await closeSheet(mido.p);
+await go(luda.p, "/baby/meals/plan");
+rows = await planRows(luda.p);
+await luda.p.locator("main ul.card > li").first().locator(".log-row-body").click();
+await luda.p.waitForTimeout(500);
+check(same(rows[0], { text: "Carrot Today", plus: "solid", opens: false }) && !(await sheet(luda.p)), "and for a parent only: a carer has the same row and its ＋, and her tap on the row opens nothing", { row: rows[0], sheet: await sheet(luda.p) });
+await mido.p.getByRole("button", { name: "Log Carrot", exact: true }).click();
+rows = await until(() => planRows(mido.p), (r) => r[0]?.text === "Today Carrot logged");
+carrot = meals().filter((m) => m.today && food(m) === "Carrot");
+check(rows[0]?.text === "Today Carrot logged" && rows[0].plus === null && carrot.length === 1 && carrot[0].by === "Mido" && /^Carrot saved\..*Undo$/.test(await said(mido.p)), "today's round ＋ logs: one tap saves Carrot, the row reads logged, and Undo is offered", { row: rows[0], saved: carrot.map((m) => m.payload), said: await said(mido.p) });
+await shot(mido.p, "plan-plus-logged");
+await mido.p.locator("[role=status]").getByRole("button", { name: "Undo" }).click();
+rows = await until(() => planRows(mido.p), (r) => r[0]?.plus === "solid");
+check(same(rows[0], { text: "Carrot Today", plus: "solid", opens: true }) && !meals().some((m) => m.today && food(m) === "Carrot"), "Undo on the plan takes the meal back and the row waits again", rows[0]);
+
+// ---- 5. A carer reads the plan and logs from it; she cannot change it.
+await go(luda.p, "/baby/meals/plan");
+rows = await planRows(luda.p);
+const hers = await luda.p.locator("main button").evaluateAll((bs) => bs.map((x) => x.getAttribute("aria-label") ?? x.innerText.trim()));
+check(rows.length === 8 && rows.every((r) => !r.opens) && same(hers, ["Log Carrot"]) && /A parent sets the plan\./.test(await luda.p.locator("main").innerText()), "a carer has no way to change the plan: no row opens, her one button is today's ＋, and the screen says A parent sets the plan.", { rows, buttons: hers });
+await shot(luda.p, "plan-carer");
+const held = JSON.stringify(plan());
+const refusal = JSON.parse(rpc(LUDA, "subject_meal_plan_save", { p_subject_id: LANA, p_days: { [day(1)]: [{ food: "Carrot" }] } }));
+check(refusal?.ok === false && refusal.error === "not_allowed" && /^Ask .+ to change the plan\.$/.test(refusal.message ?? "") && JSON.stringify(plan()) === held, "and the function refuses her, in words that name who to ask; the plan is as it was", refusal);
+await luda.p.getByRole("button", { name: "Log Carrot", exact: true }).click();
+rows = await until(() => planRows(luda.p), (r) => r[0]?.text === "Today Carrot logged");
+carrot = meals().filter((m) => m.today && food(m) === "Carrot");
+check(rows[0]?.text === "Today Carrot logged" && carrot.length === 1 && carrot[0].by === "Luda", "she still logs from it: her ＋ saves Carrot under her name", { row: rows[0], by: carrot.map((m) => m.by) });
+
+// ---- 6. A food typed by hand that is not in her log: nothing is saved by one tap.
+await go(mido.p, "/baby/meals/plan");
+await planRow(mido.p, 0).click();
+await opened(mido.p);
+await mido.p.locator(".sheet input.input").fill("Pear");
+await mido.p.locator(".sheet button[type=submit]").click();
+rows = await until(() => planRows(mido.p), (r) => r[0]?.text === "Pear New Today" && r[0].plus === "soft");
+check(same(rows[0], { text: "Pear New Today", plus: "soft", opens: true }) && foods(d0) === "Pear", "a food typed by hand that is not in her log is planned for today: the row wears New and its ＋ is soft", { row: rows[0], stored: plan()[d0] });
+await shot(mido.p, "plan-typed-new");
+await go(mido.p, "/baby/meals");
+let count = meals().length;
+await mido.p.getByRole("button", { name: "Log it", exact: true }).click();
+s = await opened(mido.p);
+check(same(await block(mido.p), PLANNED("Pear")) && same(s && { title: s.title, box: s.box, firstTime: s.firstTime, allergen: s.allergen, reaction: s.reaction }, { title: "Meal", box: "Pear", firstTime: false, allergen: "None", reaction: "None" }) && meals().length === count, "a typed new food opens the sheet filled in: Log it shows the meal sheet with Pear in the box, and saves nothing", s);
+await shot(mido.p, "meals-sheet-filled");
+await closeSheet(mido.p);
+
+// ---- 7. A food with a reaction on record: never a chip, never one tap, whatever was logged since.
+await go(mido.p, "/baby/meals/plan");
+await planRow(mido.p, 0).click();
+s = await opened(mido.p);
+check(s?.title === "Today" && s.chips.length > 0 && !s.chips.some((c) => /egg/i.test(c)) && meals().some((m) => food(m) === "Egg"), "a food with a reaction on record is not among the day sheet's chips: Egg is in her log and is not offered", s?.chips);
+await mido.p.locator(".sheet input.input").fill("Egg");
+await mido.p.locator(".sheet button[type=submit]").click();
+rows = await until(() => planRows(mido.p), (r) => r[0]?.text === "Egg Rash on record Today");
+check(same(rows[0], { text: "Egg Rash on record Today", plus: "soft", opens: true }), "typed all the same, the row wears Rash on record and its ＋ is soft", rows[0]);
+await shot(mido.p, "plan-on-record");
+await go(mido.p, "/baby/meals");
+count = meals().length;
+await mido.p.getByRole("button", { name: "Log it", exact: true }).click();
+s = await opened(mido.p);
+check(same(await block(mido.p), PLANNED("Egg Rash on record")) && s?.title === "Meal" && s.box === "Egg" && s.allergen === "Egg" && s.reaction === "None" && meals().length === count, "planned by typing it, Log it opens the sheet instead of saving, with Egg and its allergen filled in", { block: await block(mido.p), sheet: s });
+await closeSheet(mido.p);
+// The same food again, with no reaction, on a day that has passed: yesterday at noon, as Mido, by the app's own function.
+const noon = psql(`select (((date '${d0}' - 1) + time '12:00') at time zone '${tz}')::text;`).trim();
+const again = JSON.parse(rpc(MIDO, "care_entry_log", { p_subject_id: LANA, p_type_id: "lana.meal", p_occurred_at: noon, p_payload: { food: "Egg", amount: "A few spoons", new_food: "No", allergen: "Egg", reaction: "None" } }));
+await go(mido.p, "/baby/meals");
+count = meals().length;
+await mido.p.getByRole("button", { name: "Log it", exact: true }).click();
+s = await opened(mido.p);
+check(again?.ok === true && same(await block(mido.p), PLANNED("Egg Rash on record")) && s?.title === "Meal" && s.box === "Egg" && meals().length === count, "also after Egg was logged again with no reaction: it is still on record, and Log it still opens the sheet", { logged: again?.ok, block: await block(mido.p), sheet: s });
+
+// ---- 8. A meal with Egg and a rash: the card says so, and her foods list it.
+await mido.p.locator('.sheet select[aria-label="Any reaction"]').selectOption("Rash");
+await shot(mido.p, "meals-sheet-rash");
+await mido.p.locator(".sheet button[type=submit]").click();
+const card = await until(async () => words(await mido.p.locator("main").innerText()), (t) => /Rash after egg, today/.test(t));
+list = await mealRows(mido.p);
+const egg = meals().find((m) => m.today && food(m) === "Egg");
+check(/Rash after egg, today/.test(card) && /^\d\d:\d\d Egg\b.*\bRash$/.test(list[0] ?? "") && egg?.payload.allergen === "Egg" && egg?.payload.reaction === "Rash", 'a meal with Egg and a Rash reads "Rash after egg, today" on the card, and its row wears the pill Rash', { card: card.match(/[^.]*after egg[^.]*/)?.[0] ?? card, row: list[0], saved: egg?.payload });
+await shot(mido.p, "meals-rash-today");
+await go(mido.p, "/baby/meals/foods");
+const reactions = await mido.p.locator("main nav[aria-label=Reactions] a").evaluateAll((as) => as.map((a) => ({ text: a.innerText.replace(/\s+/g, " ").trim(), href: a.getAttribute("href") })));
+check((await mido.p.locator("h1").first().innerText()).trim() === "Lana's foods" && same(reactions[0], { text: "Rash after egg Today", href: `/baby/entry/${egg?.id}` }) && reactions.length === 3, "and it is listed on Lana's foods: Reactions leads with Rash after egg, Today, which opens that meal", reactions);
+await shot(mido.p, "foods");
+
+check(errs.length === 0, "no page error", errs);
+
+await b.close();
+console.log(failed ? `\n${failed} check(s) failed. Screenshots in ${out}` : `\nAll checks passed. Screenshots in ${out}`);
+process.exit(failed ? 1 : 0);

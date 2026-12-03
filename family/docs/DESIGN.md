@@ -566,22 +566,77 @@ are one place, as Feeds and Sleep are.
   draws no switch either.
 - **Milk** is the screen below, unchanged. Each half keeps its own title ("Milk", "Meals"),
   as Feeds and Sleep do; the tab's word is the place, the title is the half.
-- **Meals** has the Feeds section's frame, top to bottom: the switch; on today, one button,
-  **Log a meal**, which opens Home's meal sheet over this screen (`LanaNow` with
-  `section="meal"`, so the taps and Undo are Home's own); the day pager (today and the six
-  days before, a swipe); today's card (how many meals, with what is usual at her age under
-  12 months; the week's new foods; the allergens she has had; the last reaction), which is
-  Home's Food card without its title, since the pager says "Today"; that day's meals, a tap
-  opens one to fix or delete; and **The week**, folded: each earlier day that had a meal, with
-  how many and what was eaten ("2 meals · carrot, lentils"). A day with no meal has no row,
-  and with none in the week there is no fold. A day before today is for reading and fixing:
-  no button, and no card (the card's lists are the week's as it stands now, not that day's),
-  only its meals, or "None logged that day."
+- **Meals** has the Feeds section's frame, top to bottom: the switch; on today, the one block
+  that logs (the next bullet); the day pager (today and the six days before, a swipe);
+  today's card (how many meals, with what is usual at her age under 12 months; the week's new
+  foods; "Allergens this week: egg", since seven days are all the card reads; the last
+  reaction, "Rash after egg, Monday", or "today"), which is Home's Food card without its
+  title, since the pager says "Today"; that day's meals, each led by its food ("Avocado" over
+  "A few spoons · first time · Dana"; with no food the meal word, else "Meal"), a reaction as
+  an amber pill on the right, where it is never cut, and a tap opens one to fix or delete;
+  and last **the doors**, one white list: "{Name}'s foods" and "This week's plan", with how
+  much of the week is planned as its hint ("4 of 7 days"). The doors took the place of **The
+  week** fold (3 December): the pager already gives each day, and what was eaten is on her
+  foods, for good. The food-first row is Meals' alone (`mealFirst` on `EntryList`): the
+  child's Today tab draws its day with the same list and keeps "Meal" over the detail. A day
+  before today is for reading and fixing: no block, and no card (the card's lists are the
+  week's as it stands now, not that day's), only its meals, or "None logged that day."
+- **The planned block** (Mido, 1 December: "refine and polish the meal section ... and feature
+  to plan"). One block (marked `data-block`): the small label "Planned today", the first meal
+  planned for today that is not logged yet, in plain words ("Carrot"; from 12 months "Dinner ·
+  Pasta and meatballs"), and under them two buttons, **Log it** and **Something else**. The
+  food is words, not a row that opens: a card has two buttons at most (rule 8), and the plan
+  is one block down. Log it saves in one tap only a food already logged under this name with
+  no reaction on record, written as it was last logged: not a first time, no reaction, no
+  amount (`prefill` in `lib/food/plan.ts`). Anything else opens Home's meal sheet with the
+  food filled in, and the person saves what they see: nothing is saved that nobody saw. A
+  food with a reaction on record wears the amber pill "Rash on record" beside its name, for
+  good: a later meal with no reaction does not bring the one tap back. Something else opens
+  the sheet empty. With nothing planned, or all of it logged, the block is the one button it
+  was, **Log a meal**; someone who may not add reads the planned words alone, with no button
+  and no pill (her log is read only for someone who may log). The buttons are `LanaNow`'s
+  (`section="meal"`, `planned`), so the save, Undo and the no-signal queue are Home's own.
+  The meal sheet opened on Meals has up to six chips of the week's foods over the box (a
+  repeat needs no keyboard, and the box takes focus by itself only when there are none);
+  Home's Meal sheet is the same form without them.
+- **{Name}'s foods** (`/baby/meals/foods`) is what her log holds, as facts: the word is
+  always "logged", never "tried" or "had", and no line says what to do about a food.
+  Reactions, only if there are any: each a row ("Rash after egg" over "Mon 30 Nov") that
+  opens its meal, and under them the row to Emergency, as About her has it. Allergens, only
+  what was logged: the name, an amber pill with the reaction if one followed, and the count
+  on the right ("3 times", "once"); **four rows**, the rest behind a closed row, "All 9
+  allergens". Foods, newest first: a plain pill "a taste" when that was the last amount, the
+  count on the right; **five rows**, then "All 20 foods". **One number a row**, the count; a
+  row opens where it stands to its last day ("last Mon 30 Nov"), one open at a time. The
+  last line, muted, says what a log cannot know: "From what was logged. A food typed another
+  way counts as another." (past the newest 1,000 meals it starts "From the last 1,000
+  meals."). Nothing logged: "No meals logged yet." and, for someone who may add, a plain
+  button to Meals.
+- **This week's plan** (`/baby/meals/plan`) is seven days in one white list, today first,
+  set by a parent, by hand, from a food she has logged or one typed. Rows a day follow her
+  age (one to start, two from 7 months, three from 10, and from 12 months Breakfast, Lunch
+  and Dinner; `planRows`): with one, the row leads with the day; with more, the day is a
+  small label over its rows, as Calendar's are.
+  A row wears one pill at most: grey "logged" (read from that day's meals each time, never
+  stored), amber "Rash on record", or "New", which says *not logged under this name* and no
+  more: a food typed another way is new to the log, not to her. **Today's meal that waits is
+  drawn as Home's log row**: the bowl's disc, the food with "Today" (or the meal word) under
+  it, and one round ＋ that logs it by Log it's own rules, for anyone who may add: solid
+  where one tap saves, soft where it opens the sheet. It is the one row here that carries a
+  button, as a log row may. The row itself opens the day's sheet, for a parent only: up to
+  eight chips of the foods she has logged (never one with a reaction on record, since a tap
+  on a chip saves and closes), a box to type one, "Add another meal" (three a day under 12
+  months, four after) and the word "Clear". The row changes at once; a refusal puts it back
+  and says why in the database's words. Anyone else reads the same rows and "A parent sets
+  the plan." (`subject_meal_plan_save` refuses them too); a carer who may add logs from
+  today's ＋, and someone who may only view has no button at all. The plan is kept on the
+  child's row and comes with `home_summary`: no call of its own.
 - The address `/baby/meals` goes to Milk for a child who does not eat yet, in a home with
   the Meal type switched off, and for a baby under the age to eat whose only meal was deleted.
   Only where Milk has no half either (no milk stored and the Meal type off) Meals is drawn
   all the same, with nothing to log: the tab opens there, and a closed Milk screen would be a
-  dead end.
+  dead end. The two screens behind the doors go by the same gate, kept once (`mealsGate` in
+  `lib/server/meals.ts`); in that last home they go to Meals.
 - Messages that send someone to the stash still say "Milk" ("add the bottle on Milk"): it
   is that screen's name, under Feeding.
 
@@ -596,6 +651,25 @@ As an admin at 390 px, two meals today and three earlier in the week (blocks · 
 words · screens): Meals 7 · 5 · 52 · 1; Milk 6 · 6 · 26 · 1 → 7 · 6 · 28 · 1 (the switch).
 Phone checks pass at 390 and 320 px; "Feeding" fits the bar's fifth at 320 px. Meals makes 3
 database calls (the speed check holds it to 4).
+
+The plan and her foods, 3 December, on the demo home as it is seeded since (eight meals in six
+days, four days planned), as an admin at 390 px with Carrot planned and one meal today: Meals
+7 · 5 · 43 · 1 → 7 · 6 · 50 · 1. What left: The week. What came: the doors, and the planned
+words inside the button's block. A family carer in large text reads the same counts and 1.1
+screens (1.2 at 320 px); the parent of a child of 24 months, Dinner waiting, 7 · 8 · 64 · 1.2.
+Her foods 8 · 3 · 41 · 1 (4 · 5 · 39 · 1 for the child of 24 months), and 8 · 10 · 64 · 1.4
+with a full log (nine allergens, 20 foods, two reactions: `supabase/tests/meals_full.sql`,
+loaded for that audit only). It is a list at its block budget (a label and its list count as
+two), and where every row that shows was logged twice or more it would read 13 numbers, one
+over: rows that each carry their one count, the accepted exception. The plan 2 · 0 · 22 · 1;
+with her age set to 7 months (two rows a day) 2 · 0 · 37 · 1.4, to 10 months (three)
+2 · 0 · 51 · 1.8; and 2 · 0 · 79 · 1.9 for the toddler's three rows a day. Phone checks read
+zero on all three at 390 and 320 px. Meals makes 3 database calls, and a fourth, her whole
+meal log, only while a planned meal waits for someone who may log it; her foods and the plan
+make 3. A child past 1,000 meals costs each one more (her reactions, read apart so that an old
+one is never lost). The speed check holds Meals and the plan to 4 each (on the demo home: Meals
+4, the plan 3 and 863 kB of JavaScript), and `scripts/meal-scenario.mjs` taps the loop through
+on a production build.
 
 ### Milk
 
@@ -1037,7 +1111,7 @@ Use these; extend one before adding a new one, and add any new one here.
 | List row | `.row` in a white `ul` | Any set of like things | First line what and when, second line muted detail, number on the right. |
 | Sheet | `Sheet` (`.sheet`) | Logging, editing, choosing | Opens from a tile, a row or the bottom button; Escape or a tap outside closes it; Save at the bottom says what is missing. |
 | Bottom button | `.bottom-action` around a `.btn-lg` | The screen's one main action | Last thing on the page; held just above the tab bar while the page scrolls; on a short screen it rests at the bottom by the thumb, not mid-screen (13 November: Milk, the nanny's Today). |
-| Log row | `.log-row` in `LanaNow` | The four things logged most | Icon, name, how long ago and one detail; a round `.round-go` on the right, sized in rem so large text grows it; the row opens its sheet. Solid ▶ and the dark ■ (`.round-go-stop`) act at once; a soft ＋ (`.round-go-open`) opens the sheet. Tint = the feature. |
+| Log row | `.log-row` in `LanaNow` | The four things logged most; on This week's plan, today's meal that waits | Icon, name, how long ago and one detail; a round `.round-go` on the right, sized in rem so large text grows it; the row opens its sheet. Solid ▶ and the dark ■ (`.round-go-stop`) act at once; a soft ＋ (`.round-go-open`) opens the sheet. On the plan a solid ＋ saves the planned meal in one tap. Tint = the feature. |
 | Big timer | `.big-timer` | Start or end something now, in a timer sheet and the Sleep section | One per sheet, 188 px round, tinted; clock times for "it already happened" under a `.divider-label`. There is one Sleep timer (`LanaNow`'s): Home draws it in the sheet, the Sleep section on the screen. |
 | Segmented control | `.segmented` | Two ways of the same entry (Breast / Bottle); two sections that are one place (`SectionSwitch`: Feeds / Sleep; `FeedingSwitch`: Milk / Meals) | Two or three words; the chosen one raised. Made of links when it changes the page. |
 | Pager | `Pager` (`DayPager` for days), `DaySwipe`, `lib/day-nav.ts`, `stretchNav` in `lib/leaps.ts` | One of a row of screens: the day a section shows, the stretch Week by week shows, the day on the child's Today tab, the chart Trends shows | A name over a smaller line between two arrows; a swipe does the same; the arrow at either end is faint and does nothing (the child's Today tab has no first day). Which one is in the address (`?day=`, `?stretch=`, `?d=`, `?chart=`); the one the screen opens on has none. A step replaces the address, so the header's Back leaves the screen in one tap. |

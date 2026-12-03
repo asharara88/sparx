@@ -14,6 +14,13 @@ alone (see `docs/AGES.md`, "Each step is ... checked the same way").
   homes also get their saved day (`toddler_days.sql`) and `noorcarer`, `noorsimple` join the list.
 - `LANA_DAYS=365` sets Lana's age (on the home's date); `LANA_DAYS=none` takes her birth date away.
   `WALK_ROUTES=/,/baby` limits the routes. `FORCE=1` rebuilds the two apps.
+- `SEED_FROM=new` is for a change to the seeds themselves that the old side cannot load: since 3
+  December `demo_data.sql` saves Lana's meal plan through `subject_meal_plan_save`, which a
+  checkout without migration 7075 does not have. One database is then built from the new side's
+  migrations and seeds and copied whole (`db.sh <dir> tod_after tod_before`), and the old build is
+  served on the copy. Both builds read the very same homes, so every difference is the code's. Use
+  it only where the old build can live with the new migrations (they add; they do not change what
+  an old screen reads). Without it each side builds its own, as above.
 - What is captured, per person and side, under `$WALK_OUT/runs/<label>/` (default
   `/tmp/elnunu-walk`): each route's visible text, each of Home's row sheets opened by a tap, the +
   sheet, and the tab bar on Home, the child's page, Milk and Meals.

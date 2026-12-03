@@ -20,6 +20,8 @@ const PEOPLE = {
 const who = process.argv.slice(3).length ? process.argv.slice(3) : Object.keys(PEOPLE).filter((k) => process.env.DAYS || !["noorcarer", "noorsimple"].includes(k));
 const ROUTES = (process.env.WALK_ROUTES ? process.env.WALK_ROUTES.split(",") : [
   "/", "/baby", "/baby?tab=week", "/baby?tab=about", "/baby/milk", "/baby/meals", "/baby/sleep", "/baby/feed", "/baby/trends",
+  // Behind Meals' two doors since 3 December: her foods and the week's plan (a build without them answers 404).
+  "/baby/meals/foods", "/baby/meals/plan",
   // Trends is one chart a screen since 25 November: the four that carry the rules by age and by sex
   // (a chart the child has none of opens the first one).
   "/baby/trends?chart=age", "/baby/trends?chart=feeds", "/baby/trends?chart=diapers", "/baby/trends?chart=weight",

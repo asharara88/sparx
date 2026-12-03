@@ -3012,5 +3012,277 @@ select pg_temp.assert(pg_temp.fails($q$select public.effort_totals('00000000-000
 reset role;
 update public.care_entries set deleted_at = now() where note = 'effort test' and deleted_at is null;
 
-\echo 'All Step 1 to 6 database checks passed (view-as, adoptions, finishing, perf, chat, vaccines, end_if, milk, parity, smart care, coach, skills, week, helper skills, entry checks, memory, sprouty, timers, preview guards, signed out, end once, many homes, definer scope, home ops, homes per account, home on screen, invite links, helper cards, diaper, family words, milk past its time, after the first birthday, the child''s facts, the answer follows the member, the family''s day).'
+-- Meal plan (migration 7075). A week of the child's meals is kept on her own row, in
+-- settings.meal_plan, a map from the home's calendar day to that day's meals. An admin of the home
+-- on screen names the days to change; every other day, and every other key of settings, is kept.
+-- No age is asked: the checks run at the pinned 160 days, a baby with a plan. Days are counted on
+-- the home's calendar and worked out here once; a suite started in the minute before the home's
+-- midnight would need a second run. Permissions are set here, not inherited; her row and the
+-- permissions are put back at the end.
+reset role;
+select set_config('request.headers', '', false);
+create temp table plan7075 as select birth_date, settings from public.care_subjects where id = :lana;
+create temp table perm7075p as select role_id, module_id, action, allowed from public.permissions where module_id = 'lana' and action in ('view', 'add', 'edit');
+update public.permissions set allowed = true  where role_id in ('admin', 'family_carer') and module_id = 'lana' and action in ('view', 'add', 'edit');
+update public.permissions set allowed = false where role_id = 'home_carer' and module_id = 'lana' and action = 'edit';
+select to_char(d - 1, 'YYYY-MM-DD') as p_yesterday, to_char(d, 'YYYY-MM-DD') as p_today, to_char(d + 1, 'YYYY-MM-DD') as p_d1, to_char(d + 2, 'YYYY-MM-DD') as p_d2,
+       to_char(d + 13, 'YYYY-MM-DD') as p_d13, to_char(d + 14, 'YYYY-MM-DD') as p_d14
+  from (select (now() at time zone h.timezone)::date as d from public.household h where h.id = :'our_home') x \gset
+select settings as zayd_plan_settings from public.care_subjects where id = :zayd \gset
+\set p_rice '''[{"food": "Rice"}]'''
+-- Is this refused as bad input (and not as anything else, and not by a database error)?
+create or replace function pg_temp.plan_bad(p_subject uuid, p_days jsonb) returns boolean language sql as $$
+  select (public.subject_meal_plan_save(p_subject, p_days))->>'error' = 'bad_input'
+$$;
+
+select pg_temp.assert((select not prosecdef and prosrc !~ 'auth\.' and not has_function_privilege('anon', oid, 'execute') and not has_function_privilege('public', oid, 'execute')
+    and has_function_privilege('authenticated', oid, 'execute') and has_function_privilege('service_role', oid, 'execute')
+  from pg_proc where oid = 'public.subject_meal_plan_save(uuid, jsonb)'::regprocedure),
+  'the plan''s save runs as the caller, so row security and the guard on the child''s row hold it; signed-out callers cannot run it, members can');
+
+-- 1. Mido plans two days. What comes back is what is stored, and home_summary carries it on the
+--    child's row for him and for a carer: the plan shows to everyone who may view her.
+select pg_temp.act_as(:mido);
+set role authenticated;
+create temp table plan_a as select public.subject_meal_plan_save(:lana, jsonb_build_object(
+  :'p_today', '[{"food": "  Carrot mash "}]'::jsonb,
+  :'p_d2', '[{"food": "Avocado"}, {"food": "Lentil soup", "which": "Dinner", "recipe": "lentil-soup"}]'::jsonb)) as r;
+create temp table plan_sum as select 'mido' as who, public.home_summary(:lana) as s;
+reset role;
+select pg_temp.act_as(:wafa);
+set role authenticated;
+insert into plan_sum select 'wafa', public.home_summary(:lana);
+reset role;
+select pg_temp.assert((select r->>'ok' = 'true' and r->'meal_plan'->'days' = jsonb_build_object(
+    :'p_today', '[{"food": "Carrot mash"}]'::jsonb,
+    :'p_d2', '[{"food": "Avocado"}, {"food": "Lentil soup", "which": "Dinner", "recipe": "lentil-soup"}]'::jsonb) from plan_a),
+  'Mido plans today and the day after tomorrow: one meal and two, the food trimmed, the meal word and the recipe id kept');
+select pg_temp.assert((select s->'subject'->'settings'->'meal_plan' = (select r->'meal_plan' from plan_a) from plan_sum where who = 'mido')
+  and (select s->'subject'->'settings'->'meal_plan' = (select r->'meal_plan' from plan_a) from plan_sum where who = 'wafa'),
+  'home_summary shows both days in subject.settings.meal_plan, to him and to Wafa, a carer');
+select pg_temp.assert((select s.settings->'meal_plan' = (select r->'meal_plan' from plan_a) and s.settings - 'meal_plan' = f.settings
+    and s.settings->'meal_plan'->'v' = '1'::jsonb and s.settings->'meal_plan'->>'saved_by' = :mido::text and (s.settings->'meal_plan'->>'saved_at')::timestamptz > now() - interval '1 minute'
+    and (select array_agg(k order by k) from jsonb_object_keys(s.settings->'meal_plan') k) = array['days', 'saved_at', 'saved_by', 'v']
+  from public.care_subjects s, plan7075 f where s.id = :lana),
+  'the stored plan is the answer: version 1, its days, when and by whom; bedtime, morning and every other key of her settings are as they were');
+select pg_temp.assert(exists (select 1 from public.audit_log where actor_member = :mido and target_table = 'care_subjects' and allowed
+    and detail->'meal_plan' = jsonb_build_object(:'p_today', 1, :'p_d2', 2)),
+  'and the audit log has the save: the two days and how many meals each was given, not the foods');
+
+-- 2. Dana changes one day from her phone: the other is kept.
+select pg_temp.act_as(:dana);
+set role authenticated;
+select pg_temp.assert((public.subject_meal_plan_save(:lana, jsonb_build_object(:'p_d2', '[{"food": "Banana"}]'::jsonb)))->>'ok' = 'true', 'Dana changes the day after tomorrow');
+reset role;
+select pg_temp.assert((select settings->'meal_plan'->'days' = jsonb_build_object(:'p_today', '[{"food": "Carrot mash"}]'::jsonb, :'p_d2', '[{"food": "Banana"}]'::jsonb)
+    and settings->'meal_plan'->>'saved_by' = :dana::text from public.care_subjects where id = :lana),
+  'today is kept as Mido planned it, the day she named is replaced whole, and the plan says who saved it last');
+
+-- 3. null clears a day, and so does an empty list. Clearing a day that holds nothing is not an error.
+select pg_temp.act_as(:mido);
+set role authenticated;
+select pg_temp.assert((public.subject_meal_plan_save(:lana, jsonb_build_object(:'p_d2', null)))->'meal_plan'->'days' = jsonb_build_object(:'p_today', '[{"food": "Carrot mash"}]'::jsonb),
+  'null clears the day after tomorrow');
+select pg_temp.assert((public.subject_meal_plan_save(:lana, jsonb_build_object(:'p_d1', '[{"food": "Pear"}]'::jsonb)))->'meal_plan'->'days' ? :'p_d1', 'Mido plans tomorrow');
+select pg_temp.assert((public.subject_meal_plan_save(:lana, jsonb_build_object(:'p_d1', '[]'::jsonb, :'p_d13', null)))->'meal_plan'->'days' = jsonb_build_object(:'p_today', '[{"food": "Carrot mash"}]'::jsonb),
+  'an empty list clears it again, and a day with nothing planned can be cleared too');
+reset role;
+select pg_temp.assert((select settings->'meal_plan'->'days' = jsonb_build_object(:'p_today', '[{"food": "Carrot mash"}]'::jsonb) from public.care_subjects where id = :lana),
+  'only today is left in the stored plan');
+
+-- 4. A stored day that is now behind the home's calendar is gone after the next save, and so is a
+--    key that is no day at all (only a hand-written update stores one).
+update public.care_subjects set settings = jsonb_set(jsonb_set(settings, array['meal_plan', 'days', :'p_yesterday'], '[{"food": "Porridge"}]'::jsonb),
+                                                     '{meal_plan,days,someday}', '[{"food": "Porridge"}]'::jsonb) where id = :lana;
+select pg_temp.act_as(:mido);
+set role authenticated;
+select pg_temp.assert((public.subject_meal_plan_save(:lana, jsonb_build_object(:'p_d1', '[{"food": "Pear"}]'::jsonb)))->>'ok' = 'true', 'with yesterday still in the stored plan, Mido plans tomorrow');
+reset role;
+select pg_temp.assert((select settings->'meal_plan'->'days' = jsonb_build_object(:'p_today', '[{"food": "Carrot mash"}]'::jsonb, :'p_d1', '[{"food": "Pear"}]'::jsonb) from public.care_subjects where id = :lana),
+  'yesterday is dropped by that save, and the key that was no day; today and tomorrow are there');
+
+-- 5. Each thing that is not a plan is refused as bad input, never as a database error, and nothing is stored.
+create temp table plan_before as select settings from public.care_subjects where id = :lana;
+select pg_temp.act_as(:mido);
+set role authenticated;
+select pg_temp.assert(pg_temp.plan_bad(:lana, :p_rice::jsonb) and pg_temp.plan_bad(:lana, '"Rice"'::jsonb) and pg_temp.plan_bad(:lana, null) and pg_temp.plan_bad(:lana, '{}'::jsonb),
+  'in place of the days, a list, a word, nothing at all and no day named are refused');
+select pg_temp.assert(pg_temp.plan_bad(:lana, '{"friday": [{"food": "Rice"}]}'::jsonb) and pg_temp.plan_bad(:lana, jsonb_build_object(:'p_today' || 'T12:00', :p_rice::jsonb))
+    and pg_temp.plan_bad(:lana, '{"2026-02-30": [{"food": "Rice"}]}'::jsonb) and pg_temp.plan_bad(:lana, jsonb_build_object(:'p_today', :p_rice::jsonb, '9999-99-99', null)),
+  'a key that is not a date is refused: a word, a date with a time, a date no calendar holds, and a good day sent beside one');
+select pg_temp.assert(pg_temp.plan_bad(:lana, jsonb_build_object(:'p_yesterday', :p_rice::jsonb)) and pg_temp.plan_bad(:lana, jsonb_build_object(:'p_yesterday', null)), 'yesterday is refused, to plan or to clear');
+select pg_temp.assert(pg_temp.plan_bad(:lana, jsonb_build_object(:'p_d14', :p_rice::jsonb)), 'today + 14 is refused');
+select pg_temp.assert(pg_temp.plan_bad(:lana, jsonb_build_object(:'p_d1', '[{"food": "a"}, {"food": "b"}, {"food": "c"}, {"food": "d"}, {"food": "e"}]'::jsonb)), 'five meals in a day are refused');
+select pg_temp.assert(pg_temp.plan_bad(:lana, jsonb_build_object(:'p_d1', '[{"food": ""}]'::jsonb)) and pg_temp.plan_bad(:lana, jsonb_build_object(:'p_d1', '[{"food": "   "}]'::jsonb))
+    and pg_temp.plan_bad(:lana, jsonb_build_object(:'p_d1', jsonb_build_array(jsonb_build_object('food', E' \t\n')))),
+  'an empty food is refused, and one of spaces, a tab and a new line');
+select pg_temp.assert(pg_temp.plan_bad(:lana, jsonb_build_object(:'p_d1', jsonb_build_array(jsonb_build_object('food', repeat('a', 81))))), 'a food of 81 characters is refused');
+select pg_temp.assert(pg_temp.plan_bad(:lana, jsonb_build_object(:'p_d1', '[{"food": "Lentil soup", "recipe": "Lentil-soup"}]'::jsonb))
+    and pg_temp.plan_bad(:lana, jsonb_build_object(:'p_d1', '[{"food": "Lentil soup", "recipe": "lentil soup"}]'::jsonb))
+    and pg_temp.plan_bad(:lana, jsonb_build_object(:'p_d1', '[{"food": "Lentil soup", "recipe": null}]'::jsonb)),
+  'a recipe id with a capital is refused, and one with a space, and a null in its place');
+select pg_temp.assert(pg_temp.plan_bad(:lana, jsonb_build_object(:'p_d1', '[{"food": "Rice", "note": "for Luda"}]'::jsonb))
+    and pg_temp.plan_bad(:lana, jsonb_build_object(:'p_d1', '[{"food": "Rice", "reaction": "None"}]'::jsonb)),
+  'a key that is not one of the four is refused, not dropped in silence');
+select pg_temp.assert(pg_temp.plan_bad(:lana, jsonb_build_object(:'p_d1', '[{"food": "Rice", "which": "Snack"}]'::jsonb))
+    and pg_temp.plan_bad(:lana, jsonb_build_object(:'p_d1', '[{"food": "Rice", "which": "lunch"}]'::jsonb)),
+  'a meal word that is not Breakfast, Lunch or Dinner is refused');
+select pg_temp.assert(pg_temp.plan_bad(:lana, jsonb_build_object(:'p_d1', '[{"food": "Toast", "allergen": "Gluten"}]'::jsonb))
+    and pg_temp.plan_bad(:lana, jsonb_build_object(:'p_d1', '[{"food": "Toast", "allergen": "wheat"}]'::jsonb))
+    and pg_temp.plan_bad(:lana, jsonb_build_object(:'p_d1', '[{"food": "Toast", "allergen": ["Wheat"]}]'::jsonb)),
+  'an allergen that is not on the Meal entry''s own list is refused');
+select pg_temp.assert(pg_temp.plan_bad(:lana, jsonb_build_object(:'p_d1', '[{"food": "Toast", "allergen": "None"}]'::jsonb)), 'and so is "None": a meal with no allergen leaves the key out');
+select pg_temp.assert(pg_temp.plan_bad(:lana, jsonb_build_object(:'p_d1', '["Rice"]'::jsonb)) and pg_temp.plan_bad(:lana, jsonb_build_object(:'p_d1', '[{"which": "Lunch"}]'::jsonb))
+    and pg_temp.plan_bad(:lana, jsonb_build_object(:'p_d1', '[{"food": 5}]'::jsonb)) and pg_temp.plan_bad(:lana, jsonb_build_object(:'p_d1', '[{"food": null}]'::jsonb))
+    and pg_temp.plan_bad(:lana, jsonb_build_object(:'p_d1', '"Rice"'::jsonb)) and pg_temp.plan_bad(:lana, jsonb_build_object(:'p_d1', '{"food": "Rice"}'::jsonb)),
+  'a meal that is a bare word, has no food or a food that is not text, and a day that is not a list, are refused');
+reset role;
+select pg_temp.assert((select settings from public.care_subjects where id = :lana) = (select settings from plan_before), 'after every one of them her settings are as they were');
+-- And what does pass: a typed food with its allergen, and the most a plan holds in one save.
+select pg_temp.act_as(:mido);
+set role authenticated;
+select pg_temp.assert((public.subject_meal_plan_save(:lana, jsonb_build_object(:'p_d2', '[{"food": "Toast fingers", "allergen": "Wheat"}]'::jsonb)))->'meal_plan'->'days'->:'p_d2'
+    = '[{"food": "Toast fingers", "allergen": "Wheat"}]'::jsonb, 'a typed food with the allergen Wheat is stored with it');
+select pg_temp.assert((select r->>'ok' = 'true' and (select count(*) = 14 and bool_and(jsonb_array_length(o.value) = 4) from jsonb_each(r->'meal_plan'->'days') o)
+    and char_length(r->'meal_plan'->'days'->:'p_d13'->3->>'food') = 80
+  from (select public.subject_meal_plan_save(:lana, (select jsonb_object_agg(to_char(:'p_today'::date + i, 'YYYY-MM-DD'),
+          jsonb_build_array(jsonb_build_object('food', 'Porridge', 'which', 'Breakfast'), jsonb_build_object('food', 'Rice', 'which', 'Lunch'),
+                            jsonb_build_object('food', 'Soup', 'which', 'Dinner'), jsonb_build_object('food', repeat('a', 80))))
+        from generate_series(0, 13) i)) as r) x),
+  'and all 14 days in one save, four meals each, the last a food of 80 characters');
+reset role;
+
+-- 6. Wafa may add to the log and edit it, and is not an admin: refused, told who to ask, through
+--    the function and through the table.
+create temp table plan_before2 as select settings from public.care_subjects where id = :lana;
+select pg_temp.act_as(:wafa);
+set role authenticated;
+select pg_temp.assert(public.has_permission('lana', 'add') and r->>'error' = 'not_allowed' and r->>'message' like 'Ask % to change the plan.' and r->>'message' ~ 'Mido' and r->>'message' ~ 'Dana',
+  'Wafa, a carer who may add to the log, is refused the plan, naming the admins to ask')
+  from (select public.subject_meal_plan_save(:lana, jsonb_build_object(:'p_d1', :p_rice::jsonb)) as r) x;
+select pg_temp.assert(pg_temp.refused(format('update public.care_subjects set settings = settings || %L where id = %L', '{"meal_plan": {"v": 1, "days": {}}}', :lana)),
+  'and her direct write of the plan is refused by the guard on the child''s row');
+reset role;
+
+-- 7. Lilly may not edit the log: refused. And nobody saves while viewing the app as someone else.
+select pg_temp.act_as(:lilly);
+set role authenticated;
+select pg_temp.assert((public.subject_meal_plan_save(:lana, jsonb_build_object(:'p_d1', :p_rice::jsonb)))->>'message' = 'You are not allowed to do this.', 'Lilly, who may not edit the log, is refused');
+reset role;
+select pg_temp.preview_as(:mido, :dana);
+set role authenticated;
+select pg_temp.assert((public.subject_meal_plan_save(:lana, jsonb_build_object(:'p_d1', :p_rice::jsonb)))->>'error' = 'preview', 'viewing as an admin, the plan is not saved');
+reset role;
+
+-- 8. Another home: its admin is told there is no such child; an admin here who is a carer there is
+--    told who to ask there. Signed out: no call at all.
+select pg_temp.act_as(:haitham);
+set role authenticated;
+select pg_temp.assert((public.subject_meal_plan_save(:lana, jsonb_build_object(:'p_d1', :p_rice::jsonb)))->>'error' = 'not_found', 'Haitham, with Lana''s id, is told there is no such child');
+reset role;
+select pg_temp.act_as(:mido);
+select set_config('request.headers', jsonb_build_object('x-home', :khan_home)::text, false);
+set role authenticated;
+select pg_temp.assert(not private.is_admin() and (public.subject_meal_plan_save(:zayd, jsonb_build_object(:'p_d1', :p_rice::jsonb)))->>'message' = 'Ask Haitham to change the plan.',
+  'Mido, a carer in the home on screen, is refused Zayd''s plan, naming that home''s admin');
+reset role;
+select set_config('request.headers', '', false);
+set role anon;
+select pg_temp.assert(pg_temp.fails($q$select public.subject_meal_plan_save('00000000-0000-4000-8000-00000000a001', '{}'::jsonb)$q$), 'signed out, the plan cannot be saved');
+reset role;
+select pg_temp.assert((select settings from public.care_subjects where id = :lana) = (select settings from plan_before2)
+  and (select settings from public.care_subjects where id = :zayd) = :'zayd_plan_settings'::jsonb, 'after the refusals Lana''s row is as it was, and Zayd''s');
+select pg_temp.assert(exists (select 1 from public.audit_log where actor_member = :wafa and target_table = 'care_subjects' and not allowed and detail ? 'meal_plan')
+  and exists (select 1 from public.audit_log where actor_member = :lilly and target_table = 'care_subjects' and not allowed and detail ? 'meal_plan'), 'and the audit log has Wafa''s and Lilly''s');
+
+-- 9. The plan and the family's day (migration 6800) share her settings and do not overwrite each
+--    other. The day opens at 12 months, so she is 400 days old here; first with no birth date at
+--    all, where the plan is saved all the same. Rolled back.
+select pg_temp.act_as(:mido);
+begin;
+update public.care_subjects set birth_date = null where id = :lana;
+set local role authenticated;
+select pg_temp.assert((public.subject_meal_plan_save(:lana, jsonb_build_object(:'p_d1', :p_rice::jsonb)))->>'ok' = 'true', 'with no birth date the plan is saved: no age is asked');
+reset role;
+update public.care_subjects set birth_date = current_date - 400 where id = :lana;
+create temp table plan_c on commit drop as select settings->'meal_plan' as p from public.care_subjects where id = :lana;
+set local role authenticated;
+select pg_temp.assert((public.subject_day_save(:lana, '{"milk": "drink", "naps": 1, "diapers": "diapers", "stores_milk": true}'::jsonb, '20:30', null))->>'ok' = 'true', 'at 400 days Mido saves her day, with a bedtime');
+reset role;
+select pg_temp.assert((select settings->'meal_plan' = (select p from plan_c) and settings->'day'->>'milk' = 'drink' from public.care_subjects where id = :lana),
+  'the plan survives the day being set beside it');
+create temp table day_c on commit drop as select settings - 'meal_plan' as s from public.care_subjects where id = :lana;
+set local role authenticated;
+select pg_temp.assert((public.subject_meal_plan_save(:lana, jsonb_build_object(:'p_d1', '[{"food": "Chicken and rice", "which": "Lunch"}]'::jsonb)))->>'ok' = 'true', 'and then plans tomorrow''s lunch');
+reset role;
+select pg_temp.assert((select settings - 'meal_plan' = (select s from day_c) and settings->'day'->>'milk' = 'drink' and settings->'day_asked' = '12'::jsonb and settings->>'night_from' = '20:30'
+    and settings->'meal_plan'->'days'->:'p_d1' = '[{"food": "Chicken and rice", "which": "Lunch"}]'::jsonb from public.care_subjects where id = :lana),
+  'the day, the settled question and the bedtime survive the plan''s save, which changed the plan alone');
+rollback;
+
+-- "Today" is the home's calendar day, not the server's. A home 14 hours ahead of UTC and one 12
+-- hours behind: at any moment one of them is on another date than the server, so a window counted
+-- on the server's clock fails here whatever the hour the suite runs at. Rolled back with the zone.
+select pg_temp.act_as(:mido);
+begin;
+update public.household set timezone = 'Pacific/Kiritimati' where id = :'our_home';
+set local role authenticated;
+select pg_temp.assert((public.subject_meal_plan_save(:lana, jsonb_build_object(to_char(d, 'YYYY-MM-DD'), :p_rice::jsonb, to_char(d + 13, 'YYYY-MM-DD'), :p_rice::jsonb)))->>'ok' = 'true'
+    and pg_temp.plan_bad(:lana, jsonb_build_object(to_char(d - 1, 'YYYY-MM-DD'), :p_rice::jsonb)) and pg_temp.plan_bad(:lana, jsonb_build_object(to_char(d + 14, 'YYYY-MM-DD'), :p_rice::jsonb)),
+  'in a home 14 hours ahead of UTC: its today and its today + 13 are planned, its yesterday and its today + 14 refused')
+  from (select (now() at time zone 'Pacific/Kiritimati')::date as d) x;
+reset role;
+update public.household set timezone = 'Etc/GMT+12' where id = :'our_home';
+set local role authenticated;
+select pg_temp.assert((public.subject_meal_plan_save(:lana, jsonb_build_object(to_char(d, 'YYYY-MM-DD'), :p_rice::jsonb, to_char(d + 13, 'YYYY-MM-DD'), :p_rice::jsonb)))->>'ok' = 'true'
+    and pg_temp.plan_bad(:lana, jsonb_build_object(to_char(d - 1, 'YYYY-MM-DD'), :p_rice::jsonb)) and pg_temp.plan_bad(:lana, jsonb_build_object(to_char(d + 14, 'YYYY-MM-DD'), :p_rice::jsonb)),
+  'and the same in a home 12 hours behind UTC')
+  from (select (now() at time zone 'Etc/GMT+12')::date as d) x;
+reset role;
+select pg_temp.assert((select not exists (select 1 from jsonb_object_keys(settings->'meal_plan'->'days') k where k collate "C" < to_char((now() at time zone 'Etc/GMT+12')::date, 'YYYY-MM-DD'))
+    from public.care_subjects where id = :lana), 'and no stored day is behind that home''s calendar');
+rollback;
+
+-- The allergens a meal may carry are the Meal entry's own answers, read at each save: with the
+-- list changed, the plan follows it, and with the Meal entry switched off there are none (a food
+-- alone is still planned). Rolled back.
+select pg_temp.act_as(:mido);
+begin;
+update public.care_entry_types set fields = (select jsonb_agg(case when f->>'key' = 'allergen' then jsonb_set(f, '{options}', '["None", "Egg", "Lupin"]') else f end) from jsonb_array_elements(fields) f)
+ where id = 'lana.meal';
+set local role authenticated;
+select pg_temp.assert((public.subject_meal_plan_save(:lana, jsonb_build_object(:'p_d1', '[{"food": "Lupin flour pancake", "allergen": "Lupin"}]'::jsonb)))->>'ok' = 'true'
+    and pg_temp.plan_bad(:lana, jsonb_build_object(:'p_d1', '[{"food": "Toast fingers", "allergen": "Wheat"}]'::jsonb))
+    and pg_temp.plan_bad(:lana, jsonb_build_object(:'p_d1', '[{"food": "Toast fingers", "allergen": "None"}]'::jsonb)),
+  'with the Meal entry''s allergen answers changed, the plan takes the new one, refuses the one that left, and still refuses "None"');
+reset role;
+update public.care_entry_types set is_active = false where id = 'lana.meal';
+set local role authenticated;
+select pg_temp.assert(pg_temp.plan_bad(:lana, jsonb_build_object(:'p_d1', '[{"food": "Omelette", "allergen": "Egg"}]'::jsonb))
+    and (public.subject_meal_plan_save(:lana, jsonb_build_object(:'p_d1', '[{"food": "Omelette"}]'::jsonb)))->>'ok' = 'true',
+  'with the Meal entry switched off no allergen is an answer; the food alone is planned');
+reset role;
+rollback;
+
+-- Settings that are not an object (only a hand-written update stores that): a save replaces them
+-- with an object that holds the plan; it does not append to a list. Rolled back.
+select pg_temp.act_as(:mido);
+begin;
+update public.care_subjects set settings = '[]'::jsonb where id = :lana;
+set local role authenticated;
+select pg_temp.assert((public.subject_meal_plan_save(:lana, jsonb_build_object(:'p_d1', :p_rice::jsonb)))->'meal_plan'->'days' = jsonb_build_object(:'p_d1', :p_rice::jsonb), 'a save onto settings that are a list answers with the plan');
+reset role;
+select pg_temp.assert((select jsonb_typeof(settings) = 'object' and (select array_agg(k) from jsonb_object_keys(settings) k) = array['meal_plan'] from public.care_subjects where id = :lana),
+  'the stored settings are an object again, holding the plan');
+rollback;
+
+-- Put back: her settings as they were before this block, and who may do what.
+update public.care_subjects s set birth_date = f.birth_date, settings = f.settings from plan7075 f where s.id = :lana;
+update public.permissions p set allowed = f.allowed from perm7075p f where p.role_id = f.role_id and p.module_id = f.module_id and p.action = f.action;
+select pg_temp.assert((select (s.birth_date, s.settings) is not distinct from (f.birth_date, f.settings) and not (s.settings ? 'meal_plan') from public.care_subjects s, plan7075 f where s.id = :lana)
+  and (select is_active and fields @> '[{"key": "allergen", "options": ["None", "Egg", "Peanut", "Milk", "Wheat", "Fish", "Sesame", "Tree nuts", "Soy", "Shellfish"]}]' from public.care_entry_types where id = 'lana.meal')
+  and not exists (select 1 from public.permissions p join perm7075p f using (role_id, module_id, action) where p.allowed is distinct from f.allowed),
+  'her row, the Meal entry and the permissions are put back');
+
+\echo 'All Step 1 to 6 database checks passed (view-as, adoptions, finishing, perf, chat, vaccines, end_if, milk, parity, smart care, coach, skills, week, helper skills, entry checks, memory, sprouty, timers, preview guards, signed out, end once, many homes, definer scope, home ops, homes per account, home on screen, invite links, helper cards, diaper, family words, milk past its time, after the first birthday, the child''s facts, the answer follows the member, the family''s day, the meal plan).'
 select count(*) as audit_rows, sum(case when allowed then 0 else 1 end) as denied from public.audit_log;

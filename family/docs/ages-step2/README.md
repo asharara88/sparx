@@ -26,6 +26,23 @@ and Story from the month a family joined.
 - **The Milk tab is the Feeding tab** (30 November): Milk | Meals, and a home whose day says
   no milk is stored has it too, opening on Meals (`feedingTab` in `lib/day.ts`; `DESIGN.md`,
   "Feeding"). Where the spec says the Milk tab leaves, read: Feeding opens on Meals.
+- **The Meals work took migration 7075 and touches `MealForm`** (3 December: her foods, the
+  week's plan and Log it; `DESIGN.md`, "Feeding"). Its migration is
+  `20261010007075_meal_plan.sql` (`subject_meal_plan_save`, one function, no table), so 7100 is
+  still PR B's. It edits `MealForm` in `LanaNow.tsx` in one place only: the food chips over the
+  box, and the rule that the box takes focus by itself only when there are no chips. Its spec
+  (section 1, "When a meal has no food"; it stayed in the building session's scratch folder)
+  expects these four fallbacks, so either order of landing works; whoever lands second adds
+  the four cases to `lib/food/plan.test.ts`:
+  1. A meal row's first line is the food, else the meal word, else "Meal".
+  2. A planned meal reads "logged" when a meal that day has the same food, or has no food and the same meal word.
+  3. A chip fills the allergen only where the allergen is on screen; behind a closed row it fills the food alone.
+  4. `which` is asked of the types `typesForDay` returns, never of the stored type row.
+
+  The first two are built. The last two hold today only because the allergen is always on the
+  form and Meals hands `LanaNow` the home's stored types: PR B changes both, and keeps them
+  true (the chip fills the food alone while the allergen's row is closed; Meals and the plan
+  hand `LanaNow` the list `typesForDay` returns).
 - **The screens moved on.** The spec was written against main 201d654. #159 to #168 redrew Home
   (the strip holds three counts, a More sheet), Feeds and Sleep (one day at a time), Week, Trends
   and the child's page, set new budgets in `DESIGN.md` and added the weekly speed check. The
