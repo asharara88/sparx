@@ -1,5 +1,5 @@
 "use client";
-import { Fragment, useEffect, useRef, useState, useTransition } from "react";
+import { Fragment, useLayoutEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import type { EntryRow, EntryType, OngoingEntry, Subject } from "@/lib/types";
 import { dayLabel } from "@/lib/by-day";
@@ -91,7 +91,8 @@ export function MealPlanWeek({
   const was = useRef(false);
   // A refresh started and not landed yet (`refreshing`, read in a save's closure, would be stale).
   const catching = useRef(false);
-  useEffect(() => {
+  // In the commit that ends the refresh, so no save's answer lands between the two and is undone.
+  useLayoutEffect(() => {
     if (was.current && !refreshing) {
       catching.current = false;
       // The refresh has landed and no save is out: the server's week is the week.
