@@ -5,7 +5,7 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { MEAL_WORDS, mayAdd, nextPlanned, PLAN_BABY_ROWS_MAX, PLAN_MEALS_MAX, planDone, planDoneDay, plannedNew, plannedWords, planRows, planWeek, prefill, readPlan, withMeal, type MealPlan, type PlanMeal, type PlanRecipe } from "./plan.ts";
+import { logsRow, MEAL_WORDS, mayAdd, nextPlanned, PLAN_BABY_ROWS_MAX, PLAN_MEALS_MAX, planDone, planDoneDay, plannedNew, plannedWords, planRows, planWeek, prefill, readPlan, withMeal, type MealPlan, type PlanMeal, type PlanRecipe } from "./plan.ts";
 import { foodLog, type LogMeal } from "./log.ts";
 import { eatsNow, type MealRow } from "../food-day.ts";
 import { ageInDays, isToddler, stageFor, stageOf } from "../stage.ts";
@@ -303,6 +303,19 @@ test("one logged meal stands for one planned meal", () => {
   assert.deepEqual(planDoneDay([lunch, dinner], [ate({ food: "Rice", which: "Dinner" })]), [false, true], "the word says which");
   assert.deepEqual(planDoneDay([lunch, dinner], [ate({ food: "Rice" }), ate({ which: "Lunch" })]), [true, true], "the wordless rice may stand for dinner, so both are logged");
   assert.deepEqual(planDoneDay([lunch, dinner], [ate({ which: "Lunch" }), ate({ which: "Lunch" })]), [true, false]);
+});
+
+test("a row offers to log only a meal the plan would count for it", () => {
+  const planned: PlanMeal[] = [{ food: "Pasta", which: "Lunch" }, { food: "Pasta", which: "Dinner" }, { food: "Banana" }];
+  // A meal saved with no word counts for the first Pasta that waits: Dinner's would tick Lunch off.
+  assert.deepEqual([0, 1, 2].map((i) => logsRow(planned, [], i, false)), [true, false, true]);
+  // Saved with its word (the Meal entry asks which meal, one tap): each row counts its own.
+  assert.deepEqual([0, 1, 2].map((i) => logsRow(planned, [], i, true)), [true, true, true]);
+  // Once Lunch is logged, Dinner's turn comes; a logged row offers nothing.
+  const lunch = ate({ food: "Pasta" });
+  assert.deepEqual([0, 1, 2].map((i) => logsRow(planned, [lunch], i, false)), [false, true, true]);
+  assert.deepEqual([0, 1, 2].map((i) => logsRow(planned, [lunch, ate({ food: "Pasta" }), ate({ food: "banana" })], i, false)), [false, false, false]);
+  assert.equal(logsRow([null, { food: "Pear" }], [], 0, false), false, "an empty row offers nothing");
 });
 
 test("the next planned meal is the first of today's not logged yet", () => {

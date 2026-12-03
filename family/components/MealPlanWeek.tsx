@@ -5,7 +5,7 @@ import type { EntryRow, EntryType, OngoingEntry, Subject } from "@/lib/types";
 import { dayLabel } from "@/lib/by-day";
 import { dayRange } from "@/lib/time";
 import { foodKey } from "@/lib/food/log";
-import { mayAdd, PLAN_FOOD_MAX, planDoneDay, planWeek, withMeal, type PlanMeal, type PlanRow, type Prefill } from "@/lib/food/plan";
+import { logsRow, mayAdd, PLAN_FOOD_MAX, planDoneDay, planWeek, withMeal, type PlanMeal, type PlanRow, type Prefill } from "@/lib/food/plan";
 import { supabaseBrowser } from "@/lib/supabase/client";
 import { Icon } from "./Icon";
 import { LanaNow, type PlanLog } from "./LanaNow";
@@ -91,6 +91,8 @@ export function MealPlanWeek({
   const was = useRef(false);
   // A refresh started and not landed yet (`refreshing`, read in a save's closure, would be stale).
   const catching = useRef(false);
+  // Each day's last save, answered or not: the next save of that day goes after it.
+  const queue = useRef(new Map<string, Promise<void>>());
   // In the commit that ends the refresh, so no save's answer lands between the two and is undone.
   useLayoutEffect(() => {
     if (was.current && !refreshing) {
@@ -110,27 +112,42 @@ export function MealPlanWeek({
     return { date: d.date, rows: rows.map((r) => ({ ...r, fact: (r.meal && facts.get(r.meal)) || null })) };
   });
 
+  /** The save of one day: null when it is stored, else the words that say why not. */
+  async function send(date: string, meals: PlanMeal[]): Promise<string | null> {
+    try {
+      const { data, error } = await supabaseBrowser().rpc("subject_meal_plan_save", { p_subject_id: subject.id, p_days: { [date]: meals } });
+      const res = data as { ok: boolean; message?: string } | null;
+      return error || !res?.ok ? (res?.message ?? NOT_SAVED) : null;
+    } catch {
+      return NOT_SAVED;
+    }
+  }
+
   async function save(day: WeekDay, row: number, meal: PlanMeal | null) {
     const meals = withMeal(day, row, meal);
     setOpen(null);
     setRefused(null);
     setChanges((c) => ({ ...c, [day.date]: meals }));
     out.current += 1;
-    let message: string | null = null;
-    try {
-      const { data, error } = await supabaseBrowser().rpc("subject_meal_plan_save", { p_subject_id: subject.id, p_days: { [day.date]: meals } });
-      const res = data as { ok: boolean; message?: string } | null;
-      if (error || !res?.ok) message = res?.message ?? NOT_SAVED;
-    } catch {
-      message = NOT_SAVED;
-    }
+    // One save of a day at a time: a second change to the day waits for the first to answer, so
+    // the two cannot reach the database out of order and leave the older one stored.
+    const sent = (queue.current.get(day.date) ?? Promise.resolve()).then(() => send(day.date, meals));
+    const done = sent.then(() => undefined);
+    queue.current.set(day.date, done);
+    const message = await sent;
+    if (queue.current.get(day.date) === done) queue.current.delete(day.date);
     out.current -= 1;
     if (message) {
-      // Refused: the day goes back to what the server holds, and the screen says why. With no other
-      // save out and no refresh on its way, any other day still shown from this phone's copy was
-      // saved and its refresh has landed, so the server's week holds it: the copies go. No fetch
-      // here: a save refused for want of a signal would turn a refresh into a reload of the page.
-      setChanges(({ [day.date]: _back, ...rest }) => rest);
+      // Refused: the day goes back to what the server holds (unless a newer change to it is on its
+      // way), and the screen says why. With no other save out and no refresh on its way, any other
+      // day still shown from this phone's copy was saved and its refresh has landed, so the
+      // server's week holds it: the copies go. No fetch here: a save refused for want of a signal
+      // would turn a refresh into a reload of the page.
+      setChanges((c) => {
+        if (c[day.date] !== meals) return c;
+        const { [day.date]: _back, ...rest } = c;
+        return rest;
+      });
       setRefused(message);
       if (out.current === 0 && !catching.current) setChanges({});
       return;
@@ -157,11 +174,15 @@ export function MealPlanWeek({
     </svg>
   );
 
+  // A meal is saved with its meal word only where the home's Meal entry asks which meal (LanaNow's rule).
+  const asksWhich = !!types.find((t) => t.key === "meal")?.fields.some((f) => f.key === "which");
+
   // `log` is LanaNow's, for someone who may add; null for someone who may only view.
   const list = (log: PlanLog | null) => {
     // A meal this phone holds counts as logged at once, as Home's rows count it.
     const held = (log?.held ?? []).filter((m) => Date.parse(m.occurred_at) >= from && Date.parse(m.occurred_at) < to);
-    const done = planDoneDay(days[0]?.rows.map((r) => r.meal) ?? [], [...recent, ...held]);
+    const todays = days[0]?.rows.map((r) => r.meal) ?? [];
+    const done = planDoneDay(todays, [...recent, ...held]);
     return (
       <>
         {refused && (
@@ -192,8 +213,10 @@ export function MealPlanWeek({
                 // Today's meal that waits is drawn as Home's log row: the food's disc, the food with the day
                 // (or the meal) under it, and the round ＋ that logs it. What the ＋ writes was worked out on
                 // the server from her log; a row just changed opens the sheet filled in until the server has said.
-                if (d === 0 && meal && !logged && log) {
-                  const fill: Prefill = fact?.fill ?? { food: meal.food, allergen: meal.allergen ?? "None", isNew: false, oneTap: false, ...(meal.which ? { which: meal.which } : {}) };
+                const fill: Prefill | null = d === 0 && meal && !logged && log ? (fact?.fill ?? { food: meal.food, allergen: meal.allergen ?? "None", isNew: false, oneTap: false, ...(meal.which ? { which: meal.which } : {}) }) : null;
+                // Only where a meal logged from this row is counted for this row (the same food planned
+                // twice, and the meal saved with no word, counts for the first that waits).
+                if (fill && meal && log && logsRow(todays, [...recent, ...held], i, fill.oneTap && asksWhich)) {
                   const body = (
                     <>
                       <span className="icon-disc tint-food">

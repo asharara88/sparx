@@ -197,6 +197,20 @@ export function planDone(meal: PlanMeal, dayMeals: MealRow[]): boolean {
   return planDoneDay([meal], dayMeals)[0];
 }
 
+/**
+ * Whether a meal logged from today's row `row` is the one the plan counts for that row, so the
+ * row may offer to log it. The meal carries the row's word only where it is written
+ * (`withWord`: the home's Meal entry asks which meal, and the tap saves at once); without it,
+ * the same food planned twice is counted against the first row that waits, so only that row
+ * offers it, and a log from the other could never tick that other off.
+ */
+export function logsRow(planned: (PlanMeal | null)[], dayMeals: MealRow[], row: number, withWord: boolean): boolean {
+  const meal = planned[row];
+  if (!meal || planDoneDay(planned, dayMeals)[row]) return false;
+  const probe: MealRow = { occurred_at: "", payload: { food: meal.food, ...(withWord && meal.which ? { which: meal.which } : {}) } };
+  return planDoneDay(planned, [...dayMeals, probe])[row];
+}
+
 /** The first meal planned for today that is not logged yet, or null. `todayMeals` are today's meals. */
 export function nextPlanned(plan: MealPlan, today: string, todayMeals: MealRow[]): PlanMeal | null {
   const planned = isDay(today) ? (plan.days[today] ?? []) : [];
