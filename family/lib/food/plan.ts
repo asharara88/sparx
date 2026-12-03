@@ -24,6 +24,8 @@ export const PLAN_DAYS = 7;
 export const PLAN_MEALS_MAX = 4;
 /** The most rows a day shows under 12 months, added meals included. */
 export const PLAN_BABY_ROWS_MAX = 3;
+/** The longest food a planned meal may hold, in characters (what subject_meal_plan_save takes). */
+export const PLAN_FOOD_MAX = 80;
 
 /** One planned meal, as stored: the food, and where it has them a recipe id, an allergen (never "None") and a meal word. */
 export type PlanMeal = { food: string; recipe?: string; allergen?: string; which?: MealWord };
@@ -47,7 +49,7 @@ function readMeal(raw: unknown, recipeRows: boolean): PlanMeal | null {
   const m = raw as Record<string, unknown>;
   const food = typeof m.food === "string" ? m.food.trim() : "";
   const length = [...food].length;
-  if (length < 1 || length > 80) return null;
+  if (length < 1 || length > PLAN_FOOD_MAX) return null;
   const meal: PlanMeal = { food };
   if (m.recipe !== undefined && m.recipe !== null) {
     if (!recipeRows || typeof m.recipe !== "string" || !RECIPE_ID.test(m.recipe)) return null;
@@ -113,6 +115,9 @@ export function planRows(ageDays: number | null): number {
  * sit in the order stored. From 12 months (`toddler`) the rows are Breakfast, Lunch and
  * Dinner, each holding the meal planned under its word; a meal with no word, or a second one
  * under the same word, is a row of its own after them, never put under a word nobody chose.
+ * A day never shows more rows than the 4 meals it may hold: when meals planned before her first
+ * birthday (with no word) fill it, the empty word rows go, from Dinner back, so every row on
+ * screen can be filled. Clearing one of those meals gives a word row back.
  */
 export function planWeek(plan: MealPlan, today: string, perDay: number, toddler: boolean): PlanDay[] {
   if (!isDay(today)) return [];
@@ -126,6 +131,7 @@ export function planWeek(plan: MealPlan, today: string, perDay: number, toddler:
       rows.push({ which, meal: at < 0 ? null : left.splice(at, 1)[0] });
     }
     for (const meal of left) rows.push({ which: toddler ? (meal.which ?? null) : null, meal });
+    for (let r = rows.length - 1; r >= 0 && rows.length > PLAN_MEALS_MAX; r--) if (rows[r].which && !rows[r].meal) rows.splice(r, 1);
     while (rows.length < n) rows.push({ which: null, meal: null });
     return { date, rows };
   });

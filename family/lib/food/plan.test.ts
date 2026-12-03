@@ -221,6 +221,28 @@ test("from 12 months the rows are Breakfast, Lunch and Dinner, and no meal is pu
   assert.equal(plannedWords({ food: "Pear", which: "Lunch" }, false), "Pear", "under 12 months no meal word shows");
 });
 
+test("from 12 months, a day planned before with two or three meals keeps to four rows, and every row on it can be filled", () => {
+  const before = read({ [TODAY]: [{ food: "Carrot mash" }, { food: "Banana" }, { food: "Lentils" }], [addDays(TODAY, 1)]: [{ food: "Pear" }, { food: "Rice" }] });
+  const week = planWeek(before, TODAY, 3, true);
+  assert.deepEqual(week[0].rows.map((r) => [r.which, r.meal?.food ?? null]), [["Breakfast", null], [null, "Carrot mash"], [null, "Banana"], [null, "Lentils"]]);
+  assert.deepEqual(week[1].rows.map((r) => [r.which, r.meal?.food ?? null]), [["Breakfast", null], ["Lunch", null], [null, "Pear"], [null, "Rice"]]);
+  assert.equal(mayAdd(week[0], true), false);
+  assert.equal(mayAdd(week[1], true), false);
+  for (const first of week.slice(0, 2)) {
+    // Fill each empty row, one save at a time, as a parent would: no save holds more than the function takes.
+    let day = first;
+    for (let i = day.rows.findIndex((r) => !r.meal); i >= 0; i = day.rows.findIndex((r) => !r.meal)) {
+      const meals = withMeal(day, i, { food: "Toast" });
+      assert.ok(meals.length <= PLAN_MEALS_MAX, `${day.date}: ${meals.length} meals`);
+      day = planWeek(read({ [day.date]: meals }), TODAY, 3, true).find((d) => d.date === day.date) ?? day;
+    }
+    assert.equal(day.rows.length, PLAN_MEALS_MAX);
+  }
+  // A meal cleared gives a word row back.
+  const cleared = planWeek(read({ [TODAY]: withMeal(week[0], 1, null) }), TODAY, 3, true)[0];
+  assert.deepEqual(cleared.rows.map((r) => [r.which, r.meal?.food ?? null]), [["Breakfast", null], ["Lunch", null], [null, "Banana"], [null, "Lentils"]]);
+});
+
 test("setting one row gives the whole day to save, and a day takes only so many meals", () => {
   const baby = planWeek(read({ [TODAY]: [{ food: "Pear" }] }), TODAY, 2, false)[0];
   assert.deepEqual(withMeal(baby, 1, { food: "Carrot mash" }), [{ food: "Pear" }, { food: "Carrot mash" }]);

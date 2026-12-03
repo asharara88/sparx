@@ -5,7 +5,7 @@ import type { EntryRow, EntryType, OngoingEntry, Subject } from "@/lib/types";
 import { dayLabel } from "@/lib/by-day";
 import { dayRange } from "@/lib/time";
 import { foodKey } from "@/lib/food/log";
-import { mayAdd, planDoneDay, planWeek, withMeal, type PlanMeal, type PlanRow, type Prefill } from "@/lib/food/plan";
+import { mayAdd, PLAN_FOOD_MAX, planDoneDay, planWeek, withMeal, type PlanMeal, type PlanRow, type Prefill } from "@/lib/food/plan";
 import { supabaseBrowser } from "@/lib/supabase/client";
 import { Icon } from "./Icon";
 import { LanaNow, type PlanLog } from "./LanaNow";
@@ -120,9 +120,12 @@ export function MealPlanWeek({
     }
     out.current -= 1;
     if (message) {
-      // Refused: the day goes back to what the server holds, and the screen says why.
+      // Refused: the day goes back to what the server holds, and the screen says why. With nothing
+      // else out, the screen catches up with the server, so a day another save changed is not left
+      // shown from this phone's copy (the effect above clears the rest once the refresh lands).
       setChanges(({ [day.date]: _back, ...rest }) => rest);
       setRefused(message);
+      if (out.current === 0) startRefresh(() => router.refresh());
       return;
     }
     startRefresh(() => router.refresh());
@@ -282,7 +285,7 @@ export function MealPlanWeek({
             }}
           >
             {/* With chips the box does not take focus by itself: a food she has logged needs no keyboard. */}
-            <input className="input" value={typed} onChange={(e) => setTyped(e.target.value)} placeholder={chips.length > 0 ? "Or type a food" : "Type a food"} aria-label="Type a food" maxLength={80} autoFocus={chips.length === 0} enterKeyHint="done" />
+            <input className="input" value={typed} onChange={(e) => setTyped(e.target.value)} placeholder={chips.length > 0 ? "Or type a food" : "Type a food"} aria-label="Type a food" maxLength={PLAN_FOOD_MAX} autoFocus={chips.length === 0} enterKeyHint="done" />
             <button type="submit" className="btn btn-primary btn-lg" disabled={!typed.trim() || typed.trim().replace(/\s+/g, " ") === current?.food}>
               Save
             </button>

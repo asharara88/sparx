@@ -4,7 +4,7 @@ import { mealsGate, readMealLog } from "@/lib/server/meals";
 import { PageHeader } from "@/components/PageHeader";
 import { MealPlanWeek, type WeekDay } from "@/components/MealPlanWeek";
 import { reactionFor, reactionWord, type FoodLog } from "@/lib/food/log";
-import { plannedNew, planRows, planWeek, prefill, readPlan } from "@/lib/food/plan";
+import { PLAN_FOOD_MAX, plannedNew, planRows, planWeek, prefill, readPlan } from "@/lib/food/plan";
 import { ageInDays } from "@/lib/stage";
 
 export const dynamic = "force-dynamic";
@@ -57,8 +57,9 @@ export default async function MealPlanPage() {
   }));
   // Today's meals, newest first, as home_summary holds them: no call of their own.
   const todayMeals = ((summary.today_entries ?? []) as EntryRow[]).filter((e) => e.type_id === mealType.id);
-  // A parent's chips: foods she has logged, newest first. Never one with a reaction on record: a tap on a chip saves and closes.
-  const chips = parent ? log.foods.filter((f) => !f.reacted).slice(0, SHEET_CHIPS).map((f) => f.food) : [];
+  // A parent's chips: foods she has logged, newest first. Never one with a reaction on record, nor one
+  // longer than the plan takes (a meal's food may be logged at any length): a tap on a chip saves and closes.
+  const chips = parent ? log.foods.filter((f) => !f.reacted && [...f.food].length <= PLAN_FOOD_MAX).slice(0, SHEET_CHIPS).map((f) => f.food) : [];
 
   return (
     <div className="flex flex-col gap-4">
