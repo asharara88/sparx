@@ -347,6 +347,9 @@ export function recipeById(id: string | null | undefined): Recipe | null {
 
 const PLAIN_WORDS = new Set(RECIPES.filter((r) => !r.allergen).flatMap((r) => r.main));
 
+/** The allergens the ideas hold, each once, spelled as the Meal entry spells them. */
+export const IDEA_ALLERGENS: string[] = [...new Set(RECIPES.flatMap((r) => (r.allergen ? [r.allergen] : [])))];
+
 /**
  * The words that name a food carrying this allergen, as the ideas know them: the main words of
  * the ideas that hold it, less the ones a plain idea is made of ("yoghurt" for Milk, not the
@@ -372,11 +375,50 @@ export function carriers(recipe: Recipe): string[] {
 
 const ALL_WORDS = [...new Set(RECIPES.flatMap((r) => r.main))];
 
-/** A food's name holds this main word as its own: "potato" is in "Spinach and potato mash", not in "Sweet potato". */
-export function holdsWord(foodKey: string, word: string): boolean {
-  let rest = foodKey;
-  for (const longer of ALL_WORDS) if (longer !== word && longer.includes(word)) rest = rest.split(longer).join(" ");
+/**
+ * A food's name as its words: lower case, accents and Arabic marks off, and everything that
+ * is not a letter or a digit one space. "Sweet-potato" is "sweet potato", "Crêpe" is "crepe".
+ * For matching names only: what makes two meals the same food stays lib/food/log.ts `foodKey`.
+ */
+export function nameKey(food: string | null | undefined): string {
+  return (typeof food === "string" ? food : "")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f\u064b-\u065f]/g, "")
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}]+/gu, " ")
+    .trim();
+}
+
+const joined = (s: string) => s.replace(/ /g, "");
+
+/**
+ * A food's name holds this main word, however it was spaced: "Sweet-potato" and "Sweetpotato"
+ * hold "sweet potato". Wide on purpose: "eggplant" holds "egg".
+ */
+export function namesMain(food: string, word: string): boolean {
+  const name = nameKey(food);
+  return name.includes(word) || (word.includes(" ") && joined(name).includes(joined(word)));
+}
+
+/** A food's name holds this main word as its own: "potato" is in "Spinach and potato mash", not in "Sweet potato", "Sweet-potato" or "Sweetpotato". */
+export function holdsWord(food: string, word: string): boolean {
+  let rest = nameKey(food);
+  for (const longer of ALL_WORDS) if (longer !== word && longer.includes(word)) rest = rest.split(longer).join(" ").split(joined(longer)).join(" ");
   return rest.includes(word);
+}
+
+/** One food under more than one name, among the ideas' main words: a reaction after "Zucchini" is a reaction after courgette. */
+export const SAME_FOOD: string[][] = [
+  ["courgette", "zucchini"],
+  ["pumpkin", "squash", "butternut"],
+  ["yoghurt", "yogurt"],
+  ["omelette", "omelet"],
+];
+
+/** Every name the ideas know for what this food's name holds: "courgette" and "zucchini" for "Zucchini fries"; none for a food with one name. */
+export function otherNames(food: string): string[] {
+  const name = nameKey(food);
+  return SAME_FOOD.filter((names) => names.some((w) => name.includes(w))).flat();
 }
 
 /**

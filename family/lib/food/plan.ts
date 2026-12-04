@@ -70,8 +70,9 @@ function readMeal(raw: unknown, recipeRows: boolean): PlanMeal | null {
 /**
  * The plan from a child's settings, from the home's `today` on. Anything malformed reads as
  * empty: no plan, a day with nothing, a meal that is not there. With `recipeRows` false a row
- * that holds a recipe id is dropped here, before a page draws, so it reads "Nothing planned",
- * `nextPlanned` passes over it and it is never sent to the phone; the stored row stays. A
+ * that holds a recipe id is dropped here, before a page draws, so it reads "Nothing planned"
+ * and `nextPlanned` passes over it; the stored row stays (and is still part of the child's
+ * settings, which a page hands to its sheets: it is not shown, which is not the same as not sent). A
  * day's meals come back in the order of the day: Breakfast, Lunch, Dinner, then the rest as
  * stored.
  */

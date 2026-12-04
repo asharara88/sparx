@@ -659,7 +659,12 @@ are one place, as Feeds and Sleep are.
     allergy is on record; an allergen that is in with no reaction once a week; the rest are
     foods she has logged, spread so that none comes twice a day, and never one whose name is
     near a food a reaction is on record after ("Scrambled egg" after a rash logged with
-    "Eggs"). A row nothing fits stays empty. Nothing is proposed when her log could not be
+    "Eggs"). A reaction points at more than the allergen its meal was logged with: at what
+    the same food was logged with on another day, and at what the food's name tells (a rash
+    after "Omelette fingers" logged with "None" points at egg); what it points at is held,
+    is not kept in, and is not saved by Log it in one tap. The guide's card states only what
+    is on record: an allergen that is only pointed at is in no line. A row nothing fits stays
+    empty. Nothing is proposed when her log could not be
     read whole. A refusal is brought into view, wherever the tap was.
   - **Food guide** (`/baby/meals/guide`). The question: what does she eat at this age? Her
     age's card (how many meals, what texture: three to five lines); **Allergens**, read from

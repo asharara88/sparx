@@ -11,7 +11,7 @@ import { MealDoors } from "@/components/MealDoors";
 import { dayNav } from "@/lib/day-nav";
 import { reactionFor, reactionWord, type FoodLog } from "@/lib/food/log";
 import { nextPlanned, PLAN_DAYS, plannedWords, prefill, readPlan } from "@/lib/food/plan";
-import { held, holdsNew } from "@/lib/food/guide";
+import { held, holdsNew, pointsAt } from "@/lib/food/guide";
 import { recipeById } from "@/lib/food/recipes";
 
 export const dynamic = "force-dynamic";
@@ -60,9 +60,10 @@ export default async function MealsPage({ searchParams }: { searchParams: Promis
   // Her whole log, only for Log it: what one tap may write, and whether a reaction is on record for the food.
   const log = next && canAdd ? await readMealLog(gate) : null;
   const onRecord = next && log ? reactionFor(log, next.food) : null;
-  // The idea it came from: Log it fills in its allergen, and never saves a held one in one tap.
+  // The idea it came from: Log it fills in its allergen, and never saves a held one in one tap. Nor, while the
+  // switch is on for anyone, any meal a reaction on record points at (lib/food/guide.ts `pointsAt`).
   const recipe = next && gate.ideaRows ? recipeById(next.recipe) : null;
-  const holdIt = !!recipe && held(recipe, log ?? UNREAD, holdsNew(log ?? UNREAD, summary.subject.profile?.allergies));
+  const holdIt = (!!recipe && held(recipe, log ?? UNREAD, holdsNew(log ?? UNREAD, summary.subject.profile?.allergies))) || (!!next && !!log && gate.ideasFor !== "off" && pointsAt(next, log));
 
   return (
     <div className="flex flex-col gap-4">

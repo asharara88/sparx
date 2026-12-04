@@ -6,9 +6,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { allergenStatus, buyList, carrierLogged, fillWeek, FOODS_BEFORE_ALLERGENS, guideBand, guideSentences, held, holdsNew, ideasLevel, mealOfRecipe, namesAllergy, nearReaction, NEW_ALLERGEN_GAP_DAYS, readsIdeaRows, seesIdeas } from "./guide.ts";
+import { allergenStatus, buyList, carrierLogged, fillWeek, FOODS_BEFORE_ALLERGENS, guideBand, guideSentences, held, holdsNew, ideasLevel, mealOfRecipe, namesAllergy, nearReaction, NEW_ALLERGEN_GAP_DAYS, pointsAt, reactedAllergens, readsIdeaRows, seesIdeas } from "./guide.ts";
 import { foodKey, foodLog, type FoodLog, type LogMeal } from "./log.ts";
-import { applyFill, planWeek, readPlan, type MealPlan, type PlanMeal, type Proposal } from "./plan.ts";
+import { applyFill, planWeek, prefill, readPlan, type MealPlan, type PlanMeal, type Proposal } from "./plan.ts";
 import { recipeById, recipesFor, RECIPES } from "./recipes.ts";
 import { addDays, fromLocalInput } from "../time.ts";
 
@@ -277,6 +277,138 @@ test("fill does not propose a food again under another spelling once a reaction 
   assert.equal(fill(milk, {}, { perDay: 3 }).some((p) => /yoghurt|cheese/i.test(p.meal.food)), false);
 });
 
+test("a reaction counts for the allergen the food's own name tells, whatever the meal was logged with", () => {
+  const base = [meal(9, "12:00", { food: "Carrot" }), meal(8, "12:00", { food: "Avocado" }), meal(7, "12:00", { food: "Banana" })];
+  const id = (x: string) => recipeById(x)!;
+  // Egg went in clean; then an omelette, logged with no allergen, and a rash.
+  const omelette = logOf([...base, meal(6, "12:00", { food: "Hard-boiled egg, mashed", allergen: "Egg" }), meal(2, "09:00", { food: "Omelette fingers", reaction: "Rash" })]);
+  assert.deepEqual([...reactedAllergens(omelette)], ["egg"]);
+  assert.equal(held(id("egg-hard-boiled"), omelette, true), true, "the other egg idea is held too");
+  assert.equal(held(id("omelette-fingers"), omelette, true), true);
+  assert.equal(held(id("carrot-mash"), omelette, true), false);
+  // The card states facts: egg is pointed at, not on record, so no line says anything of it.
+  assert.deepEqual(allergenStatus(omelette, OPTIONS), { kept: [], fresh: [], reacted: [], notYet: ["Peanut", "Milk", "Wheat", "Fish", "Sesame", "Tree nuts", "Soy", "Shellfish"] });
+  assert.equal(nearReaction("Scrambled eggs", omelette), true);
+  for (const perDay of [1, 2, 3]) {
+    const ps = fill(omelette, {}, { perDay });
+    assert.equal(ps.some((p) => /egg|omelette/i.test(p.meal.food) || p.meal.allergen === "Egg"), false, brief(ps).join(" | "));
+    keeps(ps, omelette, {}, true);
+  }
+  // The allergen was never logged: it is on record all the same, not "not logged yet".
+  const yoghurt = logOf([...base, meal(2, "09:00", { food: "Greek yoghurts", reaction: "Hives" })]);
+  assert.deepEqual(allergenStatus(yoghurt, OPTIONS).reacted, []);
+  assert.equal(allergenStatus(yoghurt, OPTIONS).notYet.includes("Milk"), false);
+  assert.equal(held(id("plain-yoghurt"), yoghurt, false), true);
+  // The meal's own allergen and the one its name tells both count.
+  const both = logOf([...base, meal(2, "09:00", { food: "Eggy pasta", allergen: "Milk", reaction: "Rash" })]);
+  assert.deepEqual([...reactedAllergens(both)].sort(), ["egg", "milk", "wheat"]);
+  // Only the same word, give or take its ending; only the allergen's own name and what the ideas know it by; and not a word the name says is left out.
+  for (const food of ["Veggie mash", "Eggplant", "Peas", "Pastry", "Banana", "Sweet potato", "Cheese", "Egg-free cake", "Bread without egg", "No egg mayo", "Peanut-free bar", ""]) assert.deepEqual([...reactedAllergens(logOf([...base, meal(2, "09:00", { food, reaction: "Rash" })]), OPTIONS)], [], food);
+  const told = (food: string) => [...reactedAllergens(logOf([...base, meal(2, "09:00", { food, reaction: "Rash" })]), OPTIONS)].sort();
+  assert.deepEqual(told("Porridge with milk"), ["milk"], "the allergen's own name");
+  assert.deepEqual(told("Wheat biscuit"), ["wheat"]);
+  assert.deepEqual(told("Soya dessert"), ["soy"], "an answer of the Meal entry that no idea holds, for the card");
+  assert.deepEqual(told("Shellfish soup"), ["shellfish"], "and not fish: the word begins another way");
+  assert.deepEqual(told("Free-range egg"), ["egg"], "free of nothing");
+  assert.deepEqual(told("Egg-free pasta"), ["wheat"], "the pasta, not the egg it is made without");
+  assert.deepEqual(told("Crème with ÉGGS"), ["egg"]);
+  assert.deepEqual([...reactedAllergens(STEADY)], []);
+  assert.deepEqual([...reactedAllergens(RASH)], ["egg"]);
+  // Every idea with an allergen, logged under its own name with no allergen: a reaction after it counts for that allergen, and holds every idea that carries it.
+  for (const r of RECIPES.filter((x) => x.allergen)) {
+    const log = logOf([...base, meal(6, "12:00", { food: "Something else", allergen: r.allergen }), meal(2, "09:00", { food: r.title, reaction: "Rash" })]);
+    assert.equal(reactedAllergens(log).has(r.allergen!.toLowerCase()), true, r.title);
+    for (const other of RECIPES.filter((x) => x.allergen === r.allergen)) assert.equal(held(other, log, false), true, `${other.id} after ${r.title}`);
+    for (const perDay of [1, 3]) assert.equal(fill(log, {}, { perDay }).some((p) => (p.meal.allergen ?? recipeById(p.meal.recipe)?.allergen) === r.allergen || p.meal.food === "Something else"), false, `fill after ${r.title}`);
+  }
+});
+
+test("a reaction points at what the same food was logged with on another day, and the card says only what is on record", () => {
+  const base = [meal(12, "12:00", { food: "Carrot" }), meal(11, "12:00", { food: "Avocado" }), meal(10, "12:00", { food: "Banana" })];
+  const id = (x: string) => recipeById(x)!;
+  // French toast went in with Egg; logged again left at "None" (where the Meal entry starts), with a rash.
+  const toast = logOf([...base, meal(6, "12:00", { food: "French toast", allergen: "Egg" }), meal(2, "09:00", { food: "French toast", reaction: "Rash" })]);
+  assert.deepEqual([...reactedAllergens(toast)], ["egg"]);
+  assert.equal(held(id("egg-hard-boiled"), toast, true), true);
+  assert.equal(held(id("omelette-fingers"), toast, true), true);
+  const card = allergenStatus(toast, OPTIONS);
+  assert.deepEqual([card.reacted, card.kept, card.fresh, card.notYet.includes("Egg")], [[], [], [], false], "egg is in no line: not on record, and not without a reaction");
+  for (const perDay of [1, 2, 3]) {
+    const ps = fill(toast, {}, { perDay });
+    assert.equal(ps.some((p) => /egg|omelette|toast/i.test(p.meal.food) || p.meal.allergen === "Egg"), false, brief(ps).join(" | "));
+    keeps(ps, toast, {}, true);
+  }
+  // The other order: the rash first, with "None"; the same food logged later with Fish, and clean.
+  const salmon = logOf([...base, meal(6, "12:00", { food: "Salmon", reaction: "Rash" }), meal(3, "12:00", { food: "Salmon", allergen: "Fish" })]);
+  assert.deepEqual([...reactedAllergens(salmon)], ["fish"]);
+  assert.equal(fill(salmon, {}, { perDay: 3 }).some((p) => /fish|salmon/i.test(p.meal.food)), false);
+  // The reaction older than the meals read: the food is among them, logged with Milk.
+  const cheese = foodLog([...base, meal(5, "12:00", { food: "Cheese", allergen: "Milk" }), meal(4, "12:00", { food: "Yoghurt", allergen: "Milk" })], [meal(40, "12:00", { food: "Cheese", reaction: "Hives" })], OPTIONS, TODAY, TZ, NOW, { complete: true });
+  assert.deepEqual([...reactedAllergens(cheese)], ["milk"]);
+  assert.equal(held(id("plain-yoghurt"), cheese, true), true);
+  assert.equal(fill(cheese, {}, { perDay: 3 }).some((p) => /yoghurt|cheese/i.test(p.meal.food)), false);
+  // A food once logged with Egg and last with "None" is not proposed again after a reaction logged with Egg.
+  const once = logOf([...base, meal(8, "12:00", { food: "French toast", allergen: "Egg" }), meal(5, "12:00", { food: "French toast" }), meal(2, "09:00", { food: "Omelette", allergen: "Egg", reaction: "Rash" })]);
+  assert.equal(fill(once, {}, { perDay: 3 }).some((p) => /toast|egg|omelette/i.test(p.meal.food)), false);
+  // On record is on record: the card says so, and only then.
+  assert.deepEqual(allergenStatus(once, OPTIONS).reacted, ["Egg"]);
+});
+
+test("a name is read however it was typed: spacing, accents, and the other name of the same food", () => {
+  const veg = [meal(12, "12:00", { food: "Broccoli mash" }), meal(11, "12:00", { food: "Cauliflower mash" }), meal(10, "12:00", { food: "Carrot mash" })];
+  const id = (x: string) => recipeById(x)!;
+  for (const typed of ["Sweet-potato", "Sweetpotato", "SWEET  POTATO mash"]) {
+    const log = logOf([...veg, meal(2, "09:00", { food: typed, reaction: "Rash" })]);
+    assert.equal(held(id("sweet-potato-mash"), log, true), true, typed);
+    assert.equal(held(id("potato-mash"), log, true), true, `${typed}: holding one too many is the safe mistake`);
+    for (const perDay of [1, 3]) assert.equal(fill(log, {}, { perDay }).some((p) => /sweet/i.test(p.meal.food)), false, typed);
+  }
+  // In her log a sweet potato is no potato, however it was typed: the fish with potato still waits (P23).
+  for (const typed of ["Sweet potato", "Sweet-potato", "Sweetpotato"]) {
+    const log = logOf([...veg, meal(9, "12:00", { food: typed }), meal(8, "12:00", { food: "Scrambled egg", allergen: "Egg" })]);
+    assert.equal(carrierLogged(id("white-fish-potato-mash"), log), false, typed);
+  }
+  // The other name of the same food: a rash after "Zucchini" holds the courgette idea and her own "Courgette".
+  const zucchini = logOf([...veg, meal(6, "12:00", { food: "Courgette" }), meal(2, "09:00", { food: "Zucchini", reaction: "Rash" })]);
+  assert.equal(held(id("courgette-mash"), zucchini, true), true);
+  assert.equal(nearReaction("Courgette", zucchini), true);
+  assert.equal(nearReaction("Carrot", zucchini), false);
+  assert.equal(fill(zucchini, {}, { perDay: 3 }).some((p) => /courgette|zucchini/i.test(p.meal.food)), false);
+  // With and without its accent, its hamza or its dots: one food.
+  for (const [clean, typed] of [["Crepe", "Crêpe"], ["Свекла", "Свёкла"], ["ارز", "أرز"]]) {
+    const log = logOf([...veg, meal(6, "12:00", { food: clean }), meal(2, "09:00", { food: typed, reaction: "Rash" })]);
+    assert.equal(nearReaction(clean, log), true, clean);
+    assert.equal(fill(log, {}, { perDay: 3 }).some((p) => p.meal.food === clean), false, clean);
+  }
+});
+
+test("Log it: no one tap for a meal typed by hand that a reaction on record points at", () => {
+  const base = [meal(12, "12:00", { food: "Carrot" }), meal(11, "12:00", { food: "Avocado" }), meal(10, "12:00", { food: "Banana" })];
+  const log = logOf([...base, meal(6, "12:00", { food: "Scrambled egg", allergen: "Egg" }), meal(5, "12:00", { food: "Courgette" }), meal(2, "09:00", { food: "Omelette fingers", reaction: "Rash" })]);
+  assert.equal(pointsAt({ food: "Scrambled egg" }, log), true, "last logged with egg, and the omelette points at egg");
+  assert.equal(pointsAt({ food: "Egg yolk" }, log), true, "a like name");
+  assert.equal(pointsAt({ food: "Something", allergen: "Egg" }, log), true, "the row's own allergen");
+  assert.equal(pointsAt({ food: "Carrot" }, log), false);
+  assert.equal(pointsAt({ food: "Courgette" }, log), false);
+  assert.equal(pointsAt({ food: "Carrot" }, NOTHING), false);
+  // A row planned from an idea asks the same: broccoli she logged with milk, and a rash after yoghurt that points at milk.
+  const milk = logOf([...base, meal(6, "12:00", { food: "Broccoli mash", allergen: "Milk" }), meal(2, "09:00", { food: "Yoghurt", reaction: "Rash" })]);
+  assert.equal(held(recipeById("broccoli-mash")!, milk, true), false, "the idea itself carries no allergen");
+  assert.equal(pointsAt({ food: "Broccoli mash", recipe: "broccoli-mash" }, milk), true);
+  assert.equal(prefill({ food: "Broccoli mash", recipe: "broccoli-mash" }, milk, recipeById("broccoli-mash"), pointsAt({ food: "Broccoli mash", recipe: "broccoli-mash" }, milk)).oneTap, false);
+  // The food of an idea that is held, under the idea's own name, with or without its id: no word of this name is near "courgette".
+  const chicken = recipeById("chicken-vegetables-chopped")!;
+  const courgette = logOf([...base, meal(5, "12:00", { food: chicken.title }), meal(2, "09:00", { food: "Courgette", reaction: "Rash" })]);
+  assert.equal(held(chicken, courgette, true), true);
+  assert.equal(nearReaction(chicken.title, courgette), false);
+  assert.equal(pointsAt({ food: chicken.title }, courgette), true);
+  assert.equal(pointsAt({ food: chicken.title.toUpperCase(), recipe: chicken.id }, courgette), true);
+  assert.equal(pointsAt({ food: "Hard-boiled egg, mashed" }, log), true, "an egg idea's own food after the omelette: no chip for it");
+  // What the pages do with it: the hold turns the tap into the sheet.
+  assert.equal(prefill({ food: "Scrambled egg" }, log, null, pointsAt({ food: "Scrambled egg" }, log)).oneTap, false);
+  assert.equal(prefill({ food: "Carrot" }, log, null, pointsAt({ food: "Carrot" }, log)).oneTap, true);
+});
+
 test("fill looks at the day after too: no new food the day before one a parent planned", () => {
   // Tomorrow a parent planned a food that is new: today takes no new food, and no new allergen.
   const mango = { [day(1)]: [{ food: "Mango" }] };
@@ -340,6 +472,43 @@ test("fill, an idea's own name logged with no allergen: its allergen is still ne
     keeps(ps, log, {}, false);
     for (const p of ps) if (p.meal.allergen) assert.equal(p.row, 0, `${p.date}: ${p.meal.food} carries an allergen her log does not hold, outside the first row`);
   }
+});
+
+test("fill, an idea's own name logged with another allergen: the idea's allergen is still new, and nothing is kept in twice", () => {
+  const base = [meal(9, "12:00", { food: "Carrot" }), meal(8, "12:00", { food: "Avocado" }), meal(7, "12:00", { food: "Banana" })];
+  // A soy yoghurt typed "Plain yoghurt" and logged with Soy: milk is not in her log.
+  const soy = logOf([...base, meal(6, "12:00", { food: "Plain yoghurt", allergen: "Soy" })]);
+  for (const perDay of [1, 2, 3]) {
+    const ps = fill(soy, {}, { perDay });
+    const milk = ps.filter((p) => p.meal.allergen === "Milk");
+    assert.ok(milk.length <= 1, brief(ps).join(" | "));
+    for (const p of milk) assert.deepEqual([p.tag, p.row], ["new", 0], brief(ps).join(" | "));
+    assert.equal(ps.some((p) => p.tag === "kept"), false, "what the food carries is not known: it is not what keeps soy in");
+    keeps(ps, soy, {}, false);
+  }
+  // The soy yoghurt alone in her log: no milk before three foods are logged.
+  assert.equal(fill(logOf([meal(6, "12:00", { food: "Plain yoghurt", allergen: "Soy" })])).some((p) => p.meal.allergen === "Milk"), false);
+  // Logged with the idea's own allergen, it is kept in once a week as before.
+  const milky = logOf([...base, meal(6, "12:00", { food: "Plain yoghurt", allergen: "Milk" })]);
+  assert.equal(fill(milky, {}, { perDay: 2 }).filter((p) => p.meal.food === "Plain yoghurt" && p.tag === "kept").length, 1);
+});
+
+test("fill, a food dropped for a like name does not come back as the idea of the same name", () => {
+  const base = [meal(9, "12:00", { food: "Carrot" }), meal(8, "12:00", { food: "Avocado" }), meal(7, "12:00", { food: "Banana" })];
+  const tahina = logOf([...base, meal(7, "18:00", { food: "Sweet potato" }), meal(6, "12:00", { food: "Sweet potato with tahini", allergen: "Sesame" }), meal(2, "09:00", { food: "Tahina", reaction: "Rash" })]);
+  assert.deepEqual([...reactedAllergens(tahina)], [], "the known limit: this spelling tells no allergen");
+  for (const perDay of [1, 2, 3]) assert.equal(fill(tahina, {}, { perDay }).some((p) => /tahini/i.test(p.meal.food)), false);
+  const pastina = logOf([...base, meal(6, "12:00", { food: "Soft pasta, mashed", allergen: "Wheat" }), meal(2, "09:00", { food: "Pastina", reaction: "Rash" })]);
+  assert.equal(fill(pastina, {}, { perDay: 3 }).some((p) => /pasta/i.test(p.meal.food)), false);
+});
+
+test("fill, an allergen first logged today under a name she already had: that is today's new thing", () => {
+  // Porridge is in her log; this morning it was made with milk for the first time.
+  const log = logOf([meal(8, "12:00", { food: "Carrot" }), meal(7, "12:00", { food: "Avocado" }), meal(6, "12:00", { food: "Porridge" }), meal(0, "08:00", { food: "Porridge", allergen: "Milk" })]);
+  const two = fill(log, {}, { perDay: 2, eatenToday: 1 });
+  assert.equal(two.some((p) => p.tag === "new" && (p.date === day(0) || p.date === day(1))), false, brief(two).join(" | "));
+  const one = fill(log, {}, { perDay: 1, eatenToday: 1 });
+  assert.equal(one.some((p) => p.tag === "new" && p.date === day(1)), false, brief(one).join(" | "));
 });
 
 test("applying a fill: only rows that are still empty take a proposal, and a day none applies to is not sent", () => {

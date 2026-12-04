@@ -6,7 +6,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { allergenWords, carriers, holdsWord, RECIPES, recipeById, recipesFor } from "./recipes.ts";
+import { allergenWords, carriers, holdsWord, IDEA_ALLERGENS, nameKey, namesMain, otherNames, RECIPES, recipeById, recipesFor, SAME_FOOD } from "./recipes.ts";
 import { foodKey } from "./log.ts";
 import { PLAN_FOOD_MAX } from "./plan.ts";
 
@@ -109,4 +109,25 @@ test("recipeById and recipesFor: an id that is none of ours is null, an age gets
   assert.equal(noEgg.some((r) => r.allergen === "Egg"), false);
   assert.equal(noEgg.length, RECIPES.filter((r) => r.allergen !== "Egg").length);
   assert.equal(recipesFor(6, []).some((r) => r.allergen), false, "no answers at all: only the ideas with no allergen");
+});
+
+test("names are matched as words: spacing, accents, and the other names the ideas know for one food", () => {
+  assert.equal(nameKey("  Sweet-potato,  MASH "), "sweet potato mash");
+  assert.equal(nameKey("Crêpe"), "crepe");
+  assert.equal(nameKey("Свёкла"), "свекла");
+  assert.equal(nameKey("أرز"), "ارز");
+  assert.equal(nameKey(null), "");
+  for (const typed of ["Sweet potato", "sweet-potato", "Sweetpotato fries"]) {
+    assert.equal(namesMain(typed, "sweet potato"), true, typed);
+    assert.equal(holdsWord(typed, "potato"), false, `${typed} is no potato`);
+    assert.equal(holdsWord(typed, "sweet potato"), typed !== "Sweetpotato fries", typed);
+  }
+  assert.equal(holdsWord("Spinach and potato mash", "potato"), true);
+  assert.equal(namesMain("Eggplant", "egg"), true, "wide on purpose");
+  // Each set of names is one idea's own main words, so the table cannot drift from the ideas.
+  for (const names of SAME_FOOD) assert.ok(RECIPES.some((r) => names.every((w) => r.main.includes(w))), names.join(", "));
+  assert.deepEqual(otherNames("Zucchini fries"), ["courgette", "zucchini"]);
+  assert.deepEqual(otherNames("Butternut soup"), ["pumpkin", "squash", "butternut"]);
+  assert.deepEqual(otherNames("Carrot"), []);
+  assert.deepEqual(IDEA_ALLERGENS, ["Egg", "Peanut", "Milk", "Wheat", "Fish", "Sesame"]);
 });
