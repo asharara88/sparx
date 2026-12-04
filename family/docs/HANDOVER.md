@@ -157,7 +157,25 @@ Done and live:
   the care that was saved, the viewer's own and the home's and never another member's
   (`effort_totals`, `lib/effort.ts`), with a line on Home for three days at each monthly
   birthday. A breastfeed and a pump count for whoever saved them, everything else for whoever
-  had the child (`attributed_to`, which `care_entry_log` sets from the "with ..." switch). Still to come: ticks for looking after herself, a weekly recap and surprises.
+  had the child (`attributed_to`, which `care_entry_log` sets from the "with ..." switch).
+  For you (4 December, `…7080`): More → You → "For you", a member's own list of up to five
+  small things, ticked on the days she does them (`self_items`, `me_self`, `me_self_add`,
+  `me_self_remove`, `me_self_tick`; `components/ForYou.tsx`). Hers alone (no member id in
+  any function, no table access, no list at all in "view as", no audit line) and today only:
+  an earlier day's tick is wiped the next time she opens it, so there is no history to count.
+  The screen reads the list again on arriving and when the app comes back to the front, and
+  sends her taps one at a time, so it cannot show an old copy. Nothing on Home asks about it
+  or reminds her. Round numbers (4 December, `…7090`): when one
+  of a member's own totals passes a round number she is told once on Home's slim line ("1,000
+  feeds"), after cheers and before medals (`effort_marks`, `effort_checks`,
+  `effort_mark_seen`; the key `mark` in `achievements_check()`, so Home makes no new call).
+  The totals are read once a day through `private.effort_sums`, which `effort_totals` now
+  reads too. One moment a day, in the daytime; nothing is ever shown ahead of it. Both are in
+  DESIGN.md ("For you", "Round numbers"). Left out after review, on purpose: "an hour for
+  herself" (the app does not know who is free to take the child: presence is a label for the
+  day, and the "with ..." switch would move 12 hours of care to someone who was never asked)
+  and a weekly recap (a week's count falls in a hard week, and she would see it fall; every
+  number the app shows as a reward only ever grows).
 - Feeding (30 November): the fourth tab is "Feeding" (it was "Milk"). Two screens that are
   one place: Milk (`/baby/milk`, unchanged) and Meals (`/baby/meals`, new: her meals a day at
   a time, a Log a meal button), with a Milk | Meals switch once the child eats. A home whose

@@ -3284,5 +3284,279 @@ select pg_temp.assert((select (s.birth_date, s.settings) is not distinct from (f
   and not exists (select 1 from public.permissions p join perm7075p f using (role_id, module_id, action) where p.allowed is distinct from f.allowed),
   'her row, the Meal entry and the permissions are put back');
 
+-- For you (migration 7080): a member's own short list and today's ticks. Hers alone: no
+-- function takes a member id, nobody reads the table, "view as" is handed no list at all,
+-- and nothing of it reaches the audit log. By role: the parent who pumps keeps a list; the
+-- other parent, a carer and the other home are the refusals.
+reset role;
+select set_config('request.headers', '', false);
+select count(*) as self_audit_before from public.audit_log \gset
+select pg_temp.assert((select count(*) = 4 and bool_and(p.prosecdef and pg_get_userbyid(p.proowner) = 'app_rls' and pg_get_function_arguments(p.oid) !~* 'member'
+    and not has_function_privilege('anon', p.oid, 'execute') and not has_function_privilege('public', p.oid, 'execute') and has_function_privilege('authenticated', p.oid, 'execute'))
+  from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname in ('me_self', 'me_self_add', 'me_self_remove', 'me_self_tick')),
+  'the four functions of the list belong to app_rls, take no member id, and are closed to signed-out callers');
+select pg_temp.assert(not has_table_privilege('authenticated', 'public.self_items', 'select') and not has_table_privilege('anon', 'public.self_items', 'select')
+  and (select relrowsecurity from pg_class where oid = 'public.self_items'::regclass), 'the table has row security on and no grant to anyone who signs in');
+select pg_temp.act_as(:the_pumper);
+set role authenticated;
+select pg_temp.assert((public.me_self())->'items' = '[]'::jsonb, 'her list starts empty');
+select pg_temp.assert(jsonb_array_length((public.me_self_add(E'  A \t walk  '))->'items') = 1 and (public.me_self())->'items'->0->>'label' = 'A walk'
+  and (public.me_self())->'items'->0->>'done' = 'false', 'she adds a thing: the words are tidied, and it is not ticked');
+select pg_temp.assert(jsonb_array_length((public.me_self_add('a WALK'))->'items') = 1, 'the same thing again is one thing');
+select pg_temp.assert(jsonb_array_length((public.me_self_add(U&' A\00A0\00A0walk\202F'))->'items') = 1, 'no-break spaces are spaces: it is the same thing again');
+-- A zero-width mark among real letters is left alone: some emoji and some scripts need it.
+select (public.me_self_add(U&'\+01F468\200D\+01F469\200D\+01F467'))->'items'->1->>'id' as self_emoji \gset
+select pg_temp.assert((public.me_self())->'items'->1->>'label' = U&'\+01F468\200D\+01F469\200D\+01F467' and jsonb_array_length((public.me_self_remove(:'self_emoji'))->'items') = 1,
+  'an emoji joined by zero-width marks is words she can see, kept as she wrote it');
+select pg_temp.assert((public.me_self_add('   '))->>'error' = 'bad_label' and (public.me_self_add(repeat('a', 41)))->>'error' = 'bad_label' and (public.me_self_add(null))->>'error' = 'bad_label'
+  and (public.me_self_add(U&'\00A0\00A0'))->>'error' = 'bad_label' and (public.me_self_add(U&'\200B'))->>'error' = 'bad_label' and (public.me_self_add(U&' \200B\00A0\FEFF '))->>'error' = 'bad_label'
+  and (public.me_self_add(U&'\202F\2007'))->>'error' = 'bad_label'
+  and (public.me_self_add(repeat('a', 40)))->>'ok' = 'true', 'a thing needs words she can see (not only spaces or zero-width marks), 40 letters at most');
+select pg_temp.assert((public.me_self_add('Three'))->>'ok' = 'true' and (public.me_self_add('Four'))->>'ok' = 'true' and jsonb_array_length((public.me_self_add('Five'))->'items') = 5, 'she may keep five');
+select pg_temp.assert((public.me_self_add('Six'))->>'error' = 'full' and jsonb_array_length((public.me_self())->'items') = 5, 'and not a sixth');
+select pg_temp.assert((public.me_self_add('FIVE'))->>'ok' = 'true', 'naming one that is already on a full list is not an error');
+select (public.me_self())->'items'->0->>'id' as self_walk, (public.me_self())->'items'->2->>'id' as self_three \gset
+select pg_temp.assert((public.me_self_tick(:'self_walk', true))->'items'->0->>'done' = 'true'
+  and (select count(*) from jsonb_array_elements((public.me_self())->'items') i where (i->>'done')::boolean) = 1, 'she ticks one for today, and only that one');
+select pg_temp.assert((public.me_self_tick(:'self_walk', false))->'items'->0->>'done' = 'false' and (public.me_self_tick(:'self_walk', null))->'items'->0->>'done' = 'false'
+  and (public.me_self_tick(:'self_walk', true))->'items'->0->>'done' = 'true', 'she takes the tick back, and gives it again');
+select pg_temp.assert((public.me_self_tick(gen_random_uuid(), true))->>'ok' = 'false' and (public.me_self_tick(null, true))->>'ok' = 'false'
+  and (public.me_self_tick(gen_random_uuid(), true))->>'error' = 'gone' and (public.me_self_tick(gen_random_uuid(), true))->'items' = (public.me_self())->'items',
+  'a thing that is not on her list is refused, and the answer carries her list as it is');
+select pg_temp.assert(pg_temp.fails('select * from public.self_items')
+  and pg_temp.fails($q$insert into public.self_items (household_id, member_id, label) values (private.current_household_id(), public.current_member_id(), 'x')$q$)
+  and pg_temp.fails($q$update public.self_items set done_on = current_date$q$) and pg_temp.fails('delete from public.self_items'), 'nobody reads or writes the table itself, she included');
+reset role;
+-- An earlier day's tick is wiped the next time she opens the list or ticks anything: the
+-- table holds today and nothing else, so there is no history for any screen to count.
+update public.self_items set done_on = (now() at time zone :'fam_tz')::date - 1 where id = :'self_walk';
+update public.self_items set done_on = (now() at time zone :'fam_tz')::date - 9 where id = :'self_three';
+select pg_temp.act_as(:the_pumper);
+set role authenticated;
+select pg_temp.assert((select count(*) from jsonb_array_elements((public.me_self())->'items') i where (i->>'done')::boolean) = 0, 'a new day starts clear');
+reset role;
+select pg_temp.assert((select count(*) from public.self_items where done_on is not null) = 0, 'and the earlier dates are gone from the table, not only from the screen');
+update public.self_items set done_on = (now() at time zone :'fam_tz')::date - 1 where id = :'self_three';
+select pg_temp.act_as(:the_pumper);
+set role authenticated;
+select pg_temp.assert((public.me_self_tick(:'self_walk', true))->'items'->2->>'done' = 'false', 'a tick wipes them too');
+reset role;
+select pg_temp.assert((select count(*) from public.self_items where done_on is not null) = 1
+  and (select done_on = (now() at time zone :'fam_tz')::date from public.self_items where id = :'self_walk'), 'what is left is today''s tick, dated on the home''s calendar');
+-- The other parent has his own list and no way into hers.
+select pg_temp.act_as(:an_admin);
+set role authenticated;
+select pg_temp.assert((public.me_self())->'items' = '[]'::jsonb, 'the other parent is answered his own list, which is empty');
+select pg_temp.assert((public.me_self_tick(:'self_walk', false))->>'ok' = 'false' and (public.me_self_tick(:'self_walk', false))->'items' = '[]'::jsonb, 'he cannot take her tick back: the refusal carries his own list, not hers');
+select pg_temp.assert((public.me_self_remove(:'self_walk'))->'items' = '[]'::jsonb, 'nor remove her thing: the answer is his own list');
+select pg_temp.assert(jsonb_array_length((public.me_self_add('A walk'))->'items') = 1, 'a thing of the same name on his list is his');
+reset role;
+select pg_temp.assert((select count(*) from public.self_items where member_id = :the_pumper) = 5 and (select done_on is not null from public.self_items where id = :'self_walk')
+  and (select count(*) from public.self_items where member_id = :an_admin) = 1, 'her five and her tick are as she left them');
+-- "View as": he is handed no list (not an empty one, which would say she keeps none) and can change nothing.
+select pg_temp.preview_as(:an_admin, :the_pumper);
+set role authenticated;
+select pg_temp.assert(public.current_member_id() = :the_pumper and (public.me_self())->>'ok' = 'true' and (public.me_self())->'items' = 'null'::jsonb, 'viewing as her, he is handed no list at all');
+select pg_temp.assert((public.me_self_add('From him'))->>'ok' = 'false' and (public.me_self_tick(:'self_walk', false))->>'ok' = 'false' and (public.me_self_remove(:'self_walk'))->>'ok' = 'false',
+  'and he can add, tick and remove nothing');
+reset role;
+select pg_temp.assert((select count(*) from public.self_items where member_id = :the_pumper) = 5 and (select done_on is not null from public.self_items where id = :'self_walk'), 'nothing of hers moved');
+-- Anyone in the home may keep one, whatever their role; another home is another world.
+select pg_temp.act_as(:a_home_carer);
+set role authenticated;
+select pg_temp.assert(jsonb_array_length((public.me_self_add('Tea'))->'items') = 1 and (public.me_self_tick(:'self_walk', false))->>'ok' = 'false', 'a home carer keeps her own, and cannot touch the parent''s');
+reset role;
+select pg_temp.act_as(:haitham);
+set role authenticated;
+select pg_temp.assert((public.me_self())->'items' = '[]'::jsonb and (public.me_self_tick(:'self_walk', false))->>'ok' = 'false' and (public.me_self_remove(:'self_walk'))->'items' = '[]'::jsonb,
+  'a member of another home sees none of it and changes none of it');
+reset role;
+set role anon;
+select pg_temp.assert(pg_temp.fails('select public.me_self()') and pg_temp.fails($q$select public.me_self_add('x')$q$), 'signed out, nothing');
+reset role;
+-- She removes one: its tick goes with it, and nothing else does.
+select pg_temp.act_as(:the_pumper);
+set role authenticated;
+select pg_temp.assert(jsonb_array_length((public.me_self_remove(:'self_walk'))->'items') = 4 and (public.me_self_add('Six'))->>'ok' = 'true', 'she removes one, and there is room for another');
+reset role;
+select pg_temp.assert((select count(*) from public.self_items where member_id = :the_pumper) = 5 and (select count(*) from public.self_items where done_on is not null) = 0
+  and (select count(*) from public.audit_log) = :self_audit_before, 'five again, no tick left behind, and not one line of any of this in the audit log');
+delete from public.self_items;
+
+-- Round numbers (migration 7090): a member is told once when one of her own totals passes a
+-- round number. The totals are the ones effort_totals() answers (one function reads both).
+-- Every number here is crossed the way the app saves: care_entry_log, as the member. The
+-- home's clock is moved for the block, because a moment is handed out in the daytime only,
+-- and put back at the end. A new day is stood in for by moving the check's own date back.
+reset role;
+select timezone as rn_tz from public.household where id = :'fam_home' \gset
+select 'Etc/GMT' || case when 12 - h >= 0 then '-' || (12 - h) else '+' || (h - 12) end as rn_noon,
+       'Etc/GMT' || case when 2 - h >= -12 then case when 2 - h >= 0 then '-' || (2 - h) else '+' || (h - 2) end else '-' || (26 - h) end as rn_night
+  from (select extract(hour from now() at time zone 'UTC')::int as h) x \gset
+update public.household set timezone = :'rn_noon' where id = :'fam_home';
+select pg_temp.assert(extract(hour from now() at time zone :'rn_noon') = 12 and extract(hour from now() at time zone :'rn_night') = 2, 'the two clocks the block uses read midday and two in the night');
+select pg_temp.assert((select breastfeeds from public.members where id = :the_pumper) and not (select breastfeeds from public.members where id = :an_admin), 'the home marks one parent as breastfeeding and not the other');
+select pg_temp.assert((select count(*) = 3 and bool_and(p.prosecdef and pg_get_userbyid(p.proowner) = 'app_rls') from pg_proc p
+    where p.proname in ('effort_mark_due', 'effort_mark_seen', 'achievements_check') and p.pronamespace in ('public'::regnamespace, 'private'::regnamespace))
+  and not has_function_privilege('authenticated', 'private.effort_mark_due(uuid, uuid)', 'execute') and not has_function_privilege('anon', 'public.effort_mark_seen(text, integer)', 'execute')
+  and (select not prosecdef from pg_proc where oid = 'private.effort_sums(uuid, uuid)'::regprocedure)
+  and not has_table_privilege('authenticated', 'public.effort_marks', 'select') and not has_table_privilege('authenticated', 'public.effort_checks', 'select'),
+  'the check and the seen mark belong to app_rls; the sums run as the caller; the two tables have no grant to anyone who signs in');
+-- Earlier checks in this file called achievements_check(): start from nothing looked at.
+delete from public.effort_marks;
+delete from public.effort_checks;
+create temp table perm7090 as select role_id, module_id, action, allowed from public.permissions where module_id = 'lana' and action in ('view', 'add');
+update public.permissions set allowed = true where role_id = 'admin' and module_id = 'lana' and action in ('view', 'add');
+update public.permissions set allowed = false where role_id = 'home_carer' and module_id = 'lana';
+-- A feed at the breast as the app saves it: p_n of them, 90 minutes each, two hours apart,
+-- the first p_from * 2 hours back. Answers how many were saved.
+create or replace function pg_temp.breastfeeds(p_subject uuid, p_from integer, p_n integer) returns integer language sql as $$
+  select count(*)::integer from generate_series(p_from, p_from + p_n - 1) g
+   where (public.care_entry_log(p_subject, 'lana.feed', now() - g * interval '2 hours', now() - g * interval '2 hours' + interval '90 minutes', '{"method":"Breast","side":"Left"}', 'round test', null))->>'ok' = 'true'
+$$;
+select pg_temp.act_as(:the_pumper);
+set role authenticated;
+-- 1. Her log holds hours at the breast before the first look. If the suite's own entries do
+--    not reach ten, she saves what is missing.
+select greatest(0, ceil((600 - ((public.effort_totals(:lana))->'mine'->>'breast_min')::numeric) / 90.0))::int as rn_n1 \gset
+select pg_temp.assert(pg_temp.breastfeeds(:lana, 1, :rn_n1) = :rn_n1, 'she saves feeds at the breast until her total is past ten hours');
+select floor(((public.effort_totals(:lana))->'mine'->>'breast_min')::numeric / 60)::int as rn_h1 \gset
+create temp table rn_first as select public.achievements_check() as r;
+reset role;
+select max(need) as rn_step1 from private.effort_steps() where kind = 'breast_h' and need <= :rn_h1 \gset
+select min(need) as rn_step2 from private.effort_steps() where kind = 'breast_h' and need > :rn_h1 \gset
+select pg_temp.assert((select r ? 'mark' and r->'mark'->>'kind' = 'breast_h' and (r->'mark'->>'value')::int = :rn_step1 and r->'mark'->>'subject_id' = :lana::text
+    and (select count(*) from jsonb_object_keys(r->'mark')) = 3 from rn_first),
+  'the first look hands her one moment: hours at the breast, the highest round number her total has passed, and nothing about what comes next');
+select pg_temp.assert((select count(*) from public.effort_marks where member_id = :the_pumper and seen_at is null) = 1
+  and (select count(*) from public.effort_marks where member_id = :the_pumper) = (select count(*) from (
+        select 1 from private.effort_steps() s, jsonb_each_text((select private.effort_sums(:lana, :the_pumper)->'mine')) t
+         where (s.kind = t.key and s.need <= t.value::numeric) or (s.kind = 'breast_h' and t.key = 'breast_min' and s.need <= floor(t.value::numeric / 60))
+            or (s.kind = 'pump_l' and t.key = 'pump_ml' and s.need <= floor(t.value::numeric / 1000))
+         group by s.kind) k)
+  and (select checked_on = (now() at time zone :'rn_noon')::date and shown_on is null from public.effort_checks where member_id = :the_pumper),
+  'every kind already past a round number is kept, all but that one as seen: she is not walked through each; the look is dated on the home''s calendar');
+select pg_temp.act_as(:the_pumper);
+set role authenticated;
+select pg_temp.assert((public.achievements_check())->'mark' = (select r->'mark' from rn_first), 'left unopened, it waits: the next open of Home hands her the same one');
+-- Another member's call, and "view as", do not open it for her.
+reset role;
+select pg_temp.act_as(:an_admin);
+set role authenticated;
+select pg_temp.assert((public.effort_mark_seen('breast_h', :rn_step1))->>'seen' = '0', 'the other parent cannot mark hers seen');
+reset role;
+select pg_temp.preview_as(:an_admin, :the_pumper);
+set role authenticated;
+select pg_temp.assert(public.current_member_id() = :the_pumper and (public.achievements_check())->>'ok' = 'true' and (public.achievements_check())->'mark' = 'null'::jsonb
+  and (public.effort_mark_seen('breast_h', :rn_step1))->>'ok' = 'false', 'viewing as her, he is handed no moment of hers and cannot take it from her');
+reset role;
+select pg_temp.assert((select seen_at is null from public.effort_marks where member_id = :the_pumper and kind = 'breast_h'), 'it is still hers to open');
+-- 2. She opens it. One a day: nothing more is handed out today, whatever else is waiting.
+select pg_temp.act_as(:the_pumper);
+set role authenticated;
+select pg_temp.assert((public.effort_mark_seen('breast_h', :rn_step2))->>'seen' = '0' and (public.effort_mark_seen('breast_h', null))->>'seen' = '0', 'a number other than the one waiting marks nothing');
+select pg_temp.assert((public.effort_mark_seen('breast_h', :rn_step1))->>'seen' = '1' and (public.effort_mark_seen('breast_h', :rn_step1))->>'seen' = '0' and (public.effort_mark_seen('feeds', 100))->>'seen' = '0'
+  and (public.effort_mark_seen(null, null))->>'seen' = '0', 'she opens it: seen once; again, another kind, or no kind, marks nothing');
+select pg_temp.assert((public.achievements_check())->'mark' = 'null'::jsonb, 'after it, Home hands her nothing more');
+-- 3. She passes the next round number. The totals are read once a day, so nothing today.
+select ceil((:rn_step2 * 60 - ((public.effort_totals(:lana))->'mine'->>'breast_min')::numeric) / 90.0)::int as rn_n2 \gset
+select pg_temp.assert(pg_temp.breastfeeds(:lana, :rn_n1 + 1, :rn_n2) = :rn_n2, 'she saves more feeds at the breast');
+select pg_temp.assert(floor(((public.effort_totals(:lana))->'mine'->>'breast_min')::numeric / 60) >= :rn_step2, 'and her total is past the next round number');
+select pg_temp.assert((public.achievements_check())->'mark' = 'null'::jsonb, 'the same day: no second moment');
+reset role;
+select pg_temp.assert((select value = :rn_step1 from public.effort_marks where member_id = :the_pumper and kind = 'breast_h'), 'and the totals were not read a second time today');
+update public.effort_checks set checked_on = checked_on - 1, shown_on = shown_on - 1 where member_id = :the_pumper;
+select pg_temp.act_as(:the_pumper);
+set role authenticated;
+select pg_temp.assert((public.achievements_check())->'mark' = jsonb_build_object('kind', 'breast_h', 'value', :rn_step2, 'subject_id', :lana), 'the next day she is handed the new one');
+select pg_temp.assert((public.effort_mark_seen('breast_h', :rn_step1))->>'seen' = '0' and (public.achievements_check())->'mark'->>'value' = :'rn_step2',
+  'a Home left open on another phone, still showing the earlier number, cannot mark the new one seen');
+-- The home takes the breastfeeding mark off her: the waiting moment is not handed out. Put back, it is hers again.
+reset role;
+update public.members set breastfeeds = false where id = :the_pumper;
+select pg_temp.act_as(:the_pumper);
+set role authenticated;
+select pg_temp.assert((public.achievements_check())->>'ok' = 'true' and (public.achievements_check())->'mark' = 'null'::jsonb, 'the mark taken off her, hours at the breast are not handed out');
+reset role;
+update public.members set breastfeeds = true where id = :the_pumper;
+select pg_temp.act_as(:the_pumper);
+set role authenticated;
+select pg_temp.assert((public.achievements_check())->'mark' = jsonb_build_object('kind', 'breast_h', 'value', :rn_step2, 'subject_id', :lana), 'the mark put back, the same moment is hers again');
+-- Not in the night, however long it has waited; and the night's look is not lost.
+reset role;
+update public.effort_checks set checked_on = checked_on - 3 where member_id = :the_pumper;
+update public.household set timezone = :'rn_night' where id = :'fam_home';
+select pg_temp.act_as(:the_pumper);
+set role authenticated;
+select pg_temp.assert((public.achievements_check())->'mark' = 'null'::jsonb, 'at two in the night Home hands her nothing');
+reset role;
+select pg_temp.assert((select checked_on = (now() at time zone :'rn_night')::date from public.effort_checks where member_id = :the_pumper)
+  and (select value = :rn_step2 and seen_at is null from public.effort_marks where member_id = :the_pumper and kind = 'breast_h'), 'the look still happened, and the moment is still waiting');
+update public.household set timezone = :'rn_noon' where id = :'fam_home';
+-- 4. A total only moves up: her feeds are deleted, a day passes, and the number stays.
+update public.care_entries set deleted_at = now() where note = 'round test' and logged_by = :the_pumper and deleted_at is null;
+update public.effort_checks set checked_on = checked_on - 3 where member_id = :the_pumper;
+select pg_temp.act_as(:the_pumper);
+set role authenticated;
+select pg_temp.assert(floor(((public.effort_totals(:lana))->'mine'->>'breast_min')::numeric / 60) < :rn_step2
+  and (public.achievements_check())->'mark' = jsonb_build_object('kind', 'breast_h', 'value', :rn_step2, 'subject_id', :lana), 'entries deleted afterwards take nothing back');
+select pg_temp.assert(pg_temp.fails('select * from public.effort_marks') and pg_temp.fails('select * from public.effort_checks')
+  and pg_temp.fails($q$update public.effort_marks set seen_at = null$q$) and pg_temp.fails($q$update public.effort_checks set shown_on = null$q$)
+  and pg_temp.fails('delete from public.effort_marks') and pg_temp.fails('select private.effort_mark_due(public.current_member_id(), private.current_household_id())'),
+  'nobody reads or writes the two tables, or runs the check, directly');
+reset role;
+-- 5. The breast and the pump are counted only for a member the home marks as breastfeeding.
+--    The other parent saves ten litres of pumping and ten hours at the breast from his phone
+--    (hers, saved by him): effort_totals shows them under his name, and no moment calls them his.
+select pg_temp.act_as(:an_admin);
+set role authenticated;
+select pg_temp.assert(pg_temp.breastfeeds(:lana, :rn_n1 + :rn_n2 + 1, 7) = 7
+  and (public.care_entry_log(:lana, 'lana.pump', now() - interval '50 minutes', null, '{"amount_ml":5000}', 'round test', null))->>'ok' = 'true'
+  and (public.care_entry_log(:lana, 'lana.pump', now() - interval '40 minutes', null, '{"amount_ml":5000}', 'round test', null))->>'ok' = 'true', 'he saves seven feeds at the breast and two large pumps');
+select pg_temp.assert(((public.effort_totals(:lana))->'mine'->>'breast_min')::int >= 600 and ((public.effort_totals(:lana))->'mine'->>'pump_ml')::int >= 10000, 'his own sums hold ten hours and ten litres');
+create temp table rn_his as select public.achievements_check() as r;
+select pg_temp.assert((select coalesce(r->'mark'->>'kind', '') not in ('breast_h', 'pump_l') from rn_his), 'his first look does not hand him hours at the breast or litres');
+reset role;
+select pg_temp.assert((select count(*) from public.effort_checks where member_id = :an_admin) = 1
+  and not exists (select 1 from public.effort_marks where member_id = :an_admin and kind in ('breast_h', 'pump_l')), 'and neither is kept for him at all');
+--    The mark is put on him by mistake for a day and taken off again: what that day's look
+--    noted is not handed to him afterwards.
+update public.members set breastfeeds = true where id = :an_admin;
+update public.effort_checks set checked_on = checked_on - 1 where member_id = :an_admin;
+select pg_temp.act_as(:an_admin);
+set role authenticated;
+select pg_temp.assert((public.achievements_check())->>'ok' = 'true', 'he opens Home on the day the mark is on him by mistake');
+reset role;
+select pg_temp.assert((select count(*) from public.effort_marks where member_id = :an_admin and kind in ('breast_h', 'pump_l') and seen_at is null) = 2, 'that day''s look notes hours and litres for him');
+update public.members set breastfeeds = false where id = :an_admin;
+update public.effort_checks set shown_on = null where member_id = :an_admin;
+select pg_temp.act_as(:an_admin);
+set role authenticated;
+select pg_temp.assert((public.achievements_check())->>'ok' = 'true' and coalesce((public.achievements_check())->'mark'->>'kind', '') not in ('breast_h', 'pump_l'), 'the mark taken off, neither is handed to him');
+reset role;
+-- 6. A member who may not view the child is never looked at; another home has its own child.
+select pg_temp.act_as(:a_home_carer);
+set role authenticated;
+select pg_temp.assert(not ((public.achievements_check()) ? 'mark') and (public.effort_mark_seen('breast_h', :rn_step2))->>'seen' = '0', 'a member without the child''s log gets no moment');
+reset role;
+select pg_temp.assert(not exists (select 1 from public.effort_checks where member_id = :a_home_carer), 'and no look is recorded for her');
+select pg_temp.act_as(:haitham);
+set role authenticated;
+select pg_temp.assert((public.effort_mark_seen('breast_h', :rn_step2))->>'seen' = '0', 'a member of another home marks nothing here');
+reset role;
+set role anon;
+select pg_temp.assert(pg_temp.fails($q$select public.effort_mark_seen('feeds', 100)$q$), 'signed out, nothing');
+reset role;
+select pg_temp.assert((select seen_at is null and value = :rn_step2 from public.effort_marks where member_id = :the_pumper and kind = 'breast_h'), 'through all of it her moment is still hers, unopened');
+-- Put back: the home's clock, the permissions, and nothing of this block in the log.
+update public.household set timezone = :'rn_tz' where id = :'fam_home';
+update public.permissions p set allowed = f.allowed from perm7090 f where p.role_id = f.role_id and p.module_id = f.module_id and p.action = f.action;
+update public.care_entries set deleted_at = now() where note = 'round test' and deleted_at is null;
+delete from public.effort_marks;
+delete from public.effort_checks;
+select pg_temp.assert((select timezone = :'rn_tz' from public.household where id = :'fam_home')
+  and not exists (select 1 from public.permissions p join perm7090 f using (role_id, module_id, action) where p.allowed is distinct from f.allowed)
+  and not exists (select 1 from public.care_entries where note = 'round test' and deleted_at is null), 'the home''s clock, the permissions and the log are put back');
+
 \echo 'All Step 1 to 6 database checks passed (view-as, adoptions, finishing, perf, chat, vaccines, end_if, milk, parity, smart care, coach, skills, week, helper skills, entry checks, memory, sprouty, timers, preview guards, signed out, end once, many homes, definer scope, home ops, homes per account, home on screen, invite links, helper cards, diaper, family words, milk past its time, after the first birthday, the child''s facts, the answer follows the member, the family''s day, the meal plan).'
 select count(*) as audit_rows, sum(case when allowed then 0 else 1 end) as denied from public.audit_log;
