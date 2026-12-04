@@ -70,8 +70,9 @@ function readMeal(raw: unknown, recipeRows: boolean): PlanMeal | null {
 /**
  * The plan from a child's settings, from the home's `today` on. Anything malformed reads as
  * empty: no plan, a day with nothing, a meal that is not there. With `recipeRows` false a row
- * that holds a recipe id is dropped here, before a page draws, so it reads "Nothing planned",
- * `nextPlanned` passes over it and it is never sent to the phone; the stored row stays. A
+ * that holds a recipe id is dropped here, before a page draws, so it reads "Nothing planned"
+ * and `nextPlanned` passes over it; the stored row stays (and is still part of the child's
+ * settings, which a page hands to its sheets: it is not shown, which is not the same as not sent). A
  * day's meals come back in the order of the day: Breakfast, Lunch, Dinner, then the rest as
  * stored.
  */
@@ -96,7 +97,7 @@ const MONTH = 30.4375;
 
 /**
  * The plan's rows a day, by her age in days: 1 to start, 2 from 7 months, 3 from 10 months
- * (row P5 of docs/HEALTH_CLAIMS.md, PR 2: NHS, once a day to start, "gradually move towards
+ * (row P5 of docs/HEALTH_CLAIMS.md: NHS, once a day to start, "gradually move towards
  * eating 3 meals a day" from about 7 months, 3 a day from about 10; the 2 is ours). From 12
  * months the three are Breakfast, Lunch and Dinner (`planWeek`'s `toddler`, from her stage).
  * No birth date, or an age that is no number: 1. It is the plan's shape, the same for every
@@ -152,6 +153,26 @@ export function withMeal(day: PlanDay, row: number, meal: PlanMeal | null): Plan
   const meals = day.rows.map((r, i) => (i !== row ? r.meal : meal && r.which ? { ...meal, which: r.which } : meal));
   if (row >= day.rows.length) meals.push(meal);
   return meals.filter((m): m is PlanMeal => m !== null);
+}
+
+/** One meal proposed for an empty row (lib/food/guide.ts `fillWeek`): the day and row it would fill, and why ("new" to her log, an allergen "kept" in, or a food again). */
+export type Proposal = { date: string; row: number; meal: PlanMeal; tag: "new" | "kept" | null };
+
+/**
+ * A day's meals with its proposals put in, as subject_meal_plan_save takes a day; null where
+ * none of them applies any more. A proposal is for an empty row: a row filled since (on this
+ * phone, or by the other parent) keeps what it holds. A row with a meal word gives it to the meal.
+ */
+export function applyFill(day: PlanDay, proposals: Proposal[]): PlanMeal[] | null {
+  let applied = 0;
+  const meals = day.rows.map((r, row) => {
+    if (r.meal) return r.meal;
+    const p = proposals.find((x) => x.date === day.date && x.row === row);
+    if (!p) return null;
+    applied += 1;
+    return r.which ? { ...p.meal, which: r.which } : p.meal;
+  });
+  return applied > 0 ? meals.filter((m): m is PlanMeal => m !== null) : null;
 }
 
 /** A planned meal in words: the food, and from 12 months the meal first ("Lunch · Chicken and rice"). */

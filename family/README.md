@@ -365,6 +365,12 @@ NEXT_PUBLIC_SUPABASE_ANON_KEY=sb_publishable_USKFwTlyUZFxansVpZHWFQ_eBjVjJt6
 
 Until they are set the app shows a "Not connected yet" screen.
 
+One more, optional, for the server only (no `NEXT_PUBLIC_`): `MEAL_IDEAS`. Unset, the food
+guide and the meal ideas under Feeding do not exist. `MEAL_IDEAS=parents` shows them to a
+home's parents; `MEAL_IDEAS=all` to everyone who sees the week's plan. Any other word is off.
+They are health text that no paediatrician has read yet: `docs/HEALTH_CLAIMS.md` is the list
+to hand to one before the switch goes on. Redeploy after a change.
+
 Local: `npm run dev` → http://localhost:3000.
 
 ### Domain: elnunu.com

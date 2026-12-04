@@ -181,7 +181,14 @@ Done and live:
   a time, a Log a meal button), with a Milk | Meals switch once the child eats. A home whose
   day says no milk is stored has the tab too, opening on Meals (`feedingTab` in `lib/day.ts`).
   Since 3 December: "{Name}'s foods" (her log, as facts) and "This week's plan" (by a parent, by
-  hand, on the child's row: `subject_meal_plan_save`, `…7075`), with Log it on Meals; no advice yet.
+  hand, on the child's row: `subject_meal_plan_save`, `…7075`), with Log it on Meals.
+  Since 4 December, **built and switched off**: the food guide by her age and her log, 23 meal
+  ideas with how each is made, "Fill the week" (meals proposed for the empty rows, by rules, looked
+  at before they are saved) and "To buy this week". No database change. It shows only when
+  `MEAL_IDEAS` is set on Vercel (`parents`: a home's parents; `all`: everyone who sees the plan),
+  from 24 weeks to 12 months. Every line of it is health text in `docs/HEALTH_CLAIMS.md` (24 rows), each with
+  its source; **no paediatrician has read it**, and the NHS pages were checked through a search,
+  not opened. Still to come: asking the helper to change the week.
 - The coach plan (27 November): a plan the helper offers and the family starts is a row of
   the child's Today tab ("Coach plan · day 3 of 7"), no longer inside Week's "Coming up".
 - Speed (25 November): a second weekly workflow (`speed-check.yml`, Mondays) serves a

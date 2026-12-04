@@ -39,7 +39,7 @@ the log cannot. Nothing from before a family joined is called missing.**
 | Who changes a child's day | Parents (admins). |
 | Birth date | Required at sign-up; the child's card can correct the name, the date and girl or boy. |
 | Boys' growth | No percentile until the WHO boys' tables are added from the WHO files, checked by a script. |
-| New health text | None until a paediatrician has read it. Until then lines that are wrong for a toddler are only taken away. **Open: Mido names the reader.** |
+| New health text | None until a paediatrician has read it. Until then lines that are wrong for a toddler are only taken away. **Open: Mido names the reader.** The first new text is written and waits behind a switch that is off: the food guide and the meal ideas for 6 to 12 months (4 December; `MEAL_IDEAS`, parents first at Mido's choice). `HEALTH_CLAIMS.md` is the register the reader is given: every line, its source, and who has read it (nobody yet). |
 | The helper's daily limit | Stays 40 a home and 20 a member; everyday lines (a meal, a cup, the potty) become free on the phone. |
 
 Not doing for now: siblings in one home, a vaccine schedule per country, milestone checklists, a

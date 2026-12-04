@@ -631,6 +631,70 @@ are one place, as Feeds and Sleep are.
   the plan." (`subject_meal_plan_save` refuses them too); a carer who may add logs from
   today's ＋, and someone who may only view has no button at all. The plan is kept on the
   child's row and comes with `home_summary`: no call of its own.
+- **The food guide and the ideas** (4 December; Mido, 1 December: "... a personalized
+  nutrition guide and feature to plan including preparation and recipes"). **Off unless the
+  server says so.** Every line of it is health text that no paediatrician has read yet
+  (`docs/HEALTH_CLAIMS.md` lists each one with its source), so it sits behind one switch,
+  `MEAL_IDEAS` on the server: unset shows it to nobody, `parents` to a home's parents, `all` to
+  everyone who sees the plan (`seesIdeas` in `lib/food/guide.ts`). It runs from 24 weeks to 12
+  months and not after: a toddler's food needs its own reading. With the switch off nothing in
+  this bullet exists and the plan is the screen above.
+  - **The plan, for a parent.** Under the week: one plain button, **Fill the week**, only
+    while a row is empty; then the doors, one white list as on Meals: "Food guide" (its hint is
+    her age, "Around 6 months") and "To buy this week" ("5 things"); and, while the switch says
+    `parents`, one muted line: "Only parents see a meal planned from an idea, for now." The
+    day's sheet gains a second group of chips, **Ideas**: four plain ones that are not in her
+    log, then at most two that hold a first allergen (egg, then peanut), and none of those
+    while a reaction or an allergy is on record. A tap plans it and closes, as a food chip
+    does. Under Save, the link "All ideas"; on a day planned from an idea, "How to make it".
+  - **Fill the week** opens a sheet: a meal for each empty row (the day, the food, a "New"
+    pill where it is not in her log), the line "Only the empty rows are filled. Change any of
+    them after.", and one button, **Use these**. The week is read again first ("Reading the
+    week."), since the other parent may have planned a day meanwhile and whole days are sent.
+    Nothing is saved before the tap on Use these: nothing is saved that nobody saw. The rules
+    are few and are the app's own (`fillWeek`; rows P19 and P23 of the register): one new food
+    a day at most and not two days running, counting what a parent planned by hand on either
+    side; a new allergen only as the day's first meal, three days from any other, once three
+    foods are in her log, with a food she already eats, and never while a reaction or an
+    allergy is on record; an allergen that is in with no reaction once a week; the rest are
+    foods she has logged, spread so that none comes twice a day, and never one whose name is
+    near a food a reaction is on record after ("Scrambled egg" after a rash logged with
+    "Eggs"). A reaction points at more than the allergen its meal was logged with: at what
+    the same food was logged with on another day, and at what the food's name tells (a rash
+    after "Omelette fingers" logged with "None" points at egg); what it points at is held,
+    is not kept in, and is not saved by Log it in one tap. The guide's card states only what
+    is on record: an allergen that is only pointed at is in no line. A row nothing fits stays
+    empty. Nothing is proposed when her log could not be
+    read whole. A refusal is brought into view, wherever the tap was.
+  - **Food guide** (`/baby/meals/guide`). The question: what does she eat at this age? Her
+    age's card (how many meals, what texture: three to five lines); **Allergens**, read from
+    her log (a reaction on record; logged with none; logged too lately to say, until a meal
+    with it is a day old; not logged yet) and how a new one goes in, or, while a reaction or
+    an allergy is on record, one amber line to ask the doctor first (a card that says "None"
+    or "None known" names no allergy); **Ideas** for her age, five rows and then "All 14 ideas", each with one pill at
+    most (the allergen it holds, else "logged"), an idea that is held not listed at all; a
+    closed fold, **Not yet** (honey, whole nuts, salt and the rest); and the source in one
+    muted line.
+  - **An idea** (`/baby/meals/guide/{id}`): its name, the allergen as an amber pill, "You
+    need", "How" (two to four short steps), one line under them (the texture for her age,
+    "Serve lukewarm." for a cooked one, and always "Stay with the baby for the whole meal."),
+    and for a parent one button, **Plan it**, which asks "Which day?" with the plan's seven
+    days (a day that holds it says "planned", a full one "full"). An idea with a new allergen
+    says how a first time goes above the button. A held idea says "Not offered: a reaction or
+    an allergy is on record. Ask the doctor first." and has no button; nor has one that would
+    bring a first allergen with another food that is new too ("The other food in it is not in
+    the log yet. ..."), nor any idea while her log cannot be read.
+  - **To buy this week** (`/baby/meals/plan/buy`): what the seven days need, each thing once,
+    with the first day it is needed on the right, and one button, "Copy the list", to send to
+    whoever shops. Nothing is ticked and nothing is stored: the list is the plan, read again.
+  - **Anyone the switch leaves out** (a carer while it says `parents`) reads "Nothing planned"
+    on a row that was planned from an idea, has no button, no doors and no idea's name, and
+    the three addresses take them to Meals. On Meals, **Log it** for an idea not in her log
+    opens the sheet with the food and "First time" filled in, never one tap. From her first
+    birthday the guide, the ideas and the doors are gone for everyone, and a meal planned from
+    an idea before it still reads for those the switch includes, as a plain food.
+  - **A rule bent, and named.** Nothing left the plan to make room. It stood at 2 of its 8
+    blocks, and it grows (to 5) only for a parent in a home where the switch is on.
 - The address `/baby/meals` goes to Milk for a child who does not eat yet, in a home with
   the Meal type switched off, and for a baby under the age to eat whose only meal was deleted.
   Only where Milk has no half either (no milk stored and the Meal type off) Meals is drawn
@@ -670,6 +734,18 @@ make 3. A child past 1,000 meals costs each one more (her reactions, read apart 
 one is never lost). The speed check holds Meals and the plan to 4 each (on the demo home: Meals
 4, the plan 3 and 863 kB of JavaScript), and `scripts/meal-scenario.mjs` taps the loop through
 on a production build.
+
+The food guide and the ideas, 4 December, on the same demo home (Lana at 26 weeks, an egg rash
+on record, four days planned), as an admin at 390 px with `MEAL_IDEAS=parents`: the plan
+2 · 0 · 22 · 1 → 5 · 2 · 47 · 1 (the button, the doors, the line); at 7 months 5 · 3 · 63 · 1.7,
+at 10 months 5 · 3 · 77 · 2.1. The guide 7 · 3 · 125 · 1.5 (7 · 4 · 110 · 1.4 at 7 and at 10
+months); an idea 7 · 4 · 55 · 1 (a held one 8 · 2 · 64 · 1; the longest, at 10 months,
+7 · 2 · 84 · 1.1); the list to buy 3 · 0 · 16 · 1. Meals is unchanged, 7 · 6 · 50 · 1. A family
+carer's plan, with the switch on, 3 · 0 · 27 · 1, as it was. With the switch off every count is
+the one above this paragraph. Phone checks read zero on all of them at 390 and 320 px. The plan
+makes 3 database calls, switch on or off, and loads 867 kB of JavaScript (it was 863); the guide
+and an idea make 3, the list to buy 2. `scripts/idea-scenario.mjs` taps it through on a production
+build, with the switch on (34 checks) and off (11).
 
 ### Milk
 

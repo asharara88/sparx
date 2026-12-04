@@ -125,6 +125,10 @@ says how) and, if the budget must rise, raise it there with the reason.
   it off). Model calls are capped per home and per member each day (migration 5700; README,
   "Spending limit"). The Vercel connector cannot write env vars (403): a person does that in
   the dashboard.
+- The food guide and the meal ideas under Feeding (4 December) are built and off: they show
+  only when `MEAL_IDEAS` is set on Vercel (`parents`, or `all`). Every line of them is in
+  `family/docs/HEALTH_CLAIMS.md`, and the unit tests fail when a line is not. No paediatrician
+  has read it; do not switch it on for Mido, and do not add health text outside that file.
 
 ## How to behave
 
