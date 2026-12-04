@@ -306,7 +306,7 @@ h2.section-title { letter-spacing: 0.06em; }
   width: 44px; height: 44px; min-height: 0; border-radius: 999px;
   border: 1.5px solid var(--line); background: var(--card-2); color: transparent;
 }
-.tick[aria-pressed="true"] { background: var(--ok); border-color: var(--ok); color: var(--card); }
+.tick[aria-pressed="true"], .tick[data-on="true"] { background: var(--ok); border-color: var(--ok); color: var(--card); }
 /* The tick that fills when something is saved (components/SavedTick.tsx): the ring closes, then
    the check is drawn. Drawn once; still and full for someone who asked for less motion. */
 .saved-tick { flex: none; }

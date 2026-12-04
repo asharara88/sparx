@@ -23,7 +23,7 @@ import { TellBar } from "@/components/TellBar";
 import { Celebration, type FreshBadge } from "@/components/Celebration";
 import type { Cheer } from "@/lib/cheers";
 import { andList, latestNight, memberNight, nightName, nightOf } from "@/lib/nights";
-import { effortLine, effortMonth } from "@/lib/effort";
+import { effortLine, effortMonth, type EffortMark } from "@/lib/effort";
 import { NightAsk } from "@/components/NightAsk";
 import { NightNotice } from "@/components/NightNotice";
 import { runNudge, type BadgeNumbers } from "@/lib/achievements";
@@ -174,11 +174,14 @@ export default async function HomePage() {
   // a nudge to keep a run going when nothing more pressing is waiting. The nudge is a
   // stored-milk notice: a run needs a pump today or yesterday, so with no day it shows as before.
   const { data: achData } = summary && summary.ok && can(me, "lana", "view") ? await supabase.rpc("achievements_check") : { data: null };
-  const ach = achData as { ok?: boolean; new?: FreshBadge[]; numbers?: BadgeNumbers; cheers?: Cheer[]; nights?: { member_id: string; cheered: boolean }[]; night_share?: boolean | null } | null;
+  const ach = achData as { ok?: boolean; new?: FreshBadge[]; numbers?: BadgeNumbers; cheers?: Cheer[]; nights?: { member_id: string; cheered: boolean }[]; night_share?: boolean | null; mark?: EffortMark | null } | null;
   const fresh = ach?.ok ? (ach.new ?? []) : [];
   // Cheers and shared nights (migration 7000; DESIGN.md, "Cheers and shared nights"). Both ride
   // in the call above, and the night itself is read from the week Home already holds.
   const cheers = ach?.ok ? (ach.cheers ?? []) : [];
+  // A round number one of her own totals has passed (migration 7090; DESIGN.md, "Round
+  // numbers"): it rides in the same call, one at a time, and is about the child Home shows.
+  const mark = ach?.ok && summary && summary.ok && ach.mark?.subject_id === summary.subject.id ? ach.mark : null;
   const parent = me.role.id === "admin" && !me.preview;
   const childMorning = summary && summary.ok ? nightWindow(summary.subject.settings).to : null;
   const lastNight = nightOf(today, tz, childMorning);
@@ -370,7 +373,7 @@ export default async function HomePage() {
     <div className="flex flex-col gap-4">
     <div className="screen-fill">
       {/* Keyed by what is new: a badge won while Home is open (a pump logged, the page refreshed) pops too. */}
-      <Celebration key={[...cheers.map((c) => c.id), ...fresh.map((f) => f.id)].join(",")} fresh={fresh} cheers={cheers} today={today} timezone={tz} />
+      <Celebration key={[...cheers.map((c) => c.id), ...fresh.map((f) => f.id)].join(",")} fresh={fresh} cheers={cheers} mark={mark} name={summary && summary.ok ? summary.subject.name : ""} today={today} timezone={tz} />
       <HomeHeader summary={summary} />
       <HomeState summary={summary} stage={{ toddler: isToddler(age), limits: limitsFor(age) }} timezone={tz} clockIso={now.toISOString()} nap={napWatch && nap?.at != null ? { at: nap.at, isBedtime: !!nap.isBedtime } : null} />
       <TodayStrip summary={summary} entries={week} day={today} timezone={tz} nowIso={now.toISOString()} napExpected={pattern.expected} plan={plan} />

@@ -72,3 +72,20 @@ test("the monthly line: on the monthly birthday and the two days after, never on
   assert.equal(effortLine(18, "Mia"), "18 months with Mia, counted");
   assert.equal(effortLine(24, "Mia"), "2 years with Mia, counted");
 });
+
+test("a round number's words: the number first, the screen's own names, nothing ahead of it", async () => {
+  const { markWords } = await import("./effort.ts");
+  assert.equal(markWords({ kind: "feeds", value: 1000 }), "1,000 feeds");
+  assert.equal(markWords({ kind: "diapers", value: 500 }), "500 diapers");
+  assert.equal(markWords({ kind: "sleeps", value: 250 }), "250 times settled to sleep");
+  assert.equal(markWords({ kind: "meals", value: 100 }), "100 meals");
+  assert.equal(markWords({ kind: "breast_h", value: 50 }), "50 hours at the breast");
+  assert.equal(markWords({ kind: "pump_l", value: 25 }), "25 litres pumped");
+  // A kind a newer database knows and this build does not, or a broken value: no moment.
+  assert.equal(markWords({ kind: "baths", value: 100 }), null);
+  assert.equal(markWords({ kind: "feeds", value: 0 }), null);
+  assert.equal(markWords({ kind: "feeds", value: Number.NaN }), null);
+  for (const kind of ["feeds", "diapers", "sleeps", "meals", "breast_h", "pump_l"]) {
+    assert.doesNotMatch(markWords({ kind, value: 100 }) ?? "", /only|just|goal|target|left|more|next|to go|missed|low|%|\/|!/i);
+  }
+});

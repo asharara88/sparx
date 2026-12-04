@@ -5,6 +5,7 @@ import Link from "next/link";
 import { supabaseBrowser } from "@/lib/supabase/client";
 import { headline, tierOf, track } from "@/lib/achievements";
 import { cheerFor, type Cheer } from "@/lib/cheers";
+import { markWords, type EffortMark } from "@/lib/effort";
 import { buzz } from "@/lib/moment";
 import { Icon } from "./Icon";
 import { Medal } from "./Medal";
@@ -32,18 +33,60 @@ const COLOURS = ["#c2476a", "#f6b8c9", "#ffd37a", "#9fd8b8", "#9ec9f0", "#c9b6f2
  * "You won Bronze ›"; tapping it plays the moment. Left alone it slips away after a while
  * and comes back on the next open, until it has been seen.
  */
-export function Celebration({ fresh, cheers = [], today, timezone }: { fresh: FreshBadge[]; /** Cheers the member has not opened, oldest first (achievements_check). */ cheers?: Cheer[]; today: string; timezone: string }) {
+export function Celebration({
+  fresh,
+  cheers = [],
+  mark = null,
+  name = "",
+  today,
+  timezone,
+}: {
+  fresh: FreshBadge[];
+  /** Cheers the member has not opened, oldest first (achievements_check). */
+  cheers?: Cheer[];
+  /** A round number one of her own totals has passed, if one is due (achievements_check). */
+  mark?: EffortMark | null;
+  /** The child's name, for the round number's card. */
+  name?: string;
+  today: string;
+  timezone: string;
+}) {
   // Cheers come first: a person said something, and that outranks a medal. One line at a
   // time on the same spot, so a cheer and a medal new together are never two lines.
   const [at, setAt] = useState(0);
   const [opened, setOpened] = useState(false);
   const [later, setLater] = useState(false);
+  const [held, setHeld] = useState<EffortMark | null>(null);
+  const [doneId, setDoneId] = useState<string | null>(null);
   const notNow = useCallback(() => setLater(true), []);
   const cheer = cheers[at];
   if (cheer) {
     // "Not now", or left alone: every line steps aside for this visit. Nothing is marked, so it is all there next time.
     if (later) return null;
     return <CheerMoment key={cheer.id} cheer={cheer} more={cheers.length - at - 1} startOpen={opened} today={today} timezone={timezone} onOpen={() => setOpened(true)} onNext={() => setAt((n) => n + 1)} onLater={notNow} />;
+  }
+  // Then a round number: it is hers alone and comes once. Opening it marks it seen, so the
+  // next answer from the server no longer carries it: the one that is open is held here, and
+  // a refresh behind the card (a queued save going out) cannot take it away mid-read.
+  const live = held ?? mark;
+  const liveId = live ? `${live.kind}:${live.value}` : null;
+  const words = live && liveId !== doneId ? markWords(live) : null;
+  if (live && words) {
+    if (later && !held) return null;
+    return (
+      <MarkMoment
+        key={liveId}
+        kind={live.kind}
+        words={words}
+        name={name}
+        onOpen={() => setHeld(live)}
+        onDone={() => {
+          setDoneId(liveId);
+          setHeld(null);
+        }}
+        onLater={notNow}
+      />
+    );
   }
   return <MedalMoment fresh={fresh} />;
 }
@@ -140,11 +183,93 @@ function CheerMoment({ cheer, more, startOpen, today, timezone, onOpen, onNext, 
   );
 }
 
+/**
+ * A round number (migration 7090; DESIGN.md, "Round numbers"): one of her own totals has
+ * passed 100, 1,000, 50 hours. The same slim line, "1,000 feeds", and behind it a card that
+ * says so and nothing more: no next number, nothing to reach. Opening it is seeing it, so that
+ * marks it seen, on every phone; the x is "not now" and marks nothing. Only "Lovely" closes
+ * it, after the same short hold as a cheer.
+ */
+function MarkMoment({ kind, words, name, onOpen, onDone, onLater }: { kind: string; words: string; name: string; onOpen: () => void; onDone: () => void; onLater: () => void }) {
+  const [open, setOpen] = useState(false);
+  const [host, setHost] = useState<HTMLElement | null>(null);
+  const shownAt = useRef(0);
+  useEffect(() => setHost(document.body), []);
+  useEffect(() => {
+    if (open) return;
+    const t = setTimeout(onLater, 12_000);
+    return () => clearTimeout(t);
+  }, [open, onLater]);
+  useEffect(() => {
+    if (!open) return;
+    shownAt.current = Date.now();
+    buzz([30, 50, 30, 50, 90]);
+    // A Supabase query only runs once it is awaited or then-ed.
+    supabaseBrowser()
+      .rpc("effort_mark_seen", { p_kind: kind })
+      .then(
+        () => undefined,
+        () => undefined,
+      );
+  }, [open, kind]);
+  if (!host) return null;
+
+  if (!open)
+    return createPortal(
+      <div className="celebrate-peek">
+        <button
+          type="button"
+          className="celebrate-peek-open"
+          onClick={() => {
+            setOpen(true);
+            onOpen();
+          }}
+        >
+          <span className="cheer-heart" aria-hidden="true">
+            <Icon name="star" size={18} />
+          </span>
+          <span className="truncate">{words}</span>
+          <span aria-hidden="true">›</span>
+        </button>
+        <button type="button" className="celebrate-peek-close" aria-label="Not now" onClick={onLater}>
+          ×
+        </button>
+      </div>,
+      host,
+    );
+
+  return createPortal(
+    <div className="celebrate" role="dialog" aria-modal="true" aria-labelledby="mark-words">
+      <Confetti />
+      <div className="celebrate-card">
+        <span className="cheer-heart cheer-heart-big" aria-hidden="true">
+          <Icon name="star" size={34} />
+        </span>
+        {name && <p className="muted text-sm font-semibold uppercase tracking-wider">Since {name} was born</p>}
+        <h2 id="mark-words" className="cheer-words">
+          {words}
+        </h2>
+        <p className="muted">Counted from what was saved under your name.</p>
+        <button
+          type="button"
+          className="btn btn-primary mt-2 w-full"
+          onClick={() => {
+            if (Date.now() - shownAt.current >= CHEER_HOLD_MS) onDone();
+          }}
+          autoFocus
+        >
+          Lovely
+        </button>
+      </div>
+    </div>,
+    host,
+  );
+}
+
 function MedalMoment({ fresh }: { fresh: FreshBadge[] }) {
   const [open, setOpen] = useState(false);
   const [peek, setPeek] = useState(fresh.length > 0);
   const [host, setHost] = useState<HTMLElement | null>(null);
-  const canvas = useRef<HTMLCanvasElement | null>(null);
   const top = fresh[0];
 
   useEffect(() => setHost(document.body), []);
@@ -154,51 +279,7 @@ function MedalMoment({ fresh }: { fresh: FreshBadge[] }) {
     return () => clearTimeout(t);
   }, [peek, open]);
   useEffect(() => {
-    if (!open || !host) return;
-    const still = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
-    try {
-      if (!still) navigator.vibrate?.([40, 60, 40, 60, 120]);
-    } catch {
-      /* no vibration on this phone */
-    }
-    const c = canvas.current;
-    if (still || !c) return;
-    const ctx = c.getContext("2d");
-    if (!ctx) return;
-    const dpr = window.devicePixelRatio || 1;
-    c.width = innerWidth * dpr;
-    c.height = innerHeight * dpr;
-    ctx.scale(dpr, dpr);
-    // One burst from just above the medal, falling under gravity, gone in about two seconds.
-    const cx = innerWidth / 2;
-    const cy = innerHeight * 0.36;
-    const bits = Array.from({ length: 140 }, () => {
-      const a = Math.random() * Math.PI * 2;
-      const v = 4 + Math.random() * 9;
-      return { x: cx, y: cy, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 4, r: Math.random() * Math.PI, vr: (Math.random() - 0.5) * 0.4, w: 6 + Math.random() * 6, h: 3 + Math.random() * 4, c: COLOURS[Math.floor(Math.random() * COLOURS.length)] };
-    });
-    let frame = 0;
-    let raf = 0;
-    const draw = () => {
-      ctx.clearRect(0, 0, innerWidth, innerHeight);
-      for (const b of bits) {
-        b.vy += 0.25;
-        b.vx *= 0.985;
-        b.x += b.vx;
-        b.y += b.vy;
-        b.r += b.vr;
-        ctx.save();
-        ctx.globalAlpha = Math.max(0, 1 - frame / 130);
-        ctx.translate(b.x, b.y);
-        ctx.rotate(b.r);
-        ctx.fillStyle = b.c;
-        ctx.fillRect(-b.w / 2, -b.h / 2, b.w, b.h);
-        ctx.restore();
-      }
-      if (++frame < 130) raf = requestAnimationFrame(draw);
-    };
-    raf = requestAnimationFrame(draw);
-    return () => cancelAnimationFrame(raf);
+    if (open && host) buzz([40, 60, 40, 60, 120]);
   }, [open, host]);
 
   if (!(open || peek) || !host || !top) return null;
@@ -239,7 +320,7 @@ function MedalMoment({ fresh }: { fresh: FreshBadge[] }) {
 
   return createPortal(
     <div className="celebrate" role="dialog" aria-modal="true" aria-labelledby="celebrate-title" onClick={close}>
-      <canvas ref={canvas} className="celebrate-confetti" aria-hidden="true" />
+      <Confetti />
       <div className="celebrate-card" onClick={(e) => e.stopPropagation()}>
         <span className="celebrate-medal">
           <Medal metal={x.metal} icon={t.icon} size={132} label={`${x.name} medal`} />
@@ -260,4 +341,53 @@ function MedalMoment({ fresh }: { fresh: FreshBadge[] }) {
     </div>,
     host,
   );
+}
+
+/**
+ * One burst of confetti behind a card, falling under gravity, gone in about two seconds. It
+ * plays once, when the card opens. Nothing moves for someone who asked for less motion.
+ */
+function Confetti() {
+  const canvas = useRef<HTMLCanvasElement | null>(null);
+  useEffect(() => {
+    const c = canvas.current;
+    if (!c || window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return;
+    const ctx = c.getContext("2d");
+    if (!ctx) return;
+    const dpr = window.devicePixelRatio || 1;
+    c.width = innerWidth * dpr;
+    c.height = innerHeight * dpr;
+    ctx.scale(dpr, dpr);
+    // One burst from just above the card, falling under gravity, gone in about two seconds.
+    const cx = innerWidth / 2;
+    const cy = innerHeight * 0.36;
+    const bits = Array.from({ length: 140 }, () => {
+      const a = Math.random() * Math.PI * 2;
+      const v = 4 + Math.random() * 9;
+      return { x: cx, y: cy, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 4, r: Math.random() * Math.PI, vr: (Math.random() - 0.5) * 0.4, w: 6 + Math.random() * 6, h: 3 + Math.random() * 4, c: COLOURS[Math.floor(Math.random() * COLOURS.length)] };
+    });
+    let frame = 0;
+    let raf = 0;
+    const draw = () => {
+      ctx.clearRect(0, 0, innerWidth, innerHeight);
+      for (const b of bits) {
+        b.vy += 0.25;
+        b.vx *= 0.985;
+        b.x += b.vx;
+        b.y += b.vy;
+        b.r += b.vr;
+        ctx.save();
+        ctx.globalAlpha = Math.max(0, 1 - frame / 130);
+        ctx.translate(b.x, b.y);
+        ctx.rotate(b.r);
+        ctx.fillStyle = b.c;
+        ctx.fillRect(-b.w / 2, -b.h / 2, b.w, b.h);
+        ctx.restore();
+      }
+      if (++frame < 130) raf = requestAnimationFrame(draw);
+    };
+    raf = requestAnimationFrame(draw);
+    return () => cancelAnimationFrame(raf);
+  }, []);
+  return <canvas ref={canvas} className="celebrate-confetti" aria-hidden="true" />;
 }

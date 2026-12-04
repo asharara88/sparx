@@ -71,3 +71,33 @@ export function effortLine(months: number, name: string): string {
   const span = months === 1 ? "A month" : months === 12 ? "A year" : months % 12 === 0 ? `${months / 12} years` : `${months} months`;
   return `${span} with ${name}, counted`;
 }
+
+/**
+ * A round number one of a member's own totals has passed (DESIGN.md, "Round numbers";
+ * migration 7090), as achievements_check() hands it to her: one at a time, once.
+ */
+export interface EffortMark {
+  kind: "feeds" | "diapers" | "sleeps" | "meals" | "breast_h" | "pump_l";
+  value: number;
+  subject_id: string;
+}
+
+const MARK_WORDS: Record<EffortMark["kind"], string> = {
+  feeds: "feeds",
+  diapers: "diapers",
+  sleeps: "times settled to sleep",
+  meals: "meals",
+  breast_h: "hours at the breast",
+  pump_l: "litres pumped",
+};
+
+/**
+ * The moment's words, the number first: "1,000 feeds", "50 hours at the breast". The same
+ * names as the rows of "Since {Name} was born". Null for a kind this build does not know, so
+ * a newer database never makes an older screen say something half-formed.
+ */
+export function markWords(mark: { kind: string; value: number }): string | null {
+  const words = MARK_WORDS[mark.kind as EffortMark["kind"]];
+  if (!words || !Number.isFinite(mark.value) || mark.value <= 0) return null;
+  return `${whole(mark.value)} ${words}`;
+}

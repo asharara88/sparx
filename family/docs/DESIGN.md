@@ -269,7 +269,7 @@ Three levels, no more.
 |---|---|---|
 | **Now** | Home | Her state (the next-nap window while awake, the running time while asleep or feeding); the one thing that matters now; the four log rows. |
 | **Today** | The child's page | Today / Week / About her. Today: the totals strip and every entry as a list, "+ Log" at the bottom for anything less common than the four. |
-| **Deeper** | Feeding, More | Feeding: Milk (the fridge and freezer as two cards that open to their bottles) and, once she eats, Meals a day at a time. More: one grouped list: Family (chat, members and who's here, calendar, notes, audit log), The helper (ask, what it remembers: suggestions to keep or drop first, then one line to teach it, then the list; what it can do), You (settings). Health and growth live under About her on the child's page. |
+| **Deeper** | Feeding, More | Feeding: Milk (the fridge and freezer as two cards that open to their bottles) and, once she eats, Meals a day at a time. More: one grouped list: Family (chat, members and who's here, calendar, notes, audit log), The helper (ask, what it remembers: suggestions to keep or drop first, then one line to teach it, then the list; what it can do), You (For you: her own few things, ticked for today; then settings). Health and growth live under About her on the child's page. |
 
 The bottom bar has Home, the child, a round **＋** in the middle, Feeding and More (Huckleberry's
 centre button). ＋ opens the child's log sheet (every kind of entry, *From earlier*) from any
@@ -1055,6 +1055,83 @@ first line of Achievements and from Home at each monthly birthday.
 - **Left out on purpose**: the other parent's sums (her effort is hers to show; a cheer is how
   he answers it), nights (a count of broken nights is not a gift), and anything by month.
 
+### For you (`/me/you`, 4 December)
+
+The rest of the app is about the child. This one screen is about the person holding the
+phone: a few small things that are hers ("A walk", "A rest", or her own words), a tick each
+on a day she does one. First row of More's You list. It answers one question: *what is for me
+today?*
+
+- **What it shows**: her list, up to five rows, each one tap target: a round tick and her
+  words. A tap ticks it at once, with the soft buzz of a save (rule 9); another tap takes it
+  back. Under the list, a fold, **Change the list**: each thing with the word "Remove"
+  (rule 8), the suggestions not yet on it as chips, and a box for her own words (40
+  letters). With no list yet the screen is the chips and the box, and one sentence: "Pick up
+  to five, or write your own."
+- **Today only.** A tick is today's date on the row; the next time she opens the screen on
+  a later day the earlier dates are wiped from the database, not just hidden. So there is no
+  history, and none of what history makes possible: no streak, no "3 of 5", no dots for the
+  week, no "not done yesterday". Nothing is struck through and nothing is counted, on this
+  screen or any other. The last line says so: "Only you see this in the app. Each day starts
+  clear, and no ticks are kept." ("In the app", because whoever owns the database could open
+  the table there; the app cannot promise more than it controls.)
+- **Hers alone.** One table with no grants; four functions that take no member id
+  (`me_self`, `me_self_add`, `me_self_remove`, `me_self_tick`, migration 7080). The other
+  parent cannot read or tick it, the audit log has no line of it, and an admin viewing the
+  app as her is handed no list at all: the row is not in More, and the screen says "This is
+  Sara's own list" rather than showing an empty one, which would be a statement about her.
+- **Nothing on Home.** No line that asks whether she wants it and none that reminds her of
+  it: an invitation in the Now slot is a nudge, and a daily reminder is a target. The row in
+  More is the whole invitation. Anyone in the home may keep a list, whatever their role.
+- **The suggestions** are plain names of things (`SUGGESTIONS` in `lib/for-you.ts`): no
+  amount, no time, no "proper" or "enough". "Ten minutes for me" was cut for that: a measure
+  in a suggestion is a goal she can miss.
+- Measured at 390 px: the new screen with a list 4 blocks, 0 numbers, 41 words, 1 screen;
+  empty 3 blocks, 0 numbers, 52 words, 1 screen. More gains a row: blocks 8 → 8, taps
+  17 → 18, words 45 → 47, screens 1.5 → 1.5. Phone checks pass; at 320 px a long line of her
+  own words takes two lines, on purpose (her words are never cut).
+- **Left out on purpose**: "an hour for herself" (an offer of the nap window when someone
+  else is home). The app does not know who is free: presence is a label for the whole day,
+  a carer's work hours mean "on duty" and a parent's mean "away", and the one tap it would
+  have offered, the "with ..." switch, moves the next 12 hours of care to a person who was
+  never asked. It needs a way for the other person to say "I am here and can take her"
+  first.
+
+### Round numbers (4 December)
+
+A medal is for pumping and a cheer needs a sender. This is the log itself noticing: one of
+her own totals has passed a round number. "1,000 feeds", on the slim line over the tab bar,
+once.
+
+- **What she sees**: the slim line, a star and the words; behind it a card: "Since Mia was
+  born", the number and its name in the words of the effort screen ("50 hours at the
+  breast", "25 litres pumped", "500 diapers"), "Counted from what was saved under your
+  name.", and one button, "Lovely". Confetti, as a medal has; none for someone who asked for
+  less motion. Opening it is seeing it; the × is "not now" and marks nothing.
+- **A surprise, not a target.** Nothing is ever shown ahead of it: no "7 more to 1,000", no
+  list of what comes next, no shelf of numbers reached. A number she can see coming is a
+  goal; one that arrives is a gift.
+- **Only numbers that cannot fall.** A total since the birth only grows, and a number once
+  reached is kept even if entries are deleted later. That is why there is no weekly recap:
+  a week's count goes down in a hard week, and she would be the one to see it.
+- **Whose**: her own totals, exactly as "Since {Name} was born" counts them under You (one
+  function, `private.effort_sums`, feeds both, so the two can never disagree). Hours at the
+  breast and litres pumped are counted only for a member the home marks as breastfeeding: a
+  father who saved her pump from his phone is not told he pumped ten litres.
+- **How often**: the totals are read once a day per member, inside `achievements_check()`,
+  which Home already calls (no new database call). One moment a day at most, between 08:00
+  and 20:00 at home, after any cheer and before a medal. The first time a member is looked
+  at, everything her log has already passed is recorded as seen, but for one, the opening
+  moment (hours at the breast first, then litres, feeds, diapers, sleeps, meals): someone
+  with 1,240 feeds is not walked through 100, 250, 500 and 1,000.
+- **The numbers** (`private.effort_steps()`, migration 7090): 100, 250, 500, 1,000, 2,500,
+  5,000 and 10,000 for feeds and diapers; to 5,000 for sleeps and meals; 10, 25, 50, 100,
+  250, 500 and 1,000 hours; 10 to 500 litres. Close together early, when a week is long.
+- **Hers alone**: two tables with no grants (`effort_marks`, `effort_checks`); nothing is
+  handed out, and nothing can be marked seen, while an admin views the app as her.
+- Home's first screen is unchanged: the line is outside the page's flow, the same one line
+  a cheer or a medal uses, never two.
+
 ### The small screens brought inside the budget (25 November)
 
 Seven screens were over a budget or failed a phone check after the three redrawn ones; each
@@ -1129,8 +1206,8 @@ Use these; extend one before adding a new one, and add any new one here.
 | When | `WhenChips` | The time of anything logged | One line until tapped; clock times on a ten-minute grid, then the picker. On a screen (`short`): one row of the three latest times and "Other". |
 | Pill | `.pill` | A state beside a headline | "use first", "short", "expired". One line. Not for numbers that are fine. |
 | Cheer sheet | `CheerSheet`, opened by `CheerButton` or the night sheet | Sending a cheer | Three set lines, one tap each, or 80 characters of the sender's own. A door is a few words on a line that already names what was done, 44 px tall, never a block of its own. |
-| Slim line over the tab bar | `Celebration` (`.celebrate-peek`) | Something given to this person: a cheer, a medal | One line whatever waits, cheers before medals; × is "not now" and marks nothing; it steps aside for a sheet or the keyboard. Outside the page's flow, so it is not a block. |
-| Tick | `.tick` | Marking a thing done (Activities, the bag list) | 44 px round; an empty ring until done, then a filled disc with a tick. |
+| Slim line over the tab bar | `Celebration` (`.celebrate-peek`) | Something given to this person: a cheer, a round number, a medal | One line whatever waits: cheers, then a round number, then medals; × is "not now" and marks nothing; it steps aside for a sheet or the keyboard. Outside the page's flow, so it is not a block. |
+| Tick | `.tick` | Marking a thing done (Activities, the bag list, For you) | 44 px round; an empty ring until done, then a filled disc with a tick. On For you the whole row is the tap target and the ring is drawn inside it (`data-on`). |
 
 ## Colour, type and space
 

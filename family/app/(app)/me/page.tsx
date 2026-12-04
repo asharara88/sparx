@@ -64,6 +64,9 @@ export default async function MePage() {
     },
   ];
   const settings: { href: string; icon: IconName; label: string; hint?: string | null }[] = [
+    // Her own list (DESIGN.md, "For you"): first, because it is the one row here that is not a
+    // setting. Not while viewing as someone else: it is theirs, and the database would not answer.
+    ...(!me.preview ? [{ href: "/me/you", icon: "heart" as IconName, label: "For you" }] : []),
     { href: "/me/display", icon: "globe", label: "Display", hint: LANG_NAME[(me.member.lang ?? "en") as keyof typeof LANG_NAME] },
     { href: "/me/notifications", icon: "bell", label: "Notifications" },
     { href: "/me/presence", icon: "pin", label: "Where you are", hint: hereLabel },
