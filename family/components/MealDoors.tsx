@@ -11,12 +11,23 @@ import { Icon, type IconName } from "./Icon";
  * what was eaten is on her foods.
  */
 export function MealDoors({ name, planned }: { /** The child's name. */ name: string; /** How many of the plan's days, from today, hold a meal. */ planned: number }) {
-  const doors: { href: string; icon: IconName; label: string; hint: string | null }[] = [
-    { href: "/baby/meals/foods", icon: "bowl", label: `${possessive(name)} foods`, hint: null },
-    { href: "/baby/meals/plan", icon: "calendar", label: "This week's plan", hint: planned > 0 ? `${planned} of ${PLAN_DAYS} days` : null },
-  ];
   return (
-    <nav aria-label="More on meals" className="card flex flex-col p-0">
+    <Doors
+      label="More on meals"
+      doors={[
+        { href: "/baby/meals/foods", icon: "bowl", label: `${possessive(name)} foods`, hint: null },
+        { href: "/baby/meals/plan", icon: "calendar", label: "This week's plan", hint: planned > 0 ? `${planned} of ${PLAN_DAYS} days` : null },
+      ]}
+    />
+  );
+}
+
+export type Door = { href: string; icon: IconName; label: string; hint: string | null };
+
+/** One white list of doors: an icon, the screen's name, its one grey fact, and the way in. */
+export function Doors({ label, doors }: { /** What the list is, for a screen reader. */ label: string; doors: Door[] }) {
+  return (
+    <nav aria-label={label} className="card flex flex-col p-0">
       {doors.map((d) => (
         <Link prefetch={false} key={d.href} href={d.href} className="row row-link px-4">
           <span className="flex w-8 shrink-0 justify-center text-[var(--accent)]">

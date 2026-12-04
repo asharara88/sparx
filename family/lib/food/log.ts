@@ -77,7 +77,7 @@ export const NONE = "None";
  */
 export const CLEAN_AFTER_DAYS = 1;
 /**
- * And only once it is this many hours old (row P10 of docs/HEALTH_CLAIMS.md, PR 2): a day and
+ * And only once it is this many hours old (row P10 of docs/HEALTH_CLAIMS.md): a day and
  * a night, so a meal late in the evening is not clean at midnight. A meal exactly this old
  * counts.
  */

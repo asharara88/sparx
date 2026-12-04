@@ -11,6 +11,8 @@ import { MealDoors } from "@/components/MealDoors";
 import { dayNav } from "@/lib/day-nav";
 import { reactionFor, reactionWord, type FoodLog } from "@/lib/food/log";
 import { nextPlanned, PLAN_DAYS, plannedWords, prefill, readPlan } from "@/lib/food/plan";
+import { held, holdsNew } from "@/lib/food/guide";
+import { recipeById } from "@/lib/food/recipes";
 
 export const dynamic = "force-dynamic";
 
@@ -50,13 +52,17 @@ export default async function MealsPage({ searchParams }: { searchParams: Promis
   const range = dayRange(nav.day, tz);
   const [dayFrom, dayTo] = [Date.parse(range.from), Date.parse(range.to)];
   const dayMeals = meals.filter((e) => Date.parse(e.occurred_at) >= dayFrom && Date.parse(e.occurred_at) < dayTo).sort((x, y) => Date.parse(y.occurred_at) - Date.parse(x.occurred_at));
-  // The week a parent planned. In this pull request a row that holds a recipe is never read (`recipeRows`).
-  const plan = readPlan(summary.subject.settings, today, { recipeRows: false });
+  // The week a parent planned. A meal that came from an idea is read only for a viewer the switch includes
+  // (lib/server/meals.ts `ideaRows`; off unless MEAL_IDEAS is set): for anyone else it is not there.
+  const plan = readPlan(summary.subject.settings, today, { recipeRows: gate.ideaRows });
   // The first meal planned for today that is not logged yet. "Logged" is read from today's meals, never stored.
   const next = nav.isToday && mealType ? nextPlanned(plan, today, dayMeals) : null;
   // Her whole log, only for Log it: what one tap may write, and whether a reaction is on record for the food.
   const log = next && canAdd ? await readMealLog(gate) : null;
   const onRecord = next && log ? reactionFor(log, next.food) : null;
+  // The idea it came from: Log it fills in its allergen, and never saves a held one in one tap.
+  const recipe = next && gate.ideaRows ? recipeById(next.recipe) : null;
+  const holdIt = !!recipe && held(recipe, log ?? UNREAD, holdsNew(log ?? UNREAD, summary.subject.profile?.allergies));
 
   return (
     <div className="flex flex-col gap-4">
@@ -78,7 +84,7 @@ export default async function MealsPage({ searchParams }: { searchParams: Promis
             </div>
           )}
           {canAdd && (
-            <LanaNow key="log" section="meal" planned={next ? { ...prefill(next, log ?? UNREAD, null, false), other: true } : undefined} subject={summary.subject} types={summary.types} ongoing={summary.ongoing} recent={entries} timezone={tz} clockIso={new Date(now).toISOString()} defaultMilk={null} lastFeedMethod={null} />
+            <LanaNow key="log" section="meal" planned={next ? { ...prefill(next, log ?? UNREAD, recipe, holdIt), other: true } : undefined} subject={summary.subject} types={summary.types} ongoing={summary.ongoing} recent={entries} timezone={tz} clockIso={new Date(now).toISOString()} defaultMilk={null} lastFeedMethod={null} />
           )}
         </div>
       )}

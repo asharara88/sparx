@@ -1,7 +1,7 @@
 /**
  * The week's plan (lib/food/plan.ts): what is stored reads back or reads as nothing, a week
  * of rows by her age, "logged" from the log, the next planned meal, and what one tap on
- * Log it may write. The recipe case uses a made-up recipe: no recipe ships with this file.
+ * Log it may write. The recipe case uses a made-up recipe: the real ones are in lib/food/recipes.ts, which plan.ts does not need.
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
