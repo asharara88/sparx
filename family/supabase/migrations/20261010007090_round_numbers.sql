@@ -161,7 +161,9 @@ end $$;
 --    then the rest). The breast and the pump are counted only for a member the home marks
 --    as breastfeeding: a father who saved her pump from his phone is not told he pumped.
 --    The mark is read again when a moment is handed out, so one noted on a day the mark was
---    on a member by mistake is not handed to them once it is off.
+--    on a member by mistake is not handed to them once it is off. (If that day was their
+--    very first look, the opening moment was spent on it and they get none: a surprise
+--    missing, never a wrong one.)
 --
 --    One is handed out at a time, between 08:00 and 20:00 at home, and none on a day she
 --    has already opened one: a moment is worth something because it is rare.

@@ -80,14 +80,14 @@ language plpgsql volatile security definer set search_path = public as $$
 declare
   v_me uuid := public.current_member_id();
   v_home uuid := private.current_household_id();
-  -- Runs of spaces become one space, the no-break space included.
-  v_label text := btrim(regexp_replace(coalesce(p_label, ''), '[\s\u00A0]+', ' ', 'g'));
+  -- Runs of spaces become one space, the no-break spaces included.
+  v_label text := btrim(regexp_replace(coalesce(p_label, ''), '[\s\u00A0\u2007\u202F]+', ' ', 'g'));
 begin
   if v_me is null or v_home is null then return private.denied(); end if;
   if private.read_only_preview() then return private.denied('Read only while viewing as someone else.'); end if;
   -- It needs something she can see: a line of nothing but spaces and zero-width marks is no
   -- words. (Those marks are left alone inside words: some emoji and some scripts need them.)
-  if char_length(v_label) > 40 or v_label !~ '[^\s\u00A0\u200B-\u200D\u2060\uFEFF]' then
+  if char_length(v_label) > 40 or v_label !~ '[^\s\u00A0\u2007\u202F\u200B-\u200D\u2060\uFEFF]' then
     return jsonb_build_object('ok', false, 'error', 'bad_label', 'message', 'A few words, up to 40 letters.');
   end if;
   -- One add at a time for a member, so two taps at once cannot make a sixth.

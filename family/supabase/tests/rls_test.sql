@@ -3303,8 +3303,14 @@ select pg_temp.assert((public.me_self())->'items' = '[]'::jsonb, 'her list start
 select pg_temp.assert(jsonb_array_length((public.me_self_add(E'  A \t walk  '))->'items') = 1 and (public.me_self())->'items'->0->>'label' = 'A walk'
   and (public.me_self())->'items'->0->>'done' = 'false', 'she adds a thing: the words are tidied, and it is not ticked');
 select pg_temp.assert(jsonb_array_length((public.me_self_add('a WALK'))->'items') = 1, 'the same thing again is one thing');
+select pg_temp.assert(jsonb_array_length((public.me_self_add(U&' A\00A0\00A0walk\202F'))->'items') = 1, 'no-break spaces are spaces: it is the same thing again');
+-- A zero-width mark among real letters is left alone: some emoji and some scripts need it.
+select (public.me_self_add(U&'\+01F468\200D\+01F469\200D\+01F467'))->'items'->1->>'id' as self_emoji \gset
+select pg_temp.assert((public.me_self())->'items'->1->>'label' = U&'\+01F468\200D\+01F469\200D\+01F467' and jsonb_array_length((public.me_self_remove(:'self_emoji'))->'items') = 1,
+  'an emoji joined by zero-width marks is words she can see, kept as she wrote it');
 select pg_temp.assert((public.me_self_add('   '))->>'error' = 'bad_label' and (public.me_self_add(repeat('a', 41)))->>'error' = 'bad_label' and (public.me_self_add(null))->>'error' = 'bad_label'
   and (public.me_self_add(U&'\00A0\00A0'))->>'error' = 'bad_label' and (public.me_self_add(U&'\200B'))->>'error' = 'bad_label' and (public.me_self_add(U&' \200B\00A0\FEFF '))->>'error' = 'bad_label'
+  and (public.me_self_add(U&'\202F\2007'))->>'error' = 'bad_label'
   and (public.me_self_add(repeat('a', 40)))->>'ok' = 'true', 'a thing needs words she can see (not only spaces or zero-width marks), 40 letters at most');
 select pg_temp.assert((public.me_self_add('Three'))->>'ok' = 'true' and (public.me_self_add('Four'))->>'ok' = 'true' and jsonb_array_length((public.me_self_add('Five'))->'items') = 5, 'she may keep five');
 select pg_temp.assert((public.me_self_add('Six'))->>'error' = 'full' and jsonb_array_length((public.me_self())->'items') = 5, 'and not a sixth');
@@ -3465,6 +3471,17 @@ set role authenticated;
 select pg_temp.assert((public.achievements_check())->'mark' = jsonb_build_object('kind', 'breast_h', 'value', :rn_step2, 'subject_id', :lana), 'the next day she is handed the new one');
 select pg_temp.assert((public.effort_mark_seen('breast_h', :rn_step1))->>'seen' = '0' and (public.achievements_check())->'mark'->>'value' = :'rn_step2',
   'a Home left open on another phone, still showing the earlier number, cannot mark the new one seen');
+-- The home takes the breastfeeding mark off her: the waiting moment is not handed out. Put back, it is hers again.
+reset role;
+update public.members set breastfeeds = false where id = :the_pumper;
+select pg_temp.act_as(:the_pumper);
+set role authenticated;
+select pg_temp.assert((public.achievements_check())->>'ok' = 'true' and (public.achievements_check())->'mark' = 'null'::jsonb, 'the mark taken off her, hours at the breast are not handed out');
+reset role;
+update public.members set breastfeeds = true where id = :the_pumper;
+select pg_temp.act_as(:the_pumper);
+set role authenticated;
+select pg_temp.assert((public.achievements_check())->'mark' = jsonb_build_object('kind', 'breast_h', 'value', :rn_step2, 'subject_id', :lana), 'the mark put back, the same moment is hers again');
 -- Not in the night, however long it has waited; and the night's look is not lost.
 reset role;
 update public.effort_checks set checked_on = checked_on - 3 where member_id = :the_pumper;

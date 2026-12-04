@@ -22,6 +22,8 @@ const CHEER_HOLD_MS = 600;
 
 const COLOURS = ["#c2476a", "#f6b8c9", "#ffd37a", "#9fd8b8", "#9ec9f0", "#c9b6f2", "#ffb38a"];
 
+const markId = (m: EffortMark) => `${m.kind}:${m.value}`;
+
 /**
  * The moment a badge is won (Mido, 9 November: "dopamine triggering"): the screen dims,
  * confetti bursts, the medal spins in, the phone buzzes, and it says what was won. Once per
@@ -51,13 +53,40 @@ export function Celebration({
   today: string;
   timezone: string;
 }) {
+  // A round number's card, once opened, is held here, above everything that is keyed by what
+  // is waiting. Opening it marks it seen, so the next answer from the server no longer
+  // carries it, and it comes once: a refresh behind the card (a queued save going out, a
+  // badge that save wins, a cheer arriving) must not take it away mid-read.
+  const [held, setHeld] = useState<EffortMark | null>(null);
+  const [doneId, setDoneId] = useState<string | null>(null);
+  const heldWords = held ? markWords(held) : null;
+  if (held && heldWords) {
+    return (
+      <MarkCard
+        kind={held.kind}
+        value={held.value}
+        words={heldWords}
+        name={name}
+        onDone={() => {
+          setDoneId(markId(held));
+          setHeld(null);
+        }}
+      />
+    );
+  }
+  // The one she has just closed can still be in the answer this page was drawn from.
+  const waiting = mark && markId(mark) !== doneId ? mark : null;
+  // Keyed by what is new: a badge won while Home is open (a pump logged, the page refreshed) pops too.
+  return <Lines key={[...cheers.map((c) => c.id), ...fresh.map((f) => f.id)].join(",")} fresh={fresh} cheers={cheers} mark={waiting} today={today} timezone={timezone} onMark={setHeld} />;
+}
+
+/** The slim line: one at a time on the same spot, whatever waits. */
+function Lines({ fresh, cheers, mark, today, timezone, onMark }: { fresh: FreshBadge[]; cheers: Cheer[]; mark: EffortMark | null; today: string; timezone: string; onMark: (mark: EffortMark) => void }) {
   // Cheers come first: a person said something, and that outranks a medal. One line at a
   // time on the same spot, so a cheer and a medal new together are never two lines.
   const [at, setAt] = useState(0);
   const [opened, setOpened] = useState(false);
   const [later, setLater] = useState(false);
-  const [held, setHeld] = useState<EffortMark | null>(null);
-  const [doneId, setDoneId] = useState<string | null>(null);
   const notNow = useCallback(() => setLater(true), []);
   const cheer = cheers[at];
   if (cheer) {
@@ -65,29 +94,11 @@ export function Celebration({
     if (later) return null;
     return <CheerMoment key={cheer.id} cheer={cheer} more={cheers.length - at - 1} startOpen={opened} today={today} timezone={timezone} onOpen={() => setOpened(true)} onNext={() => setAt((n) => n + 1)} onLater={notNow} />;
   }
-  // Then a round number: it is hers alone and comes once. Opening it marks it seen, so the
-  // next answer from the server no longer carries it: the one that is open is held here, and
-  // a refresh behind the card (a queued save going out) cannot take it away mid-read.
-  const live = held ?? mark;
-  const liveId = live ? `${live.kind}:${live.value}` : null;
-  const words = live && liveId !== doneId ? markWords(live) : null;
-  if (live && words) {
-    if (later && !held) return null;
-    return (
-      <MarkMoment
-        key={liveId}
-        kind={live.kind}
-        value={live.value}
-        words={words}
-        name={name}
-        onOpen={() => setHeld(live)}
-        onDone={() => {
-          setDoneId(liveId);
-          setHeld(null);
-        }}
-        onLater={notNow}
-      />
-    );
+  // Then a round number: it is hers alone and comes once.
+  const words = mark ? markWords(mark) : null;
+  if (mark && words) {
+    if (later) return null;
+    return <MarkLine key={markId(mark)} words={words} onOpen={() => onMark(mark)} onLater={notNow} />;
   }
   return <MedalMoment fresh={fresh} />;
 }
@@ -187,22 +198,45 @@ function CheerMoment({ cheer, more, startOpen, today, timezone, onOpen, onNext, 
 /**
  * A round number (migration 7090; DESIGN.md, "Round numbers"): one of her own totals has
  * passed 100, 1,000, 50 hours. The same slim line, "1,000 feeds", and behind it a card that
- * says so and nothing more: no next number, nothing to reach. Opening it is seeing it, so that
- * marks it seen, on every phone; the x is "not now" and marks nothing. Only "Lovely" closes
- * it, after the same short hold as a cheer.
+ * says so and nothing more: no next number, nothing to reach. The x is "not now" and marks
+ * nothing; left alone the line steps aside and is there next time.
  */
-function MarkMoment({ kind, value, words, name, onOpen, onDone, onLater }: { kind: string; value: number; words: string; name: string; onOpen: () => void; onDone: () => void; onLater: () => void }) {
-  const [open, setOpen] = useState(false);
+function MarkLine({ words, onOpen, onLater }: { words: string; onOpen: () => void; onLater: () => void }) {
+  const [host, setHost] = useState<HTMLElement | null>(null);
+  useEffect(() => setHost(document.body), []);
+  useEffect(() => {
+    const t = setTimeout(onLater, 12_000);
+    return () => clearTimeout(t);
+  }, [onLater]);
+  if (!host) return null;
+  return createPortal(
+    <div className="celebrate-peek">
+      <button type="button" className="celebrate-peek-open" onClick={onOpen}>
+        <span className="cheer-heart" aria-hidden="true">
+          <Icon name="star" size={18} />
+        </span>
+        {/* The words are the whole announcement, so they are never cut: on a narrow phone the longer ones take a second line. */}
+        <span className="celebrate-peek-words">{words}</span>
+        <span aria-hidden="true">›</span>
+      </button>
+      <button type="button" className="celebrate-peek-close" aria-label="Not now" onClick={onLater}>
+        ×
+      </button>
+    </div>,
+    host,
+  );
+}
+
+/**
+ * The round number's card. Showing it is her seeing it: that is marked at once, with the
+ * number shown, on every phone. Only "Lovely" closes it, and not in the first moment, so
+ * the tail of the tap that opened it cannot close it unread.
+ */
+function MarkCard({ kind, value, words, name, onDone }: { kind: string; value: number; words: string; name: string; onDone: () => void }) {
   const [host, setHost] = useState<HTMLElement | null>(null);
   const shownAt = useRef(0);
   useEffect(() => setHost(document.body), []);
   useEffect(() => {
-    if (open) return;
-    const t = setTimeout(onLater, 12_000);
-    return () => clearTimeout(t);
-  }, [open, onLater]);
-  useEffect(() => {
-    if (!open) return;
     shownAt.current = Date.now();
     buzz([30, 50, 30, 50, 90]);
     // A Supabase query only runs once it is awaited or then-ed.
@@ -212,34 +246,8 @@ function MarkMoment({ kind, value, words, name, onOpen, onDone, onLater }: { kin
         () => undefined,
         () => undefined,
       );
-  }, [open, kind, value]);
+  }, [kind, value]);
   if (!host) return null;
-
-  if (!open)
-    return createPortal(
-      <div className="celebrate-peek">
-        <button
-          type="button"
-          className="celebrate-peek-open"
-          onClick={() => {
-            setOpen(true);
-            onOpen();
-          }}
-        >
-          <span className="cheer-heart" aria-hidden="true">
-            <Icon name="star" size={18} />
-          </span>
-          {/* The words are the whole announcement, so they are never cut: on a narrow phone the longer ones take a second line. */}
-          <span className="celebrate-peek-words">{words}</span>
-          <span aria-hidden="true">›</span>
-        </button>
-        <button type="button" className="celebrate-peek-close" aria-label="Not now" onClick={onLater}>
-          ×
-        </button>
-      </div>,
-      host,
-    );
-
   return createPortal(
     <div className="celebrate" role="dialog" aria-modal="true" aria-labelledby="mark-words">
       <Confetti />

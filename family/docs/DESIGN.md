@@ -1081,7 +1081,9 @@ today?*
   and every answer is her whole list. The list is read again on arriving and whenever the app
   comes back to the front: a swipe back draws a screen from the phone's memory, and one left
   open overnight still shows yesterday. A thing removed on another phone leaves this one
-  with "That is no longer on your list."
+  with "That is no longer on your list." A tick that could not be saved goes back to what
+  the server last said (not to "the opposite"), with one red line, and the list is asked
+  for again: if the tick was saved after all, the line goes.
 - **Hers alone.** One table with no grants; four functions that take no member id
   (`me_self`, `me_self_add`, `me_self_remove`, `me_self_tick`, migration 7080). The other
   parent cannot read or tick it, the audit log has no line of it, and an admin viewing the
@@ -1115,7 +1117,9 @@ once.
   born", the number and its name in the words of the effort screen ("50 hours at the
   breast", "25 litres pumped", "500 diapers"), "Counted from what was saved under your
   name.", and one button, "Lovely". Confetti, as a medal has; none for someone who asked for
-  less motion. Opening it is seeing it; the × is "not now" and marks nothing. The line's
+  less motion. Opening it is seeing it; the × is "not now" and marks nothing. Once open, the
+  card stays until "Lovely" whatever Home is drawn with behind it (a save going out, a badge
+  that save wins, a cheer arriving): it is already marked seen, and it comes once. The line's
   words are the whole announcement, so they are never cut: on a narrow phone the longer ones
   ("10 hours at the breast" at 320 px) take a second line inside the same line's height.
 - **A surprise, not a target.** Nothing is ever shown ahead of it: no "7 more to 1,000", no

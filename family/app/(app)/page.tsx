@@ -372,8 +372,8 @@ export default async function HomePage() {
   return summary && summary.ok ? (
     <div className="flex flex-col gap-4">
     <div className="screen-fill">
-      {/* Keyed by what is new: a badge won while Home is open (a pump logged, the page refreshed) pops too. */}
-      <Celebration key={[...cheers.map((c) => c.id), ...fresh.map((f) => f.id)].join(",")} fresh={fresh} cheers={cheers} mark={mark} name={summary && summary.ok ? summary.subject.name : ""} today={today} timezone={tz} />
+      {/* It keys its own lines by what is new, and holds an open round-number card through a refresh. */}
+      <Celebration fresh={fresh} cheers={cheers} mark={mark} name={summary && summary.ok ? summary.subject.name : ""} today={today} timezone={tz} />
       <HomeHeader summary={summary} />
       <HomeState summary={summary} stage={{ toddler: isToddler(age), limits: limitsFor(age) }} timezone={tz} clockIso={now.toISOString()} nap={napWatch && nap?.at != null ? { at: nap.at, isBedtime: !!nap.isBedtime } : null} />
       <TodayStrip summary={summary} entries={week} day={today} timezone={tz} nowIso={now.toISOString()} napExpected={pattern.expected} plan={plan} />

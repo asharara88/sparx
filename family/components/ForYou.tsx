@@ -33,6 +33,15 @@ export function ForYou({ initial }: { initial: SelfItem[] }) {
   const queue = useRef<Promise<unknown>>(Promise.resolve());
   // Ticks tapped and not yet answered, by row: there the screen is ahead of the server.
   const waiting = useRef(new Map<string, number>());
+  // The list as the server last gave it: what a row goes back to when a tick could not be saved.
+  const server = useRef(initial);
+  // The row the red line is about, when it is about a tick: a later answer for that row that
+  // shows what she asked for takes the line away again.
+  const failedOn = useRef<string | null>(null);
+  const say = useCallback((message: string | null, row: string | null = null) => {
+    failedOn.current = message ? row : null;
+    setFailed(message);
+  }, []);
 
   const send = useCallback((fn: string, args: Record<string, unknown> = {}): Promise<Answer> => {
     const run = async (): Promise<Answer> => {
@@ -55,28 +64,28 @@ export function ForYou({ initial }: { initial: SelfItem[] }) {
 
   /** The server's list takes the screen's place, but for a row with a tick still on its way. */
   const settle = useCallback((list: SelfItem[]) => {
+    server.current = list;
     setItems((now) => list.map((n) => (waiting.current.get(n.id) ? { ...n, done: now.find((i) => i.id === n.id)?.done ?? n.done } : n)));
   }, []);
 
+  /** Ask for the list again, quietly: if the read fails, the screen keeps what it has. */
+  const reread = useCallback(() => {
+    void send("me_self").then((res) => {
+      if (res?.ok && res.items) settle(res.items);
+    });
+  }, [send, settle]);
+
   // What the page was drawn from can be an old copy (a swipe back draws the screen from the
   // phone's memory), and a screen left open overnight still shows yesterday. So the list is
-  // read again on arriving and whenever the app comes back to the front. Quietly: if the
-  // read fails, the screen keeps what it has.
+  // read again on arriving and whenever the app comes back to the front.
   useEffect(() => {
-    let here = true;
     const read = () => {
-      if (document.visibilityState !== "visible") return;
-      void send("me_self").then((res) => {
-        if (here && res?.ok && res.items) settle(res.items);
-      });
+      if (document.visibilityState === "visible") reread();
     };
     read();
     document.addEventListener("visibilitychange", read);
-    return () => {
-      here = false;
-      document.removeEventListener("visibilitychange", read);
-    };
-  }, [send, settle]);
+    return () => document.removeEventListener("visibilitychange", read);
+  }, [reread]);
 
   // A suggestion she tapped is on the list now and gone from the picker: the next one takes
   // the focus, so a keyboard or a screen reader is not dropped at the top of the page. The
@@ -90,7 +99,7 @@ export function ForYou({ initial }: { initial: SelfItem[] }) {
 
   async function tick(item: SelfItem) {
     const done = !item.done;
-    setFailed(null);
+    say(null);
     waiting.current.set(item.id, (waiting.current.get(item.id) ?? 0) + 1);
     setItems((now) => now.map((i) => (i.id === item.id ? { ...i, done } : i)));
     if (done) buzz();
@@ -100,18 +109,30 @@ export function ForYou({ initial }: { initial: SelfItem[] }) {
     else waiting.current.delete(item.id);
     // Saved, or refused with her list as it is (the thing was removed on another phone).
     if (res?.items) settle(res.items);
-    else if (!left) setItems((now) => now.map((i) => (i.id === item.id ? { ...i, done: !done } : i)));
-    if (!res?.ok) setFailed(res?.message ?? "Could not save that tick. Try again.");
+    else if (!left) {
+      // Not saved, and no later tap on this row is on its way: the row goes back to the
+      // server's last word (not to "the opposite": the tap before this one may have failed
+      // too). Then the list is asked for again: a call that timed out may have been saved
+      // all the same, and then there is nothing to say.
+      setItems((now) => now.map((i) => (i.id === item.id ? { ...i, done: server.current.find((x) => x.id === i.id)?.done ?? i.done } : i)));
+      void send("me_self").then((again) => {
+        if (!again?.ok || !again.items) return;
+        settle(again.items);
+        if (failedOn.current === item.id && !waiting.current.get(item.id) && again.items.find((x) => x.id === item.id)?.done === done) say(null);
+      });
+    }
+    if (!res?.ok) say(res?.message ?? "Could not save that tick. Try again.", item.id);
+    else if (failedOn.current === item.id) say(null);
   }
 
   async function change(fn: "me_self_add" | "me_self_remove", args: Record<string, unknown>, fallback: string): Promise<boolean> {
     if (busy) return false;
     setBusy(true);
-    setFailed(null);
+    say(null);
     const res = await send(fn, args);
     setBusy(false);
     if (res?.items) settle(res.items);
-    if (!res?.ok) setFailed(res?.message ?? fallback);
+    if (!res?.ok) say(res?.message ?? fallback);
     return !!res?.ok;
   }
 
