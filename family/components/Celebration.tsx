@@ -77,6 +77,7 @@ export function Celebration({
       <MarkMoment
         key={liveId}
         kind={live.kind}
+        value={live.value}
         words={words}
         name={name}
         onOpen={() => setHeld(live)}
@@ -190,7 +191,7 @@ function CheerMoment({ cheer, more, startOpen, today, timezone, onOpen, onNext, 
  * marks it seen, on every phone; the x is "not now" and marks nothing. Only "Lovely" closes
  * it, after the same short hold as a cheer.
  */
-function MarkMoment({ kind, words, name, onOpen, onDone, onLater }: { kind: string; words: string; name: string; onOpen: () => void; onDone: () => void; onLater: () => void }) {
+function MarkMoment({ kind, value, words, name, onOpen, onDone, onLater }: { kind: string; value: number; words: string; name: string; onOpen: () => void; onDone: () => void; onLater: () => void }) {
   const [open, setOpen] = useState(false);
   const [host, setHost] = useState<HTMLElement | null>(null);
   const shownAt = useRef(0);
@@ -206,12 +207,12 @@ function MarkMoment({ kind, words, name, onOpen, onDone, onLater }: { kind: stri
     buzz([30, 50, 30, 50, 90]);
     // A Supabase query only runs once it is awaited or then-ed.
     supabaseBrowser()
-      .rpc("effort_mark_seen", { p_kind: kind })
+      .rpc("effort_mark_seen", { p_kind: kind, p_value: value })
       .then(
         () => undefined,
         () => undefined,
       );
-  }, [open, kind]);
+  }, [open, kind, value]);
   if (!host) return null;
 
   if (!open)
@@ -228,7 +229,8 @@ function MarkMoment({ kind, words, name, onOpen, onDone, onLater }: { kind: stri
           <span className="cheer-heart" aria-hidden="true">
             <Icon name="star" size={18} />
           </span>
-          <span className="truncate">{words}</span>
+          {/* The words are the whole announcement, so they are never cut: on a narrow phone the longer ones take a second line. */}
+          <span className="celebrate-peek-words">{words}</span>
           <span aria-hidden="true">›</span>
         </button>
         <button type="button" className="celebrate-peek-close" aria-label="Not now" onClick={onLater}>

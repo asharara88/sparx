@@ -163,7 +163,9 @@ Done and live:
   `me_self_remove`, `me_self_tick`; `components/ForYou.tsx`). Hers alone (no member id in
   any function, no table access, no list at all in "view as", no audit line) and today only:
   an earlier day's tick is wiped the next time she opens it, so there is no history to count.
-  Nothing on Home asks about it or reminds her. Round numbers (4 December, `…7090`): when one
+  The screen reads the list again on arriving and when the app comes back to the front, and
+  sends her taps one at a time, so it cannot show an old copy. Nothing on Home asks about it
+  or reminds her. Round numbers (4 December, `…7090`): when one
   of a member's own totals passes a round number she is told once on Home's slim line ("1,000
   feeds"), after cheers and before medals (`effort_marks`, `effort_checks`,
   `effort_mark_seen`; the key `mark` in `achievements_check()`, so Home makes no new call).

@@ -160,6 +160,8 @@ end $$;
 --    for one, the opening moment (what only she can do first: hours at the breast, litres,
 --    then the rest). The breast and the pump are counted only for a member the home marks
 --    as breastfeeding: a father who saved her pump from his phone is not told he pumped.
+--    The mark is read again when a moment is handed out, so one noted on a day the mark was
+--    on a member by mistake is not handed to them once it is off.
 --
 --    One is handed out at a time, between 08:00 and 20:00 at home, and none on a day she
 --    has already opened one: a moment is worth something because it is rare.
@@ -178,6 +180,7 @@ declare
   v_breast boolean;
 begin
   if v_subject is null then return null; end if;
+  select coalesce(m.breastfeeds, false) into v_breast from public.members m where m.id = p_member;
   select coalesce(h.timezone, 'UTC') into v_tz from public.household h where h.id = p_home;
   v_now := now() at time zone v_tz;
   v_today := v_now::date;
@@ -189,7 +192,6 @@ begin
     v_first := not found;
     if v_first or v_checked is distinct from v_today then
       v_mine := private.effort_sums(v_subject, p_member)->'mine';
-      select coalesce(m.breastfeeds, false) into v_breast from public.members m where m.id = p_member;
       insert into public.effort_marks (member_id, subject_id, household_id, kind, value, seen_at)
       select p_member, v_subject, p_home, h.kind, h.value, case when v_first then now() end
         from (
@@ -226,6 +228,7 @@ begin
     select jsonb_build_object('kind', m.kind, 'value', m.value, 'subject_id', m.subject_id)
       from public.effort_marks m
      where m.member_id = p_member and m.subject_id = v_subject and m.seen_at is null
+       and (m.kind not in ('breast_h', 'pump_l') or coalesce(v_breast, false))
      order by array_position(v_order, m.kind) limit 1);
 end $$;
 alter function private.effort_mark_due(uuid, uuid) owner to app_rls;
@@ -233,8 +236,10 @@ revoke execute on function private.effort_mark_due(uuid, uuid) from public, anon
 grant execute on function private.effort_mark_due(uuid, uuid) to app_rls;
 
 -- She opened it. Only her own, and not while an admin views as her: that would take her
--- moment from her. The day is noted, so the next one waits for another day.
-create or replace function public.effort_mark_seen(p_kind text) returns jsonb
+-- moment from her. The day is noted, so the next one waits for another day. It names the
+-- number her card showed: a Home left open on one phone cannot mark a newer number, noted
+-- since on another, that she has not been shown.
+create or replace function public.effort_mark_seen(p_kind text, p_value integer) returns jsonb
 language plpgsql volatile security definer set search_path = public as $$
 declare
   v_me uuid := public.current_member_id();
@@ -245,7 +250,7 @@ begin
   if v_me is null or v_home is null then return private.denied(); end if;
   if private.read_only_preview() then return private.denied('Read only while viewing as someone else.'); end if;
   update public.effort_marks set seen_at = now()
-   where member_id = v_me and household_id = v_home and subject_id = v_subject and kind = p_kind and seen_at is null;
+   where member_id = v_me and household_id = v_home and subject_id = v_subject and kind = p_kind and value = p_value and seen_at is null;
   get diagnostics v_n = row_count;
   if v_n > 0 then
     update public.effort_checks c
@@ -254,9 +259,9 @@ begin
   end if;
   return jsonb_build_object('ok', true, 'seen', v_n);
 end $$;
-alter function public.effort_mark_seen(text) owner to app_rls;
-revoke execute on function public.effort_mark_seen(text) from public, anon;
-grant execute on function public.effort_mark_seen(text) to authenticated, service_role;
+alter function public.effort_mark_seen(text, integer) owner to app_rls;
+revoke execute on function public.effort_mark_seen(text, integer) from public, anon;
+grant execute on function public.effort_mark_seen(text, integer) to authenticated, service_role;
 
 -- 5. achievements_check(), as migration 7000 wrote it, with one more key in what it returns:
 --      mark   the round number that is due, or null. Never in "view as".

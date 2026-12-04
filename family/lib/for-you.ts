@@ -17,9 +17,10 @@ export const MAX_LABEL = 40;
 
 /**
  * Things to start from, one tap each. Plain names of things: no amount, no time, no
- * "proper" or "enough" (a suggestion with a measure in it is a target).
+ * "proper" or "enough", and no way it has to be done to count ("sitting down", "hot"). A
+ * suggestion with a measure in it is a target.
  */
-export const SUGGESTIONS = ["A walk", "A rest", "A shower", "A meal sitting down", "A chat with a friend"] as const;
+export const SUGGESTIONS = ["A walk", "A rest", "A shower", "A cup of tea", "A chat with a friend"] as const;
 
 /** The suggestions not on her list yet, whatever the letters' case. */
 export function unusedSuggestions(items: { label: string }[]): string[] {

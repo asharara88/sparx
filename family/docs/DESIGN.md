@@ -1067,14 +1067,21 @@ today?*
   back. Under the list, a fold, **Change the list**: each thing with the word "Remove"
   (rule 8), the suggestions not yet on it as chips, and a box for her own words (40
   letters). With no list yet the screen is the chips and the box, and one sentence: "Pick up
-  to five, or write your own."
+  to five, or write your own." On the visit she starts her list the fold stays open, so the
+  first pick does not close the picker on the second.
 - **Today only.** A tick is today's date on the row; the next time she opens the screen on
   a later day the earlier dates are wiped from the database, not just hidden. So there is no
   history, and none of what history makes possible: no streak, no "3 of 5", no dots for the
   week, no "not done yesterday". Nothing is struck through and nothing is counted, on this
   screen or any other. The last line says so: "Only you see this in the app. Each day starts
-  clear, and no ticks are kept." ("In the app", because whoever owns the database could open
-  the table there; the app cannot promise more than it controls.)
+  clear, and the app keeps no history." ("In the app", because whoever owns the database
+  could open the table there; "no history", not "no ticks", because the last tick's date
+  stays on its row until she next opens the list. The app cannot promise more than it does.)
+- **The screen follows the server.** Taps go out one at a time, in the order she made them,
+  and every answer is her whole list. The list is read again on arriving and whenever the app
+  comes back to the front: a swipe back draws a screen from the phone's memory, and one left
+  open overnight still shows yesterday. A thing removed on another phone leaves this one
+  with "That is no longer on your list."
 - **Hers alone.** One table with no grants; four functions that take no member id
   (`me_self`, `me_self_add`, `me_self_remove`, `me_self_tick`, migration 7080). The other
   parent cannot read or tick it, the audit log has no line of it, and an admin viewing the
@@ -1084,10 +1091,11 @@ today?*
   it: an invitation in the Now slot is a nudge, and a daily reminder is a target. The row in
   More is the whole invitation. Anyone in the home may keep a list, whatever their role.
 - **The suggestions** are plain names of things (`SUGGESTIONS` in `lib/for-you.ts`): no
-  amount, no time, no "proper" or "enough". "Ten minutes for me" was cut for that: a measure
-  in a suggestion is a goal she can miss.
-- Measured at 390 px: the new screen with a list 4 blocks, 0 numbers, 41 words, 1 screen;
-  empty 3 blocks, 0 numbers, 52 words, 1 screen. More gains a row: blocks 8 → 8, taps
+  amount, no time, no "proper" or "enough", and no way it has to be done to count. "Ten
+  minutes for me" and "A meal sitting down" were cut for that: a measure in a suggestion is
+  a goal she can miss.
+- Measured at 390 px: the new screen with a list 4 blocks, 0 numbers, 45 words, 1 screen;
+  empty 3 blocks, 0 numbers, 56 words, 1 screen. More gains a row: blocks 8 → 8, taps
   17 → 18, words 45 → 47, screens 1.5 → 1.5. Phone checks pass; at 320 px a long line of her
   own words takes two lines, on purpose (her words are never cut).
 - **Left out on purpose**: "an hour for herself" (an offer of the nap window when someone
@@ -1107,7 +1115,9 @@ once.
   born", the number and its name in the words of the effort screen ("50 hours at the
   breast", "25 litres pumped", "500 diapers"), "Counted from what was saved under your
   name.", and one button, "Lovely". Confetti, as a medal has; none for someone who asked for
-  less motion. Opening it is seeing it; the × is "not now" and marks nothing.
+  less motion. Opening it is seeing it; the × is "not now" and marks nothing. The line's
+  words are the whole announcement, so they are never cut: on a narrow phone the longer ones
+  ("10 hours at the breast" at 320 px) take a second line inside the same line's height.
 - **A surprise, not a target.** Nothing is ever shown ahead of it: no "7 more to 1,000", no
   list of what comes next, no shelf of numbers reached. A number she can see coming is a
   goal; one that arrives is a gift.
@@ -1117,7 +1127,9 @@ once.
 - **Whose**: her own totals, exactly as "Since {Name} was born" counts them under You (one
   function, `private.effort_sums`, feeds both, so the two can never disagree). Hours at the
   breast and litres pumped are counted only for a member the home marks as breastfeeding: a
-  father who saved her pump from his phone is not told he pumped ten litres.
+  father who saved her pump from his phone is not told he pumped ten litres. The mark is
+  read again when a moment is handed out, so one noted while the mark was on him by mistake
+  is not shown once it is off.
 - **How often**: the totals are read once a day per member, inside `achievements_check()`,
   which Home already calls (no new database call). One moment a day at most, between 08:00
   and 20:00 at home, after any cheer and before a medal. The first time a member is looked
@@ -1128,7 +1140,9 @@ once.
   5,000 and 10,000 for feeds and diapers; to 5,000 for sleeps and meals; 10, 25, 50, 100,
   250, 500 and 1,000 hours; 10 to 500 litres. Close together early, when a week is long.
 - **Hers alone**: two tables with no grants (`effort_marks`, `effort_checks`); nothing is
-  handed out, and nothing can be marked seen, while an admin views the app as her.
+  handed out, and nothing can be marked seen, while an admin views the app as her. Seeing
+  one names its number (`effort_mark_seen(kind, value)`), so a Home left open on one phone
+  cannot mark a newer number she has not been shown.
 - Home's first screen is unchanged: the line is outside the page's flow, the same one line
   a cheer or a medal uses, never two.
 

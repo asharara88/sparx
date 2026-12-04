@@ -1,5 +1,5 @@
 "use client";
-import { useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { supabaseBrowser } from "@/lib/supabase/client";
 import { buzz } from "@/lib/moment";
 import { MAX_ITEMS, MAX_LABEL, unusedSuggestions, type SelfItem } from "@/lib/for-you";
@@ -21,59 +21,106 @@ export function ForYou({ initial }: { initial: SelfItem[] }) {
   const [words, setWords] = useState("");
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState<string | null>(null);
-  // Ticks on their way to the server: a second tap on the same row waits for the first, so
-  // two answers can never land in the wrong order and leave the screen saying the opposite.
-  const sending = useRef(new Set<string>());
-  // Each tick takes the next number. An add or a remove notes the number it started at, and
-  // its answer (the whole list, read on the server at some moment in between) is not allowed
-  // to overrule a tick made after that.
-  const seq = useRef(0);
-  const tickedAt = useRef(new Map<string, number>());
+  // She came to an empty list: the picker stays open for this visit, so the first pick does
+  // not close it on the second.
+  const [startedEmpty] = useState(initial.length === 0);
+  const chips = useRef<HTMLDivElement>(null);
+  const box = useRef<HTMLInputElement>(null);
+  const refocus = useRef<"chip" | "box" | null>(null);
+  // Everything this screen sends goes out one at a time, in the order she tapped. Every
+  // answer carries the whole list as the server holds it, so each one is newer than the last
+  // and none can land out of turn and leave the screen saying the opposite.
+  const queue = useRef<Promise<unknown>>(Promise.resolve());
+  // Ticks tapped and not yet answered, by row: there the screen is ahead of the server.
+  const waiting = useRef(new Map<string, number>());
 
-  async function ask(fn: string, args: Record<string, unknown>, fallback: string): Promise<SelfItem[] | null> {
-    setFailed(null);
-    try {
-      const { data, error } = await supabaseBrowser().rpc(fn, args);
-      const res = data as Answer;
-      if (error || !res?.ok || !res.items) {
-        setFailed(res?.message ?? fallback);
+  const send = useCallback((fn: string, args: Record<string, unknown> = {}): Promise<Answer> => {
+    const run = async (): Promise<Answer> => {
+      // A call that never comes back would hold up every tap behind it.
+      const stop = new AbortController();
+      const timer = setTimeout(() => stop.abort(), 15_000);
+      try {
+        const { data, error } = await supabaseBrowser().rpc(fn, args).abortSignal(stop.signal);
+        return error ? null : (data as Answer);
+      } catch {
         return null;
+      } finally {
+        clearTimeout(timer);
       }
-      return res.items;
-    } catch {
-      setFailed(fallback);
-      return null;
-    }
-  }
+    };
+    const next = queue.current.then(run);
+    queue.current = next;
+    return next;
+  }, []);
+
+  /** The server's list takes the screen's place, but for a row with a tick still on its way. */
+  const settle = useCallback((list: SelfItem[]) => {
+    setItems((now) => list.map((n) => (waiting.current.get(n.id) ? { ...n, done: now.find((i) => i.id === n.id)?.done ?? n.done } : n)));
+  }, []);
+
+  // What the page was drawn from can be an old copy (a swipe back draws the screen from the
+  // phone's memory), and a screen left open overnight still shows yesterday. So the list is
+  // read again on arriving and whenever the app comes back to the front. Quietly: if the
+  // read fails, the screen keeps what it has.
+  useEffect(() => {
+    let here = true;
+    const read = () => {
+      if (document.visibilityState !== "visible") return;
+      void send("me_self").then((res) => {
+        if (here && res?.ok && res.items) settle(res.items);
+      });
+    };
+    read();
+    document.addEventListener("visibilitychange", read);
+    return () => {
+      here = false;
+      document.removeEventListener("visibilitychange", read);
+    };
+  }, [send, settle]);
+
+  // A suggestion she tapped is on the list now and gone from the picker: the next one takes
+  // the focus, so a keyboard or a screen reader is not dropped at the top of the page. The
+  // box keeps it after her own words, if the first thing on a list redrew the picker under her.
+  useEffect(() => {
+    const to = refocus.current;
+    refocus.current = null;
+    if (to === "chip") chips.current?.querySelector("button")?.focus();
+    else if (to === "box" && document.activeElement === document.body) box.current?.focus();
+  }, [items]);
 
   async function tick(item: SelfItem) {
-    if (sending.current.has(item.id)) return;
-    sending.current.add(item.id);
     const done = !item.done;
-    tickedAt.current.set(item.id, ++seq.current);
-    setItems((list) => list.map((i) => (i.id === item.id ? { ...i, done } : i)));
+    setFailed(null);
+    waiting.current.set(item.id, (waiting.current.get(item.id) ?? 0) + 1);
+    setItems((now) => now.map((i) => (i.id === item.id ? { ...i, done } : i)));
     if (done) buzz();
-    // The screen already shows it; the answer is used only to put a refused tick back.
-    const saved = await ask("me_self_tick", { p_item: item.id, p_done: done }, "Could not save that tick. Try again.");
-    sending.current.delete(item.id);
-    if (!saved) setItems((list) => list.map((i) => (i.id === item.id ? { ...i, done: !done } : i)));
+    const res = await send("me_self_tick", { p_item: item.id, p_done: done });
+    const left = (waiting.current.get(item.id) ?? 1) - 1;
+    if (left > 0) waiting.current.set(item.id, left);
+    else waiting.current.delete(item.id);
+    // Saved, or refused with her list as it is (the thing was removed on another phone).
+    if (res?.items) settle(res.items);
+    else if (!left) setItems((now) => now.map((i) => (i.id === item.id ? { ...i, done: !done } : i)));
+    if (!res?.ok) setFailed(res?.message ?? "Could not save that tick. Try again.");
   }
 
-  async function change(fn: "me_self_add" | "me_self_remove", args: Record<string, unknown>, fallback: string) {
-    if (busy) return;
+  async function change(fn: "me_self_add" | "me_self_remove", args: Record<string, unknown>, fallback: string): Promise<boolean> {
+    if (busy) return false;
     setBusy(true);
-    const started = seq.current;
-    const next = await ask(fn, args, fallback);
+    setFailed(null);
+    const res = await send(fn, args);
     setBusy(false);
-    if (!next) return false;
-    // A row ticked since this began keeps what the screen shows: the answer may be older than the tick.
-    setItems((list) => next.map((n) => ((tickedAt.current.get(n.id) ?? 0) > started ? { ...n, done: list.find((i) => i.id === n.id)?.done ?? n.done } : n)));
-    return true;
+    if (res?.items) settle(res.items);
+    if (!res?.ok) setFailed(res?.message ?? fallback);
+    return !!res?.ok;
   }
 
-  async function add(label: string) {
+  async function add(label: string, from: "box" | "chip") {
     if (!label.trim()) return;
-    if (await change("me_self_add", { p_label: label }, "Could not add that. Try again.")) setWords("");
+    if (!(await change("me_self_add", { p_label: label }, "Could not add that. Try again."))) return;
+    // Her own words are cleared only when they are what was added: a suggestion tapped while typing leaves them.
+    if (from === "box") setWords("");
+    refocus.current = from;
   }
 
   const unused = unusedSuggestions(items);
@@ -81,9 +128,9 @@ export function ForYou({ initial }: { initial: SelfItem[] }) {
     items.length < MAX_ITEMS ? (
       <>
         {unused.length > 0 && (
-          <div className="flex flex-wrap gap-2">
+          <div ref={chips} className="flex flex-wrap gap-2">
             {unused.map((s) => (
-              <button key={s} type="button" className="chip" disabled={busy} onClick={() => void add(s)}>
+              <button key={s} type="button" className="chip" disabled={busy} onClick={() => void add(s, "chip")}>
                 {s}
               </button>
             ))}
@@ -93,10 +140,10 @@ export function ForYou({ initial }: { initial: SelfItem[] }) {
           className="flex gap-2"
           onSubmit={(e) => {
             e.preventDefault();
-            void add(words);
+            void add(words, "box");
           }}
         >
-          <input className="input min-w-0 flex-1" value={words} onChange={(e) => setWords(e.target.value)} maxLength={MAX_LABEL} placeholder="Or your own words" aria-label="Your own words" enterKeyHint="done" />
+          <input ref={box} className="input min-w-0 flex-1" value={words} onChange={(e) => setWords(e.target.value)} maxLength={MAX_LABEL} placeholder="Or your own words" aria-label="Your own words" enterKeyHint="done" />
           <button type="submit" className="btn" disabled={busy || !words.trim()}>
             Add
           </button>
@@ -122,7 +169,7 @@ export function ForYou({ initial }: { initial: SelfItem[] }) {
               </li>
             ))}
           </ul>
-          <Fold title="Change the list">
+          <Fold title="Change the list" open={startedEmpty}>
             <div className="flex flex-col gap-3">
               <ul className="flex flex-col">
                 {items.map((i) => (
@@ -149,7 +196,7 @@ export function ForYou({ initial }: { initial: SelfItem[] }) {
           {failed}
         </p>
       )}
-      <p className="muted text-sm">Only you see this in the app. Each day starts clear, and no ticks are kept.</p>
+      <p className="muted text-sm">Only you see this in the app. Each day starts clear, and the app keeps no history.</p>
     </>
   );
 }

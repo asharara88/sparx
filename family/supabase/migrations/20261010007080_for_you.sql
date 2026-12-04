@@ -80,11 +80,14 @@ language plpgsql volatile security definer set search_path = public as $$
 declare
   v_me uuid := public.current_member_id();
   v_home uuid := private.current_household_id();
-  v_label text := btrim(regexp_replace(coalesce(p_label, ''), '\s+', ' ', 'g'));
+  -- Runs of spaces become one space, the no-break space included.
+  v_label text := btrim(regexp_replace(coalesce(p_label, ''), '[\s\u00A0]+', ' ', 'g'));
 begin
   if v_me is null or v_home is null then return private.denied(); end if;
   if private.read_only_preview() then return private.denied('Read only while viewing as someone else.'); end if;
-  if char_length(v_label) < 1 or char_length(v_label) > 40 then
+  -- It needs something she can see: a line of nothing but spaces and zero-width marks is no
+  -- words. (Those marks are left alone inside words: some emoji and some scripts need them.)
+  if char_length(v_label) > 40 or v_label !~ '[^\s\u00A0\u200B-\u200D\u2060\uFEFF]' then
     return jsonb_build_object('ok', false, 'error', 'bad_label', 'message', 'A few words, up to 40 letters.');
   end if;
   -- One add at a time for a member, so two taps at once cannot make a sixth.
@@ -119,7 +122,9 @@ alter function public.me_self_remove(uuid) owner to app_rls;
 revoke execute on function public.me_self_remove(uuid) from public, anon;
 grant execute on function public.me_self_remove(uuid) to authenticated, service_role;
 
--- Tick one for today, or take the tick back.
+-- Tick one for today, or take the tick back. A thing that is not on her list (she removed it
+-- on another phone, or it never was hers: the answer is the same for both) is refused with
+-- her list as it is now, so the screen that still showed it can put itself right.
 create or replace function public.me_self_tick(p_item uuid, p_done boolean) returns jsonb
 language plpgsql volatile security definer set search_path = public as $$
 declare
@@ -132,7 +137,9 @@ begin
   select (now() at time zone coalesce(h.timezone, 'UTC'))::date into v_today from public.household h where h.id = v_home;
   update public.self_items set done_on = case when coalesce(p_done, false) then v_today end
    where id = p_item and member_id = v_me and household_id = v_home;
-  if not found then return private.denied(); end if;
+  if not found then
+    return jsonb_build_object('ok', false, 'error', 'gone', 'message', 'That is no longer on your list.', 'items', private.self_list(v_me, v_home));
+  end if;
   return jsonb_build_object('ok', true, 'items', private.self_list(v_me, v_home));
 end $$;
 alter function public.me_self_tick(uuid, boolean) owner to app_rls;

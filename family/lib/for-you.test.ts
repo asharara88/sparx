@@ -6,7 +6,7 @@ test("suggestions are plain names of things: no amount, no time, no measure", as
   assert.ok(SUGGESTIONS.length <= MAX_ITEMS);
   for (const s of SUGGESTIONS) {
     assert.ok(s.length <= MAX_LABEL);
-    assert.doesNotMatch(s, /\d|minute|hour|daily|every|proper|enough|more|at least|should|must|!/i);
+    assert.doesNotMatch(s, /\d|minute|hour|daily|every|proper|enough|more|at least|should|must|sitting|hot|quiet|alone|!/i);
   }
   assert.equal(new Set(SUGGESTIONS.map((s) => s.toLowerCase())).size, SUGGESTIONS.length);
 });
@@ -14,5 +14,5 @@ test("suggestions are plain names of things: no amount, no time, no measure", as
 test("a suggestion already on the list is not offered again, whatever its case", async () => {
   const { unusedSuggestions, SUGGESTIONS } = await import("./for-you.ts");
   assert.deepEqual(unusedSuggestions([]), [...SUGGESTIONS]);
-  assert.deepEqual(unusedSuggestions([{ label: "a WALK" }, { label: " A rest " }, { label: "Read a page" }]), ["A shower", "A meal sitting down", "A chat with a friend"]);
+  assert.deepEqual(unusedSuggestions([{ label: "a WALK" }, { label: " A rest " }, { label: "Read a page" }]), ["A shower", "A cup of tea", "A chat with a friend"]);
 });
