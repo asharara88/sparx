@@ -1083,7 +1083,15 @@ today?*
   open overnight still shows yesterday. A thing removed on another phone leaves this one
   with "That is no longer on your list." A tick that could not be saved goes back to what
   the server last said (not to "the opposite"), with one red line, and the list is asked
-  for again: if the tick was saved after all, the line goes.
+  for again: if the tick was saved after all, the line goes. The one-at-a-time line is one
+  for the tab, not one per visit: if she leaves with a tick still on its way and comes
+  straight back, the new screen's read waits behind that tick and shows it.
+- **Focus follows her, never leads.** After a suggestion is added the next one takes the
+  focus, and Enter in the box leaves her in the box, but only when the focus was lost with
+  what she used. If she has moved on while the answer was on its way (typing her own words,
+  ticking a row) she is left there; a tap on "Add" does not put her back in the box (on a
+  phone that would bring the keyboard up over her list); at five, "Five is the most."
+  takes it.
 - **Hers alone.** One table with no grants; four functions that take no member id
   (`me_self`, `me_self_add`, `me_self_remove`, `me_self_tick`, migration 7080). The other
   parent cannot read or tick it, the audit log has no line of it, and an admin viewing the
@@ -1119,7 +1127,9 @@ once.
   name.", and one button, "Lovely". Confetti, as a medal has; none for someone who asked for
   less motion. Opening it is seeing it; the × is "not now" and marks nothing. Once open, the
   card stays until "Lovely" whatever Home is drawn with behind it (a save going out, a badge
-  that save wins, a cheer arriving): it is already marked seen, and it comes once. The line's
+  that save wins, a cheer arriving): it is already marked seen, and it comes once. The lines
+  keep their place behind it, so a cheer read earlier in the visit is not offered again when
+  it closes. The line's
   words are the whole announcement, so they are never cut: on a narrow phone the longer ones
   ("10 hours at the breast" at 320 px) take a second line inside the same line's height.
 - **A surprise, not a target.** Nothing is ever shown ahead of it: no "7 more to 1,000", no

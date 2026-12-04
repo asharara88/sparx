@@ -60,34 +60,41 @@ export function Celebration({
   const [held, setHeld] = useState<EffortMark | null>(null);
   const [doneId, setDoneId] = useState<string | null>(null);
   const heldWords = held ? markWords(held) : null;
-  if (held && heldWords) {
-    return (
-      <MarkCard
-        kind={held.kind}
-        value={held.value}
-        words={heldWords}
-        name={name}
-        onDone={() => {
-          setDoneId(markId(held));
-          setHeld(null);
-        }}
-      />
-    );
-  }
+  const card = held && heldWords ? { mark: held, words: heldWords } : null;
   // The one she has just closed can still be in the answer this page was drawn from.
   const waiting = mark && markId(mark) !== doneId ? mark : null;
-  // Keyed by what is new: a badge won while Home is open (a pump logged, the page refreshed) pops too.
-  return <Lines key={[...cheers.map((c) => c.id), ...fresh.map((f) => f.id)].join(",")} fresh={fresh} cheers={cheers} mark={waiting} today={today} timezone={timezone} onMark={setHeld} />;
+  return (
+    <>
+      {card && (
+        <MarkCard
+          kind={card.mark.kind}
+          value={card.mark.value}
+          words={card.words}
+          name={name}
+          onDone={() => {
+            setDoneId(markId(card.mark));
+            setHeld(null);
+          }}
+        />
+      )}
+      {/* The lines stay mounted behind the open card and draw nothing, so they keep their
+          place: a cheer read earlier in this visit is not offered again when the card closes.
+          Keyed by what is new: a badge won while Home is open (a pump logged, the page refreshed) pops too. */}
+      <Lines key={[...cheers.map((c) => c.id), ...fresh.map((f) => f.id)].join(",")} fresh={fresh} cheers={cheers} mark={waiting} quiet={!!card} today={today} timezone={timezone} onMark={setHeld} />
+    </>
+  );
 }
 
 /** The slim line: one at a time on the same spot, whatever waits. */
-function Lines({ fresh, cheers, mark, today, timezone, onMark }: { fresh: FreshBadge[]; cheers: Cheer[]; mark: EffortMark | null; today: string; timezone: string; onMark: (mark: EffortMark) => void }) {
+function Lines({ fresh, cheers, mark, quiet, today, timezone, onMark }: { fresh: FreshBadge[]; cheers: Cheer[]; mark: EffortMark | null; quiet: boolean; today: string; timezone: string; onMark: (mark: EffortMark) => void }) {
   // Cheers come first: a person said something, and that outranks a medal. One line at a
   // time on the same spot, so a cheer and a medal new together are never two lines.
   const [at, setAt] = useState(0);
   const [opened, setOpened] = useState(false);
   const [later, setLater] = useState(false);
   const notNow = useCallback(() => setLater(true), []);
+  // A round number's card is open over the screen: nothing else shows until it is closed.
+  if (quiet) return null;
   const cheer = cheers[at];
   if (cheer) {
     // "Not now", or left alone: every line steps aside for this visit. Nothing is marked, so it is all there next time.

@@ -8,6 +8,13 @@ import { Icon } from "./Icon";
 
 type Answer = { ok?: boolean; items?: SelfItem[] | null; message?: string } | null;
 
+// Everything this screen sends goes out one at a time, in the order she tapped. Every answer
+// carries the whole list as the server holds it, so each one is newer than the last and none
+// can land out of turn and leave the screen saying the opposite. The line is one for the tab,
+// not one per visit: a screen she left with a tick still on its way and the screen she comes
+// back to share it, so the new one's first read waits behind the old one's tick and shows it.
+let queue: Promise<unknown> = Promise.resolve();
+
 /**
  * For you (DESIGN.md, "For you"): her few things, a tick each, for today. A row is one tap
  * target: tap it and it is ticked at once (rule 9), the phone buzzes softly, and the server
@@ -26,11 +33,8 @@ export function ForYou({ initial }: { initial: SelfItem[] }) {
   const [startedEmpty] = useState(initial.length === 0);
   const chips = useRef<HTMLDivElement>(null);
   const box = useRef<HTMLInputElement>(null);
+  const full = useRef<HTMLParagraphElement>(null);
   const refocus = useRef<"chip" | "box" | null>(null);
-  // Everything this screen sends goes out one at a time, in the order she tapped. Every
-  // answer carries the whole list as the server holds it, so each one is newer than the last
-  // and none can land out of turn and leave the screen saying the opposite.
-  const queue = useRef<Promise<unknown>>(Promise.resolve());
   // Ticks tapped and not yet answered, by row: there the screen is ahead of the server.
   const waiting = useRef(new Map<string, number>());
   // The list as the server last gave it: what a row goes back to when a tick could not be saved.
@@ -43,11 +47,11 @@ export function ForYou({ initial }: { initial: SelfItem[] }) {
     setFailed(message);
   }, []);
 
-  const send = useCallback((fn: string, args: Record<string, unknown> = {}): Promise<Answer> => {
+  const send = useCallback((fn: string, args: Record<string, unknown> = {}, wait = 15_000): Promise<Answer> => {
     const run = async (): Promise<Answer> => {
       // A call that never comes back would hold up every tap behind it.
       const stop = new AbortController();
-      const timer = setTimeout(() => stop.abort(), 15_000);
+      const timer = setTimeout(() => stop.abort(), wait);
       try {
         const { data, error } = await supabaseBrowser().rpc(fn, args).abortSignal(stop.signal);
         return error ? null : (data as Answer);
@@ -57,8 +61,8 @@ export function ForYou({ initial }: { initial: SelfItem[] }) {
         clearTimeout(timer);
       }
     };
-    const next = queue.current.then(run);
-    queue.current = next;
+    const next = queue.then(run);
+    queue = next;
     return next;
   }, []);
 
@@ -68,9 +72,12 @@ export function ForYou({ initial }: { initial: SelfItem[] }) {
     setItems((now) => list.map((n) => (waiting.current.get(n.id) ? { ...n, done: now.find((i) => i.id === n.id)?.done ?? n.done } : n)));
   }, []);
 
-  /** Ask for the list again, quietly: if the read fails, the screen keeps what it has. */
+  /**
+   * Ask for the list again, quietly: if the read fails, the screen keeps what it has. It is
+   * given up on sooner than a tap is, since a tap made meanwhile waits behind it.
+   */
   const reread = useCallback(() => {
-    void send("me_self").then((res) => {
+    void send("me_self", {}, 8_000).then((res) => {
       if (res?.ok && res.items) settle(res.items);
     });
   }, [send, settle]);
@@ -89,12 +96,18 @@ export function ForYou({ initial }: { initial: SelfItem[] }) {
 
   // A suggestion she tapped is on the list now and gone from the picker: the next one takes
   // the focus, so a keyboard or a screen reader is not dropped at the top of the page. The
-  // box keeps it after her own words, if the first thing on a list redrew the picker under her.
+  // box keeps it after her own words, if the first thing on a list redrew the picker under
+  // her. Only when the focus was lost with what she used, or is still in the picker: if she
+  // has moved on while the answer was on its way (typing her own words, ticking a row), she
+  // is left where she is. At five the picker is gone, and the line that says so takes it.
   useEffect(() => {
     const to = refocus.current;
     refocus.current = null;
-    if (to === "chip") chips.current?.querySelector("button")?.focus();
-    else if (to === "box" && document.activeElement === document.body) box.current?.focus();
+    if (!to) return;
+    const at = document.activeElement;
+    const lost = !at || at === document.body;
+    if (!lost && !(to === "chip" && chips.current?.contains(at))) return;
+    ((to === "chip" && chips.current?.querySelector("button")) || box.current || full.current)?.focus();
   }, [items]);
 
   async function tick(item: SelfItem) {
@@ -136,12 +149,12 @@ export function ForYou({ initial }: { initial: SelfItem[] }) {
     return !!res?.ok;
   }
 
-  async function add(label: string, from: "box" | "chip") {
+  async function add(label: string, from: "box" | "chip", back = true) {
     if (!label.trim()) return;
     if (!(await change("me_self_add", { p_label: label }, "Could not add that. Try again."))) return;
     // Her own words are cleared only when they are what was added: a suggestion tapped while typing leaves them.
     if (from === "box") setWords("");
-    refocus.current = from;
+    refocus.current = back ? from : null;
   }
 
   const unused = unusedSuggestions(items);
@@ -161,7 +174,9 @@ export function ForYou({ initial }: { initial: SelfItem[] }) {
           className="flex gap-2"
           onSubmit={(e) => {
             e.preventDefault();
-            void add(words, "box");
+            // Enter on the keyboard leaves her in the box. A tap on Add does not put her back
+            // there: on a phone that would bring the keyboard up again over her list.
+            void add(words, "box", document.activeElement === box.current);
           }}
         >
           <input ref={box} className="input min-w-0 flex-1" value={words} onChange={(e) => setWords(e.target.value)} maxLength={MAX_LABEL} placeholder="Or your own words" aria-label="Your own words" enterKeyHint="done" />
@@ -171,7 +186,9 @@ export function ForYou({ initial }: { initial: SelfItem[] }) {
         </form>
       </>
     ) : (
-      <p className="muted text-sm">Five is the most. Remove one to add another.</p>
+      <p ref={full} tabIndex={-1} className="muted text-sm outline-none">
+        Five is the most. Remove one to add another.
+      </p>
     );
 
   return (
