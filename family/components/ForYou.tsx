@@ -152,8 +152,9 @@ export function ForYou({ initial }: { initial: SelfItem[] }) {
   async function add(label: string, from: "box" | "chip", back = true) {
     if (!label.trim()) return;
     if (!(await change("me_self_add", { p_label: label }, "Could not add that. Try again."))) return;
-    // Her own words are cleared only when they are what was added: a suggestion tapped while typing leaves them.
-    if (from === "box") setWords("");
+    // Her own words are cleared only when they are what was added: a suggestion tapped while
+    // typing leaves them, and so does anything she typed while the answer was on its way.
+    if (from === "box") setWords((now) => (now === label ? "" : now));
     refocus.current = back ? from : null;
   }
 
