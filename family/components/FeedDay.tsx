@@ -29,7 +29,8 @@ export function FeedDay({ summary, entries, dayStartMs, dayEndMs, timezone, nowI
   if (!c.show || (home && c.kind !== "next" && c.kind !== "day")) return null;
   const name = plan?.milk === "drink" ? "Milk today" : "Feeds today";
   if (section) {
-    const line = section.count && todayFeeds.length && c.line ? `${feedCount(todayFeeds.length)} · ${c.line}` : c.line;
+    // A day with no clock is headed by its sums: no count before "Last at 18:40.".
+    const line = section.count && c.kind !== "day" && todayFeeds.length && c.line ? `${feedCount(todayFeeds.length)} · ${c.line}` : c.line;
     return (
       <section className="card tint-feed flex flex-col gap-1" aria-label={name}>
         <p className="card-head">{c.headline}</p>

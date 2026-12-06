@@ -541,7 +541,7 @@ export function LanaNow({
           rows, so the line under each name fits instead of being cut to "2 h 41 min ago · 13…". */}
       {section === "feed" && feedEntry && (
         <div className="card tint-feed flex flex-col gap-3" role="group" aria-label="Feeding now">
-          <button type="button" className="now-open" onClick={() => openSheet("feed")} disabled={!canAdd} aria-label={`${feedSub}. Open the feed sheet`}>
+          <button type="button" className="now-open" onClick={() => openSheet("feed")} disabled={!canAdd} aria-label={`${feedSub} · ${elapsed(feedEntry.occurred_at)}, since ${fmtTime(feedEntry.occurred_at, timezone)}. Open the feed sheet`}>
             <span className="flex items-baseline justify-between gap-2">
               <span className="text-[0.95rem] font-bold">
                 <span className="live-dot" aria-hidden="true" />

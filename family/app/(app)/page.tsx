@@ -266,7 +266,8 @@ export default async function HomePage() {
   const napWatch = !!nap && !nap.asleepSince && nap.at != null && nap.awakeMin <= (stage?.limits.awakeKnownMin ?? 12 * 60);
   // What the state card says, worked out as HomeState does on the phone. While it speaks of sleep
   // (asleep, the window, awake since), Sleep today below drops its headline: the same time, said
-  // once (Home A, 6 December). While a feed runs, or with nothing to say, the headline stays.
+  // once (Home A, 6 December). While a feed runs, or with nothing to say, the headline stays. On
+  // the phone the headline then follows the card itself (lib/home-card.ts), with no signal too.
   const sleepCard: { kind: string } =
     summary && summary.ok
       ? topCard({
@@ -313,7 +314,7 @@ export default async function HomePage() {
     <div key="n2">{mamaAway ? alerts.countdown : null}</div>,
     <div key="n3">
       {feedDue && !feeding && !(gapSaid && tip?.level === "red") && (
-        <DueNotice fromMs={Date.parse(feedDue)} className="notice tint-feed" href="/baby/feed">
+        <DueNotice fromMs={Date.parse(feedDue)} nowMs={now.getTime()} className="notice tint-feed" href="/baby/feed">
           <b>Feed due now</b>
           {lastFeedAt ? ` · last ${fmtWhen(lastFeedAt, tz, now)}` : ""}
         </DueNotice>
@@ -406,7 +407,7 @@ export default async function HomePage() {
       <LogMenu subjectId={summary.subject.id} types={summary.types} timezone={tz} day={today} isToday entries={week} todayEntries={recent.filter((e) => Date.parse(e.occurred_at) >= dayStart)} feedIntervalMin={stage ? feedGapFor(stage, summary.types.find((t) => t.id === "lana.feed")?.due_after_min) : 180} milkClock={plan.milkClock} solids={stage?.solids ?? false} plan={plan} />
     </div>
     <section id="today" aria-label="Today in detail" className="flex scroll-mt-4 flex-col gap-4">
-      <SleepDay entries={week} day={today} timezone={tz} nowIso={now.toISOString()} night={nightWindow(summary.subject.settings)} usualNaps={plan.usualNaps ?? stage?.naps ?? null} sums="short" since={false} headline={sleepCard.kind === "feeding" || sleepCard.kind === "nothing"} href="/baby/sleep" />
+      <SleepDay entries={week} day={today} timezone={tz} nowIso={now.toISOString()} night={nightWindow(summary.subject.settings)} usualNaps={plan.usualNaps ?? stage?.naps ?? null} sums="short" since={false} homeCard={sleepCard.kind} href="/baby/sleep" />
       <FeedDay summary={summary} entries={week} dayStartMs={dayStart} dayEndMs={dayEnd} timezone={tz} nowIso={now.toISOString()} today={today} href="/baby/feed" plan={plan} usual={false} home />
       {showFood && stage && <FoodDay meals={meals} dayStartMs={dayStart} dayEndMs={dayEnd} stage={stage} timezone={tz} short />}
       {showPump && <PumpDashboard pumps={pumps} milk={milkOk} target={me.household.milk_target_ml ?? 400} days={pumpDays} today={today} hourOfDay={hour} />}

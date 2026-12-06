@@ -48,6 +48,11 @@ function cardOnMain(c: CardIn): Omit<FeedCardText, "kind"> {
   if (!isToddler(c.ageDays)) {
     const due = c.nextDue;
     const norms = c.ageDays == null ? null : normsForAge(c.ageDays).feeds;
+    // Changed on purpose (Home A's review, 6 December): fed, with no due time, a baby's card is a
+    // day's, not "No feed logged yet". Every other case is as on main.
+    if (!c.feeding && !due && c.lastFeedAt) {
+      return { show: true, headline: parts || "None today", line: parts ? `Last at ${fmtTime(c.lastFeedAt, c.tz)}.` : `Last: ${dayWord(c.lastFeedAt, c.today, c.tz)} ${fmtTime(c.lastFeedAt, c.tz)}.`, usual: norms ? `Usual at this age: ${norms.low} to ${norms.high} feeds a day.` : null };
+    }
     return {
       show: true,
       headline: c.feeding ? "Feeding now" : due ? (Date.parse(due) <= c.now ? "Feed due now" : `Next feed about ${fmtTime(due, c.tz)}`) : "No feed logged yet",
@@ -150,6 +155,18 @@ test("feedCard's kind names its headline: Home draws the card only for the next 
     seen.add(c.kind);
   }
   assert.deepEqual([...seen].sort(), ["day", "due", "feeding", "next", "none"]);
+});
+
+test("a baby fed today with no due time (the Feed reminder off) is a day Home draws, not \"No feed logged yet\"", () => {
+  const baby = (over: Partial<CardIn>) => feedCard({ ageDays: 120, feeding: false, nextDue: null, todayFeeds: [], lastFeedAt: null, today: TODAY, tz: TZ, now: NOW, ...over });
+  const fed = baby({ todayFeeds: [b180, { payload: { method: "Breast" } }], lastFeedAt: iso(at(0, "07:00")) });
+  assert.equal(fed.kind, "day");
+  assert.equal(fed.headline, "180 ml in 1 bottle · 1 breastfeed");
+  assert.equal(fed.line, "Last at 07:00.");
+  const yesterday = baby({ lastFeedAt: iso(at(-1, "18:40")) });
+  assert.deepEqual([yesterday.kind, yesterday.headline, yesterday.line], ["day", "None today", "Last: yesterday 18:40."]);
+  // Never fed: still none, and Home leaves it out (the Feed row says so).
+  assert.deepEqual([baby({}).kind, baby({}).headline], ["none", "No feed logged yet"]);
 });
 
 const card = (over: Partial<CardIn>) => feedCard({ ageDays: 380, feeding: false, nextDue: null, todayFeeds: [], lastFeedAt: iso(at(0, "07:00")), today: TODAY, tz: TZ, now: NOW, ...over });

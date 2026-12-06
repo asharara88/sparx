@@ -379,10 +379,12 @@ bottom bar as a grid of tiles.
    **Each fact keeps one place** (Mido's pick, 6 December, "Say it once"): while the state
    card speaks of sleep (asleep, the window, awake since), Sleep today has no headline: the
    card says the same time ("Nap since 13:26" under "Asleep 12 min, since 13:26"); while a
-   feed runs, or the card has nothing to say, the headline stays. Its line no longer counts
-   the naps ("3 naps": the strip does). Feeds today is drawn only while it says what nothing
-   above does: "Next feed about 16:20", or a toddler's day ("180 ml in 1 bottle", "None
-   today"); while a feed runs or is due, or none was ever logged, it leaves (the state card,
+   feed runs, or the card has nothing to say, the headline stays. The phone keeps the two in
+   step: a feed started with no signal turns the card and brings the headline back at once
+   (`lib/home-card.ts`). Its line no longer counts the naps ("3 naps": the strip does). Feeds
+   today is drawn only while it says what nothing above does: "Next feed about 16:20", or a
+   day with no clock ("180 ml in 1 bottle", "None today": a toddler's, or a baby's whose Feed
+   reminder is switched off); while a feed runs or is due, or none was ever logged, it leaves (the state card,
    the due line, the Feed row and the strip say it), and stays whole on Feeds. Food today is
    the short form: the count and a reaction ("1 meal", "Rash after egg, Friday"); what is
    usual, the week's new foods and its allergens are on Meals, whose card keeps them. This
