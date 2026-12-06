@@ -288,6 +288,9 @@ bottom bar as a grid of tiles.
    SweetSpot): "Next nap" or "Bedtime", how long she has been awake, the window as
    "11:20 – 11:50" (the forecast ± 15 minutes, on five-minute marks), a bar filling towards
    it, and one line: "In 25 min. Start winding down.", "Now.", or "Past the window by 20 min".
+   "Start winding down" is said only in the last half hour before the window (6 December,
+   `WIND_DOWN_MIN`): an hour ahead it read as an order given too soon, so the line is plain
+   "In 56 min." until then.
    Over an hour past it a nap was most likely not logged, so the card says when she last
    woke instead. Asleep: "Asleep 42 min, since 13:10". Feeding: "Feeding 9 min, since
    14:16". A running timer has a dot beside its word and, at the foot of the card, "All
@@ -321,7 +324,9 @@ bottom bar as a grid of tiles.
    sheet over Home (`NowMore`, 24 November; "+2" was a link to the child's screen, which did
    not show the two things it counted); never a link on a line of its own.
    The guide's most pressing tip is a candidate: a red one right after an overdue vaccine, a
-   yellow one after "feed due". The nap is no longer a notice: the card says it.
+   yellow one after "feed due". The nap is no longer a notice: the card says it. "Feed due
+   now" and the feed-gap tip ("Last feed 4 h ago") say one fact: whichever leads is shown and
+   counted, and the other is neither, so **More** never lists it twice (6 December).
    From 12 months there is no "feed due" and no guide tip (the guide is silent: no usual
    number of feeds or diapers to hold the day against). A toddler's slot keeps rule 3's order
    without them: an overdue vaccine first, then the plan or the handover, entries to check and
@@ -343,7 +348,9 @@ bottom bar as a grid of tiles.
    the child: Meal once she eats, from 24 weeks; before that Pump while the parent who pumps
    still does (a pump in the last two weeks), else Medicine; `lib/stage.ts` decides). Each
    row: the tinted icon, the name, one line under it ("40 min ago · 90 ml"), and the round
-   button on the right; a running timer tints its row and puts a dot before its line. The
+   button on the right; a running timer tints its row and puts a dot before its line. A
+   running feed's line is "Feeding, left": the card above has the running time (6 December;
+   it read "Feeding, left · 12 min", the third place the feed was said). The
    button's look says what a tap does (24 November: one solid ▶ used to start sleep at once
    and open a sheet for a feed): **solid rose ▶** starts the Sleep timer at once, the **dark
    ■** stops a running timer at once, a **soft ＋** opens the row's sheet (Feed, Diaper, the
@@ -365,10 +372,23 @@ bottom bar as a grid of tiles.
    then Note (only where the Note type is on), as rows that open their screens. A row is
    swapped, never added: four rows, or three in a home that logs neither and has no Note.
 6. **Below the log card** (`#today`, Mido, 7 November: Home and the dashboard are one): Sleep
-   today (the bar from midnight and one short line, "up at 06:10 · 3 naps", which left the
-   strip on 24 November), Feeds today (when the next is due and what went in; what is usual
-   at her age is on the Feeds section), Food today once she eats, and pumping for the member
-   who breastfeeds and admins while it goes on.
+   today (the bar from midnight and one short line, "up at 06:10", which left the strip on 24
+   November), Feeds today (when the next is due and what went in; what is usual at her age is
+   on the Feeds section), Food today once she eats, and pumping for the member who breastfeeds
+   and admins while it goes on.
+   **Each fact keeps one place** (Mido's pick, 6 December, "Say it once"): while the state
+   card speaks of sleep (asleep, the window, awake since), Sleep today has no headline: the
+   card says the same time ("Nap since 13:26" under "Asleep 12 min, since 13:26"); while a
+   feed runs, or the card has nothing to say, the headline stays. Its line no longer counts
+   the naps ("3 naps": the strip does). Feeds today is drawn only while it says what nothing
+   above does: "Next feed about 16:20", or a toddler's day ("180 ml in 1 bottle", "None
+   today"); while a feed runs or is due, or none was ever logged, it leaves (the state card,
+   the due line, the Feed row and the strip say it), and stays whole on Feeds. Food today is
+   the short form: the count and a reaction ("1 meal", "Rash after egg, Friday"); what is
+   usual, the week's new foods and its allergens are on Meals, whose card keeps them. This
+   bends two earlier calls on purpose: Home's half of "Home and the dashboard are one" loses
+   Feeds today while a feed is due or running, and Home's Food card is no longer Meals' card
+   without its title.
    From 12 months Feeds today shows only when a milk feed was logged in the last 7 days
    (`feedCard` in `lib/logged.ts`), and says no time and no usual number: "Feeding now"; fed
    today, the day's sum ("180 ml in 1 bottle", "2 breastfeeds") over "Last at 18:40."; none
@@ -959,7 +979,9 @@ First among Home's day cards and under the Today tab's day strip, a `SleepDay` c
 from midnight to midnight with the night she woke from, each nap and a mark at now, then
 "up at 07:10 · 2 naps, 1 h 30 min · night 11 h 40 min". Home's state card says "up since
 07:10" beside the next-nap window and "since 07:10" under "Awake for", so the morning wake
-Dana taps is read back on both screens (Mido, 4 November).
+Dana taps is read back on both screens (Mido, 4 November). On Home the card has no headline
+while the state card above speaks of sleep, and its line is "up at 07:10" alone (6 December):
+06:10 is still read back, once.
 
 ### Achievements (`/achievements`, More → Family)
 

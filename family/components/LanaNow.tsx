@@ -387,7 +387,8 @@ export function LanaNow({
   const lastFeed = lastOf(feedType?.id);
   const feedSub =
     state.kind === "feeding"
-      ? `Feeding${state.side ? `, ${state.side.toLowerCase()}` : ""} · ${elapsed(state.entry.occurred_at)}`
+      ? // The card above has the running time (Home A, 6 December): the row keeps the word and the side.
+        `Feeding${state.side ? `, ${state.side.toLowerCase()}` : ""}`
       : lastFeed && ago(feedType?.id, "") !== ""
         ? `${ago(feedType?.id, "")} · ${lastFeed.payload.method === "Bottle" ? (lastFeed.payload.amount_ml ? `${lastFeed.payload.amount_ml} ml` : "bottle") : lastFeed.payload.side ? String(lastFeed.payload.side).toLowerCase() : "breast"}`
         : breastfeeds ? "Breast or bottle" : "Bottle";

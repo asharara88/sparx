@@ -429,9 +429,9 @@ test("the Feeds card from 12 months: the day's sum and the last time; never 'yet
 
 test("the Feeds card for a baby, as on main", () => {
   const now = msOf(at(0, "13:00"));
-  assert.deepEqual(card({ ageDays: 365, now, nextDue: iso(at(0, "12:30")) }), { show: true, headline: "Feed due now", line: "Nothing yet today.", usual: "Usual at this age: 4 to 6 feeds a day." });
+  assert.deepEqual(card({ ageDays: 365, now, nextDue: iso(at(0, "12:30")) }), { show: true, headline: "Feed due now", line: "Nothing yet today.", usual: "Usual at this age: 4 to 6 feeds a day.", kind: "due" });
   assert.equal(card({ ageDays: 165, now, nextDue: iso(at(0, "15:10")) }).headline, "Next feed about 15:10");
-  assert.deepEqual(card({ ageDays: null, now, todayFeeds: [{ payload: { method: "Bottle", amount_ml: 120 } }] }), { show: true, headline: "No feed logged yet", line: "120 ml in 1 bottle", usual: null });
+  assert.deepEqual(card({ ageDays: null, now, todayFeeds: [{ payload: { method: "Bottle", amount_ml: 120 } }] }), { show: true, headline: "No feed logged yet", line: "120 ml in 1 bottle", usual: null, kind: "none" });
   assert.equal(card({ ageDays: 365, now, feeding: true }).headline, "Feeding now");
 });
 
