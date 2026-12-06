@@ -58,7 +58,7 @@ fit in two; a reference page that is longer is split into rows that open their o
 | Pattern | Use it for | Instead of |
 |---|---|---|
 | **List rows** (`.row` in a white group) | Entries, bottles, people, measures, settings, any set of like things | A card per item; a table; a grid of tiles |
-| **Sheet** (slides up from the bottom) | Logging, editing, choosing; anything with options and a Save | A new page; a form in the middle of a screen |
+| **Sheet** (slides up from the bottom) | Logging, editing, choosing; anything with options and a Save. A tap refused in a sheet says why inside it, under what was tapped: the sheet covers the screen's own notice | A new page; a form in the middle of a screen |
 | **Segmented control** | Two or three views of the same thing (Breast / Bottle, Today / Week) | Tabs that scroll sideways; a row of chips |
 | **One bottom button** | The screen's main action | Buttons scattered through the page |
 | **Stat strip** | Two to four numbers in one white bar, each a value over one word; one number alone is not a strip | A grid of number cards |

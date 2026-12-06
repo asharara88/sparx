@@ -132,6 +132,15 @@ export function LanaNow({
   const [when, setWhen] = useState<When>(NOW);
   // The sheet a tile opened (feed, diaper, pump, or a sleep from earlier); closes when the tap saves.
   const [sheet, setSheet] = useState<"feed" | "diaper" | "pump" | "sleep" | "meal" | null>(null);
+  // The sheet a refused tap was made in: the sheet covers the notice above the buttons (on Feeds,
+  // Sleep and Meals, the bar), so the refusal says why inside it, under what was tapped.
+  const [refusedIn, setRefusedIn] = useState<typeof sheet>(null);
+  // The sheet open right now, for a refusal that arrives after a sheet was opened or closed while its
+  // tap was out (the rows and Earlier never wait): it is said in whatever covers the notice then.
+  const openNow = useRef<typeof sheet>(null);
+  useEffect(() => {
+    openNow.current = sheet;
+  }, [sheet]);
   // The Meal sheet: what was eaten, how much, and whether it was new or held an allergen.
   const [meal, setMeal] = useState<{ food: string; amount: string | null; isNew: boolean; allergen: string; reaction: string }>({ food: "", amount: null, isNew: false, allergen: "None", reaction: "None" });
   // The time last used for an entry from earlier: the next sheet opened within a minute
@@ -262,6 +271,7 @@ export function LanaNow({
     setMsg(null);
     setTick(null);
     setUndo(null);
+    setRefusedIn(null);
     queuedRef.current = false;
     afterRef.current = null;
     // Alone: no other tap in flight when this one started or while it ran.
@@ -289,6 +299,9 @@ export function LanaNow({
       // the tick after this one cleared it, and a refusal must never stand beside a tick.
       setTick(null);
       setMsg(e instanceof Error ? e.message : "Could not save.");
+      setRefusedIn(openNow.current);
+      // One alert at a time: a refused "Log anyway" takes the overlap card with it, and the times come back.
+      setClash(null);
     } finally {
       flight.current -= 1;
       setInFlight((n) => n - 1);
@@ -326,6 +339,7 @@ export function LanaNow({
     setWhen(recallWhen(lastEarlier.current, Date.now()));
     setClash(null);
     setWhenBad(false);
+    setRefusedIn(null);
     setSheet(k);
   };
   // Closing a sheet without saving drops a "when" picked inside it, so the next one-tap
@@ -336,6 +350,9 @@ export function LanaNow({
     setClash(null);
     setWokeTyped(null);
     setWhenBad(false);
+    // A refusal said in the sheet goes with it; one from a tap outside stays where it was said.
+    if (sheet && refusedIn === sheet) setMsg(null);
+    setRefusedIn(null);
   };
   // A time typed in When that is incomplete or refused holds every button that would save.
   const [whenBad, setWhenBad] = useState(false);
@@ -360,7 +377,14 @@ export function LanaNow({
     const to = lastedMin == null ? now.getTime() : from + lastedMin * 60_000;
     // Checked against what this phone has seen, taps still on their way to the server included.
     const other = anyway ? null : overlappingSleep(seen, from, to, now.getTime(), sleepType?.id);
-    if (other) return setClash({ entry: other, lastedMin });
+    if (other) {
+      // A fresh overlap card replaces a refusal standing in the sheet: one alert at a time.
+      if (refusedIn) {
+        setMsg(null);
+        setRefusedIn(null);
+      }
+      return setClash({ entry: other, lastedMin });
+    }
     const endIso = lastedMin == null ? null : new Date(to).toISOString();
     return run(
       endIso ? `Sleep ${fmtTime(whenIso, timezone)} to ${fmtTime(endIso, timezone)} saved.` : `Asleep since ${fmtTime(whenIso, timezone)}.`,
@@ -534,13 +558,16 @@ export function LanaNow({
   // thumb"): the screen reads the day from the top, and the action sits where the thumb is.
   // "Saved" and Undo show just above the buttons. The sheets open over the screen as on Home.
   const held = section === "feed" || section === "sleep" || section === "meal";
+  // A refusal from a tap in the open sheet, said there and not under it.
+  const refusal = sheet && refusedIn === sheet ? msg : null;
   // A running feed the day's list does not show (begun before midnight, or still on this phone)
   // says when it began on the bar; otherwise the list's row says it, and the bar the running time.
   const feedListed = !!feedEntry && !feedEntry.id.startsWith(QUEUED_ID_PREFIX) && ymdInZone(new Date(feedEntry.occurred_at), timezone) === ymdInZone(now, timezone);
   return (
     <section className={held ? "bottom-action flex flex-col gap-2" : "flex flex-col gap-3"} aria-live="polite">
-      {msg && (
-        <div role="status" className="notice notice-ok flex items-center gap-3 text-sm">
+      {msg && !refusal && (
+        // A refusal is amber, as in a sheet: green is only for a save (rule 7). run() sets the tick on every save.
+        <div role={tick == null ? "alert" : "status"} className={`notice ${tick == null ? "notice-warn" : "notice-ok"} flex items-center gap-3 text-sm`}>
           {tick != null && <SavedTick key={tick} />}
           <span className="flex-1">{msg}</span>
           {undo && (
@@ -729,7 +756,8 @@ export function LanaNow({
                         if (saved.status === "saved" && from) {
                           const r = await rpc("milk_consume", { p_ml: ml, p_note: null, p_location: from });
                           const short = shortLine(from, Number((r as { short_ml?: number }).short_ml ?? 0));
-                          if (short) setMsg(`Bottle ${ml} ml saved. ${short}`);
+                          // Said after "saved" by run(), as the pump's fridge line (a message set here was overwritten).
+                          if (short) afterRef.current = short;
                         }
                       })
                     }
@@ -740,6 +768,7 @@ export function LanaNow({
               </div>
             </div>
           )}
+          {refusal && <Refused msg={refusal} />}
           <RecentList title="Recent feeds" items={recentOf(feedType?.id)} timezone={timezone} describe={feedWords} onOpen={(e) => { closeSheet(); setEditing(e); }} />
         </Sheet>
       )}
@@ -755,6 +784,7 @@ export function LanaNow({
               </button>
             ))}
           </div>
+          {refusal && <Refused msg={refusal} />}
         </Sheet>
       )}
       {sheet === "meal" && mealType && (
@@ -766,6 +796,7 @@ export function LanaNow({
                 setMeal({ food: "", amount: null, isNew: false, allergen: "None", reaction: "None" });
               })
             } />
+          {refusal && <Refused msg={refusal} />}
         </Sheet>
       )}
       {sheet === "pump" && pumpType && (
@@ -799,11 +830,13 @@ export function LanaNow({
               </button>
             ))}
           </div>
+          {refusal && <Refused msg={refusal} />}
         </Sheet>
       )}
       {sheet === "sleep" && (
         <BaseSheet title="Sleep" onClose={closeSheet}>
           {sleepBody(false, section !== "sleep")}
+          {refusal && <Refused msg={refusal} />}
           <RecentList title="Recent sleeps" items={recentOf(sleepType?.id)} timezone={timezone} describe={sleepWords} onOpen={(e) => { closeSheet(); setEditing(e); }} />
         </BaseSheet>
       )}
@@ -877,6 +910,18 @@ function Row({ tint, icon, label, sub, live = false, disabled, onOpen, href, act
         </button>
       )}
     </li>
+  );
+}
+
+/** A tap refused inside a sheet: why, under what was tapped, brought into view wherever the
+ *  sheet was scrolled to (DESIGN.md, rule 9, and "A refusal is brought into view"). */
+function Refused({ msg }: { msg: string }) {
+  const at = useRef<HTMLParagraphElement>(null);
+  useEffect(() => at.current?.scrollIntoView({ block: "nearest" }), [msg]);
+  return (
+    <p ref={at} role="alert" className="notice notice-warn text-sm">
+      {msg}
+    </p>
   );
 }
 
