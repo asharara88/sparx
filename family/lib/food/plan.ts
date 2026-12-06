@@ -185,6 +185,34 @@ export function withMeal(day: PlanDay, row: number, meal: PlanMeal | null): Plan
   return meals.filter((m): m is PlanMeal => m !== null);
 }
 
+/** A day's meals as its rows hold them, top to bottom: what the day's sheet and "Fill the week" build a save from. */
+export function rowMeals(day: PlanDay): PlanMeal[] {
+  return day.rows.map((r) => r.meal).filter((m): m is PlanMeal => m !== null);
+}
+
+/** The same planned meal: the same food, idea, allergen and meal word (spaces at either end aside, as the database trims them). */
+const sameMeal = (a: PlanMeal, b: PlanMeal) =>
+  a.food.trim() === b.food.trim() && (a.recipe ?? null) === (b.recipe ?? null) && (a.allergen?.trim() ?? null) === (b.allergen?.trim() ?? null) && (a.which ?? null) === (b.which ?? null);
+
+/**
+ * The days of `seen` that `plan` no longer holds as they were seen, each with its meals as
+ * `plan` holds them now (in row order): what the other parent changed since a page drew them.
+ * `seen` is each day's meals as the page showed them (`rowMeals`), laid out with the same
+ * `today`, `perDay` and `toddler`, and `plan` is read with the same `recipeRows`, so a row the
+ * page did not show is not compared. A day outside the week reads as empty. Empty when every
+ * day is as it was seen: only then may a save built from the page's days be sent, since it
+ * replaces them whole.
+ */
+export function changedDays(plan: MealPlan, today: string, perDay: number, toddler: boolean, seen: Record<string, PlanMeal[]>): Record<string, PlanMeal[]> {
+  const week = new Map(planWeek(plan, today, perDay, toddler).map((d) => [d.date, rowMeals(d)]));
+  const changed: Record<string, PlanMeal[]> = {};
+  for (const [date, was] of Object.entries(seen)) {
+    const now = week.get(date) ?? [];
+    if (now.length !== was.length || now.some((m, i) => !sameMeal(m, was[i]))) changed[date] = now;
+  }
+  return changed;
+}
+
 /** One meal proposed for an empty row (lib/food/guide.ts `fillWeek`): the day and row it would fill, and why ("new" to her log, an allergen "kept" in, or a food again). */
 export type Proposal = { date: string; row: number; meal: PlanMeal; tag: "new" | "kept" | null };
 

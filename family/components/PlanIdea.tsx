@@ -2,15 +2,14 @@
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { dayLabel } from "@/lib/by-day";
-import { ideaDays, ideaOnto, readPlan, type IdeaDay, type PlanMeal } from "@/lib/food/plan";
+import { ideaDays, ideaOnto, type IdeaDay, type PlanMeal } from "@/lib/food/plan";
+import { planNow } from "@/lib/meal-plan-now";
 import { supabaseBrowser } from "@/lib/supabase/client";
 import { Sheet } from "./Sheet";
 
 const NOT_SAVED = "Could not save the plan. Try again.";
 /** The day tapped does not take the idea any more: since the page opened it took the idea, or filled up. */
 const CHANGED = "That day changed. Pick again.";
-/** The longest a tap waits for the plan to be read, ms. Slower, it says it could not save and saves nothing. */
-const READ_MS = 10_000;
 
 /**
  * "Plan it", on an idea's page, for a parent: one button that opens the plan's seven days.
@@ -25,7 +24,7 @@ const READ_MS = 10_000;
  * meals the day holds in that reading: what the other parent planned there since the page
  * opened stays. The tapped day reads "Checking…" meanwhile, then "Saving…". If the day now
  * holds the idea or is full, nothing is saved, the sheet says the day changed and lists the
- * days as just read. If the reading fails, or has not answered within READ_MS, nothing is
+ * days as just read. If the reading fails, or has not answered within 10 seconds (lib/meal-plan-now.ts), nothing is
  * saved and the sheet says so: nothing is ever saved from the page's own days. The seven days
  * stay the ones the page was made for (its date, from the server): past the home's midnight a
  * tap on the day that was today is refused by the database, in its own words.
@@ -77,28 +76,8 @@ export function PlanIdea({
 
   /** The seven days as the database holds them now; null when the plan could not be read, not in time, or is not this child's. */
   async function readDays(): Promise<IdeaDay[] | null> {
-    const stop = new AbortController();
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    // The timer answers by itself: the client may wait on its sign-in before the request even leaves.
-    const late = new Promise<null>((done) => {
-      timer = setTimeout(() => {
-        stop.abort();
-        done(null);
-      }, READ_MS);
-    });
-    const reading = (async () => {
-      try {
-        const { data, error } = await supabaseBrowser().from("care_subjects").select("id, settings").eq("id", subjectId).limit(1).abortSignal(stop.signal);
-        const row = (data as { id: string; settings: unknown }[] | null)?.[0];
-        if (error || !row || row.id !== subjectId) return null;
-        return ideaDays(readPlan(row.settings, today, { recipeRows: true }), today, perDay, toddler, meal);
-      } catch {
-        return null;
-      }
-    })();
-    const out = await Promise.race([reading, late]);
-    clearTimeout(timer);
-    return out;
+    const now = await planNow(subjectId, today, true);
+    return now && ideaDays(now, today, perDay, toddler, meal);
   }
 
   async function plan(date: string) {

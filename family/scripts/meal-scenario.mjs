@@ -2,7 +2,9 @@
 // her logs from the plan, and her foods say what the log holds. In Lana's demo home, as Mido (a
 // parent) and Luda (a carer who may log): "This week's plan", Meals and "Lana's foods". The
 // Calendar says the same week (`calendarSync`): after a parent plans a day, as the carer, and
-// after a parent clears one. Every check prints a line; the script exits 1 if one fails.
+// after a parent clears one. Last, two parents and one day: the other parent plans it after the
+// page opened, and a tap reads the plan first and saves nothing over her meal. Every check prints
+// a line; the script exits 1 if one fails.
 //
 // Screenshot mode (root CLAUDE.md, "The app") against a production build, where taps work, on a
 // throwaway copy of the demo database (the stub, the migrations, 01_test_household.sql and
@@ -31,6 +33,7 @@ const out = process.env.SCENARIO_OUT ?? "/tmp/meal-scenario";
 // The demo home (supabase/tests/01_test_household.sql): a member's id is also the account's.
 const MIDO = "00000000-0000-4000-8000-000000000001"; // a parent: an admin of the home
 const LUDA = "00000000-0000-4000-8000-000000000004"; // a family carer on the normal screen: may log, may not change the plan
+const DANA = "00000000-0000-4000-8000-000000000002"; // the other parent, on her own phone (her saves go straight to the database here)
 const LANA = "00000000-0000-4000-8000-00000000a001";
 mkdirSync(out, { recursive: true });
 
@@ -45,6 +48,21 @@ const lit = (v) => (v === null || v === undefined ? "null" : typeof v === "numbe
 function rpc(as, fn, args) {
   const named = Object.entries(args ?? {}).map(([k, v]) => `${k} => ${lit(v)}`).join(", ");
   return psql(`\\set QUIET on\n\\o /dev/null\nselect set_config('request.jwt.claims', '{"sub":"${as}","role":"authenticated"}', false);\nset role authenticated;\n\\o\nselect coalesce(to_jsonb(public.${fn}(${named})), 'null'::jsonb)::text;\n`).trim().split("\n").pop();
+}
+/** A select from the phone, as PostgREST would answer it for the member (row security on): the columns asked, `col=eq.value` filters, and a limit. Only what the plan's saves send first. */
+function select(as, table, params) {
+  const cols = params.get("select") ?? "*";
+  if (!/^[\w,]+$/.test(cols) && cols !== "*") throw new Error(`select: columns ${cols}`);
+  const where = [];
+  let limit = "";
+  for (const [k, v] of params) {
+    if (k === "select") continue;
+    if (k === "limit" && /^\d+$/.test(v)) limit = ` limit ${v}`;
+    else if (/^\w+$/.test(k) && v.startsWith("eq.")) where.push(`${k}::text = '${v.slice(3).replace(/'/g, "''")}'`);
+    else throw new Error(`select: ${k}=${v}`);
+  }
+  const sql = `select coalesce(json_agg(t), '[]'::json)::text from (select ${cols} from public.${table}${where.length ? ` where ${where.join(" and ")}` : ""}${limit}) t;`;
+  return psql(`\\set QUIET on\n\\o /dev/null\nselect set_config('request.jwt.claims', '{"sub":"${as}","role":"authenticated"}', false);\nset role authenticated;\n\\o\n${sql}\n`).trim().split("\n").pop();
 }
 
 // ---- What the database holds (read as the owner: the checks' own eyes, not a member's).
@@ -108,8 +126,21 @@ async function phone(as, who) {
   const ctx = await b.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, timezoneId: tz });
   await ctx.addCookies([{ name: "shot_as", value: as, domain: new URL(base).hostname, path: "/" }]);
   const calls = [];
+  // For this phone alone: calls that fail as on a network that leads nowhere.
+  const down = new Set();
   await ctx.route("https://example.supabase.co/**", async (route) => {
-    const m = new URL(route.request().url()).pathname.match(/^\/rest\/v1\/rpc\/(\w+)$/);
+    const url = new URL(route.request().url());
+    // The one table the app reads from the phone here: the child's row, which a save on the plan reads first.
+    if (url.pathname === "/rest/v1/care_subjects" && route.request().method() === "GET") {
+      if (down.has("care_subjects")) return route.abort("failed");
+      calls.push({ fn: "care_subjects", args: Object.fromEntries(url.searchParams) });
+      try {
+        return route.fulfill({ status: 200, contentType: "application/json", body: select(as, "care_subjects", url.searchParams) });
+      } catch (e) {
+        return route.fulfill({ status: 400, contentType: "application/json", body: JSON.stringify({ message: String(e.stderr ?? e) }) });
+      }
+    }
+    const m = url.pathname.match(/^\/rest\/v1\/rpc\/(\w+)$/);
     if (!m) return route.fulfill({ status: 200, contentType: "application/json", body: "{}" });
     try {
       const args = route.request().postDataJSON();
@@ -121,7 +152,7 @@ async function phone(as, who) {
   });
   const p = await ctx.newPage();
   p.on("pageerror", (e) => errs.push(`${who}, ${new URL(p.url()).pathname}: ${e.message}`));
-  return { p, ctx, calls };
+  return { p, ctx, calls, down };
 }
 const go = (p, route) => p.goto(base + route, { waitUntil: "networkidle", timeout: 60_000 });
 const shot = (p, name) => p.screenshot({ path: `${out}/${String(++n).padStart(2, "0")}-${name}.png`, fullPage: true });
@@ -379,6 +410,45 @@ for (const [left, row, what] of [["Lentils", `${D2} Lentils`, `a parent clears B
   const stored = await until(() => foods(d2), (f) => f === left);
   check(rows[2]?.text === row && stored === left, what, { row: rows[2], stored: plan()[d2] });
   await calendarSync(mido.p, `Mido, after clearing ${left ? "Banana from " : ""}${D2}`, left ? "calendar-cleared-meal" : "calendar-cleared-day", { [d2]: left ? [left] : null });
+}
+
+// ---- 10. Two parents, one day: a save reads the plan again first, and sends nothing over the other parent's change.
+{
+  const [d3, D3] = [day(3), label(3)];
+  const saves = () => mido.calls.filter((c) => c.fn === "subject_meal_plan_save").length;
+  const reads = () => mido.calls.filter((c) => c.fn === "care_subjects").length;
+  const notice = (p) => p.locator('main p.notice[role="alert"]').innerText().then(words).catch(() => "");
+  await go(mido.p, "/baby/meals/plan");
+  rows = await planRows(mido.p);
+  // The other parent plans the day on her own phone, after this page was opened.
+  rpc(DANA, "subject_meal_plan_save", { p_subject_id: LANA, p_days: { [d3]: [{ food: "Avocado" }] } });
+  let [was, read] = [saves(), reads()];
+  await planRow(mido.p, 3).click();
+  await opened(mido.p);
+  await mido.p.locator(".sheet .chip", { hasText: "Banana" }).click();
+  let said = await until(() => notice(mido.p), (x) => x === "That day changed. Pick again.");
+  let now = await until(() => planRows(mido.p), (r) => r[3]?.text.startsWith(`${D3} Avocado`));
+  check(rows[3]?.text === `${D3} Nothing planned` && said === "That day changed. Pick again." && now[3]?.text.startsWith(`${D3} Avocado`) && foods(d3) === "Avocado" && saves() === was && reads() === read + 1, `a day the other parent planned after the page opened: a tap on Banana reads the plan first, sends nothing, keeps her Avocado, shows it on the row and says the day changed`, { before: rows[3], row: now[3], said, stored: plan()[d3], saves: saves() - was, reads: reads() - read });
+  await shot(mido.p, "plan-day-changed");
+  // Read again, the day saves as any other: over what the screen now shows.
+  [was, read] = [saves(), reads()];
+  await planRow(mido.p, 3).click();
+  await opened(mido.p);
+  await mido.p.locator(".sheet .chip", { hasText: "Banana" }).click();
+  now = await until(() => planRows(mido.p), (r) => r[3]?.text === `${D3} Banana`);
+  const stored = await until(() => foods(d3), (f) => f === "Banana");
+  said = await notice(mido.p);
+  check(now[3]?.text === `${D3} Banana` && stored === "Banana" && said === "" && saves() === was + 1 && reads() === read + 1, `then a tap on Banana in ${D3}'s sheet saves, as the day stood on the screen, and the notice is gone`, { row: now[3], stored: plan()[d3], said });
+  // No signal for the reading: nothing is sent, the row goes back, and the screen says so.
+  mido.down.add("care_subjects");
+  was = saves();
+  await planRow(mido.p, 3).click();
+  await opened(mido.p);
+  await mido.p.locator(".sheet .chip", { hasText: "Lentils" }).click();
+  said = await until(() => notice(mido.p), (x) => x === "Could not save the plan. Try again.");
+  now = await until(() => planRows(mido.p), (r) => r[3]?.text === `${D3} Banana`);
+  check(said === "Could not save the plan. Try again." && now[3]?.text === `${D3} Banana` && foods(d3) === "Banana" && saves() === was, "when the plan cannot be read first, nothing is sent, the row goes back and the screen says it could not save", { said, row: now[3], stored: plan()[d3] });
+  mido.down.delete("care_subjects");
 }
 
 check(errs.length === 0, "no page error", errs);

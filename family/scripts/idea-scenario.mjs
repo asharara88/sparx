@@ -341,6 +341,24 @@ if (MODE === "off") {
   await go(mido.p, "/baby/meals/plan");
 
   // ---- 4. Fill the week: read again first, looked at, then saved in one call, only into the empty rows.
+  // First the other parent plans one of the proposed days while the sheet is open: Use these
+  // reads the plan first, saves nothing, and the plan shows her meal.
+  {
+    await until(() => mido.p.locator("main button", { hasText: "Fill the week" }).isEnabled().catch(() => false), (x) => x);
+    const was = saves(mido).length;
+    await mido.p.getByRole("button", { name: "Fill the week", exact: true }).click();
+    const open = await filled(mido.p);
+    rpc(DANA, "subject_meal_plan_save", { p_subject_id: LANA, p_days: { [day(5)]: [{ food: "Pear" }] } });
+    await mido.p.locator(".sheet").getByRole("button", { name: "Use these", exact: true }).click();
+    const said = await until(() => mido.p.locator('main p.notice[role="alert"]').innerText().then(words).catch(() => ""), (x) => x === "The week changed. Look again.");
+    rows = await until(() => planRows(mido.p), (r) => r[5]?.startsWith(`${label(5)} Pear`));
+    const held = plan();
+    check(open?.rows.length > 0 && said === "The week changed. Look again." && rows[5]?.startsWith(`${label(5)} Pear`) && saves(mido).length === was && same(held[day(5)], [{ food: "Pear" }]) && [3, 4, 6].every((n) => held[day(n)] === undefined) && !(await sheet(mido.p)), "the other parent plans a proposed day while Fill the week is open: Use these reads the plan first, saves none of its meals, keeps her Pear, shows it on the row and says the week changed", { proposed: open?.rows, said, rows, sent: saves(mido).length - was, stored: held });
+    await shot(mido.p, "fill-week-changed");
+    // Her Pear goes again, and the plan opens afresh for what follows.
+    rpc(DANA, "subject_meal_plan_save", { p_subject_id: LANA, p_days: { [day(5)]: null } });
+    await go(mido.p, "/baby/meals/plan");
+  }
   // The other parent plans Monday on her own phone, after this page was opened.
   rpc(DANA, "subject_meal_plan_save", { p_subject_id: LANA, p_days: { [day(3)]: [{ food: "Mango" }] } });
   const before = saves(mido).length;
