@@ -17,8 +17,8 @@
 // /tmp/meal-scenario; a screenshot per step).
 // The days are the home's own: the day it plans is two days on ("Friday" on a Wednesday). Not to
 // be run across the home's midnight.
-import { execFileSync } from "node:child_process";
-import { mkdirSync, writeFileSync } from "node:fs";
+import { execFileSync, spawn } from "node:child_process";
+import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -155,7 +155,7 @@ async function phone(as, who) {
       const first = before.get(m[1]);
       if (first) {
         before.delete(m[1]);
-        first(args);
+        await first(args);
       }
       route.fulfill({ status: 200, contentType: "application/json", body: rpc(as, m[1], args) });
     } catch (e) {
@@ -506,6 +506,27 @@ for (const [left, row, what] of [["Lentils", `${D2} Lentils`, `a parent clears B
   said = await until(() => notice(mido.p), (x) => x === "");
   const again = mido.calls.filter((c) => c.fn === "subject_meal_plan_save").at(-1)?.args;
   check(stored3 === "Lentils" && said === "" && saves() === was + 1 && same(again?.p_read, { [d3]: [{ food: "Pear" }] }), `then a tap on Lentils saves, the reading it sends being her Pear as the screen now shows it; the notice is gone`, { stored: plan()[d3], said, read: again?.p_read });
+  // The two saves overlap: hers holds the child's row in an open transaction when this phone's
+  // save arrives. The lock makes this one wait for hers to finish, then it finds the day changed.
+  // Without the lock it would read the row as it was before hers and store over her day.
+  const holds = `${out}/dana-holds`;
+  rmSync(holds, { force: true });
+  writeFileSync(`${out}/dana.sql`, `\\set QUIET on\n\\o /dev/null\nbegin;\nselect set_config('request.jwt.claims', '{"sub":"${DANA}","role":"authenticated"}', true);\nset local role authenticated;\nselect public.subject_meal_plan_save(${lit(LANA)}::uuid, ${lit({ [d3]: [{ food: "Pear" }] })});\n\\! touch ${holds}\nselect pg_sleep(2);\ncommit;\n`);
+  let danaDone = null;
+  mido.before.set("subject_meal_plan_save", async () => {
+    const dana = spawn("psql", ["-h", "localhost", "-U", "postgres", "-X", "-q", "-v", "ON_ERROR_STOP=1", "-d", DB, "-f", `${out}/dana.sql`], { env: { ...process.env, PGPASSWORD: process.env.PGPASSWORD ?? "postgres" }, stdio: "ignore" });
+    danaDone = new Promise((r) => dana.on("exit", (code) => r(code)));
+    await until(() => existsSync(holds), (x) => x, 10_000);
+  });
+  [was, read] = [saves(), reads()];
+  await planRow(mido.p, 3).click();
+  await opened(mido.p);
+  await mido.p.locator(".sheet .chip", { hasText: "Banana" }).click();
+  said = await until(() => notice(mido.p), (x) => x === "That day changed. Pick again.", 15_000);
+  now = await until(() => planRows(mido.p), (r) => r[3]?.text.startsWith(`${D3} Pear`));
+  const overlap = mido.calls.filter((c) => c.fn === "subject_meal_plan_save").at(-1)?.args;
+  const code = await danaDone;
+  check(code === 0 && existsSync(holds) && same(overlap?.p_read, { [d3]: [{ food: "Lentils" }] }) && said === "That day changed. Pick again." && now[3]?.text.startsWith(`${D3} Pear`) && foods(d3) === "Pear" && saves() === was + 1, `the two saves overlap, hers still open when this one arrives: this one waits on the child's row, finds ${D3} changed, stores nothing over her Pear, and the screen says so`, { code, read: overlap?.p_read, said, row: now[3], stored: plan()[d3] });
 }
 
 check(errs.length === 0, "no page error", errs);

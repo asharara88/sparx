@@ -147,7 +147,7 @@ async function phone(as, who) {
       const first = before.get(m[1]);
       if (first) {
         before.delete(m[1]);
-        first(args);
+        await first(args);
       }
       route.fulfill({ status: 200, contentType: "application/json", body: rpc(as, m[1], args) });
     } catch (e) {
@@ -349,19 +349,21 @@ if (MODE === "off") {
   await mido.p.locator(".sheet button", { hasText: label(5) }).click();
   await mido.p.waitForURL("**/baby/meals/plan");
   check(same(plan()[day(5)], [{ food: "Banana" }, IDEA_ROW]) && saves(mido).length === sentIdea + 1 && same(saves(mido).at(-1)?.args?.p_days, { [day(5)]: [{ food: "Banana" }, IDEA_ROW] }), "a day the other parent planned while the page was open: the idea is added after her meal, and her meal is still stored", { stored: plan()[day(5)], sent: saves(mido).at(-1)?.args?.p_days });
-  // The split second between the reading and the save (migration 7095): she plans an empty day
-  // after the tap read it and before the save arrives. The save says what it read; the database
-  // stores nothing over her meal, the sheet says the day changed, and the day can be tapped again.
+  // The split second between the reading and the save (migration 7095): she puts this same idea
+  // on an empty day after the tap read it and before the save arrives. The save says what it
+  // read; the database stores nothing over hers; the sheet says the day changed, reads the plan
+  // again and shows the day as "planned".
   await go(mido.p, IDEA_PAGE);
   await planIt();
   let between = null;
-  mido.before.set("subject_meal_plan_save", () => void (between = rpc(DANA, "subject_meal_plan_save", { p_subject_id: LANA, p_days: { [day(3)]: [{ food: "Pear" }] } })));
+  mido.before.set("subject_meal_plan_save", () => void (between = rpc(DANA, "subject_meal_plan_save", { p_subject_id: LANA, p_days: { [day(3)]: [IDEA_ROW] } })));
   const sentRace = saves(mido).length;
+  const readRace = reads();
   await tapDay(3);
   said = await until(notice, (x) => x !== "", 10_000);
-  s = await sheet(mido.p);
+  s = await until(() => sheet(mido.p), (x) => same(dayButton(x, 3), { text: `${label(3)} planned`, off: true }), 10_000);
   const race = saves(mido).at(-1)?.args;
-  check(JSON.parse(between ?? "{}").ok === true && same(race?.p_read, { [day(3)]: null }) && same(race?.p_days, { [day(3)]: [IDEA_ROW] }) && said === CHANGED && saves(mido).length === sentRace + 1 && same(plan()[day(3)], [{ food: "Pear" }]) && at(mido.p) === IDEA_PAGE && same(dayButton(s, 3), { text: label(3), off: false }), "the other parent plans an empty day after the tap read it and before its save arrives: the save says what it read, the database stores nothing over her Pear, the sheet says the day changed and the day can be tapped again", { between, read: race?.p_read, said, sent: saves(mido).length - sentRace, stored: plan()[day(3)], buttons: s?.buttons });
+  check(JSON.parse(between ?? "{}").ok === true && same(race?.p_read, { [day(3)]: null }) && same(race?.p_days, { [day(3)]: [IDEA_ROW] }) && said === CHANGED && saves(mido).length === sentRace + 1 && reads() === readRace + 2 && same(plan()[day(3)], [IDEA_ROW]) && at(mido.p) === IDEA_PAGE && same(dayButton(s, 3), { text: `${label(3)} planned`, off: true }), "the other parent puts this idea on an empty day after the tap read it and before its save arrives: the save says what it read, the database stores nothing over hers, and the sheet says the day changed, reads the plan again and shows the day planned", { between, read: race?.p_read, said, sent: saves(mido).length - sentRace, reads: reads() - readRace, stored: plan()[day(3)], buttons: s?.buttons });
   await shot(mido.p, "plan-it-changed-in-between");
   // The week goes back to what the next part starts from, and is checked.
   rpc(MIDO, "subject_meal_plan_save", { p_subject_id: LANA, p_days: { [day(3)]: null, [day(4)]: null, [day(5)]: null, [day(6)]: null } });

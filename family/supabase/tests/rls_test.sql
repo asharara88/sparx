@@ -3041,6 +3041,13 @@ select pg_temp.assert((select not prosecdef and prosrc !~ 'auth\.' and not has_f
   'the plan''s save runs as the caller, so row security and the guard on the child''s row hold it; signed-out callers cannot run it, members can');
 select pg_temp.assert(to_regprocedure('public.subject_meal_plan_save(uuid, jsonb)') is null and (select count(*) = 1 from pg_proc where proname = 'subject_meal_plan_save'),
   'it has one form (migration 7095 made it again with what the phone read, rather than beside the first), so a call with two arguments is never ambiguous');
+-- Two sessions cannot be run from here, so the lock is checked in the source: the days read are
+-- compared with the row as locked (taken before the stored days are read), with the lock an
+-- update takes, so a new log entry does not wait on the save. scripts/meal-scenario.mjs runs two
+-- saves that overlap.
+select pg_temp.assert((select prosrc ~ 'for no key update;' and prosrc !~ 'for update;' and position('for no key update;' in prosrc) < position('v_stored :=' in prosrc)
+  from pg_proc where oid = 'public.subject_meal_plan_save(uuid, jsonb, jsonb)'::regprocedure),
+  'the days read are compared with the child''s row as locked, and a new log entry does not wait on the save');
 
 -- 1. Mido plans two days. What comes back is what is stored, and home_summary carries it on the
 --    child's row for him and for a carer: the plan shows to everyone who may view her.
