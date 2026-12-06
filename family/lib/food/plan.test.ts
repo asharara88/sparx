@@ -1,11 +1,11 @@
 /**
  * The week's plan (lib/food/plan.ts): what is stored reads back or reads as nothing, a week
  * of rows by her age, "logged" from the log, the next planned meal, and what one tap on
- * Log it may write. The recipe case uses a made-up recipe: no recipe ships with this file.
+ * Log it may write. The recipe case uses a made-up recipe: the real ones are in lib/food/recipes.ts, which plan.ts does not need.
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { calendarMeals, logsRow, MEAL_WORDS, mayAdd, nextPlanned, PLAN_BABY_ROWS_MAX, PLAN_MEALS_MAX, planDone, planDoneDay, plannedNew, plannedWords, planRows, planWeek, prefill, readPlan, withMeal, type MealPlan, type PlanMeal, type PlanRecipe } from "./plan.ts";
+import { calendarMeals, ideaDays, ideaOnto, logsRow, MEAL_WORDS, mayAdd, nextPlanned, PLAN_BABY_ROWS_MAX, PLAN_MEALS_MAX, planDone, planDoneDay, plannedNew, plannedWords, planRows, planWeek, prefill, readPlan, withMeal, type MealPlan, type PlanMeal, type PlanRecipe } from "./plan.ts";
 import { foodLog, type LogMeal } from "./log.ts";
 import { eatsNow, type MealRow } from "../food-day.ts";
 import { ageInDays, isToddler, stageFor, stageOf } from "../stage.ts";
@@ -265,6 +265,83 @@ test("setting one row gives the whole day to save, and a day takes only so many 
   const saved = planWeek(read({ [TODAY]: withMeal(toddler, 1, { food: "Chicken and rice" }) }), TODAY, 3, true)[0];
   assert.deepEqual(saved.rows.map((r) => [r.which, r.meal?.food ?? null]), [["Breakfast", null], ["Lunch", "Chicken and rice"], ["Dinner", "Pasta"]]);
 });
+
+// ---- "Plan it", on an idea's page ---------------------------------------------------------------
+
+const AN_IDEA: PlanMeal = { food: "Test mash", recipe: "test-mash" };
+const on = (n: number) => addDays(TODAY, n);
+
+test("Plan it, the seven days for one idea: planned where a day holds it by its id or under its name, full where no meal fits, free elsewhere", () => {
+  const plan = read(
+    {
+      [on(-1)]: [{ food: "Test mash", recipe: "test-mash" }],
+      [on(0)]: [{ food: "Carrot" }],
+      [on(1)]: [{ food: "Test mash", recipe: "test-mash" }],
+      [on(2)]: [{ food: "test  MASH" }],
+      [on(3)]: [{ food: "Pear" }, { food: "Banana" }, { food: "Avocado" }],
+      [on(4)]: [{ food: "Other mash", recipe: "other-mash" }, { food: "Rice" }],
+      [on(5)]: [{ food: "Renamed since", recipe: "test-mash" }],
+    },
+    true,
+  );
+  const days = ideaDays(plan, TODAY, 1, false, AN_IDEA);
+  assert.deepEqual(days.map((d) => d.date), [0, 1, 2, 3, 4, 5, 6].map(on), "seven days, today first, none before it");
+  assert.deepEqual(days.map((d) => d.state), ["free", "planned", "planned", "full", "free", "planned", "free"]);
+  assert.deepEqual(days[0].meals, [{ food: "Carrot" }], "a day's meals as stored");
+  assert.deepEqual(days[4].meals, [{ food: "Other mash", recipe: "other-mash" }, { food: "Rice" }], "in the order stored, another idea's row among them");
+  assert.deepEqual(days[6].meals, [], "an empty day");
+  // A day with an empty row is free whatever it holds; one with every row filled is free only while a meal may be added.
+  assert.deepEqual(ideaDays(read({ [on(0)]: [{ food: "Pear" }, { food: "Rice" }] }, true), TODAY, 3, false, AN_IDEA)[0].state, "free");
+  assert.deepEqual(ideaDays(read({ [on(0)]: [{ food: "Pear" }, { food: "Rice" }, { food: "Peas" }] }, true), TODAY, 3, false, AN_IDEA)[0].state, "full", "three is the most under 12 months");
+  const four = [{ food: "Porridge", which: "Breakfast" }, { food: "Soup", which: "Lunch" }, { food: "Pasta", which: "Dinner" }, { food: "Banana" }];
+  assert.deepEqual(ideaDays(read({ [on(0)]: four.slice(0, 3) }, true), TODAY, 3, true, AN_IDEA)[0].state, "free", "from 12 months a fourth may come");
+  assert.deepEqual(ideaDays(read({ [on(0)]: four }, true), TODAY, 3, true, AN_IDEA)[0].state, "full", "four is what the function takes");
+  // An idea told only by its name (a row typed by hand) is found by name alone.
+  assert.deepEqual(ideaDays(plan, TODAY, 1, false, { food: "Carrot" }).map((d) => d.state)[0], "planned");
+  assert.deepEqual(ideaDays(plan, "not a day", 1, false, AN_IDEA), [], "no days without the home's date");
+});
+
+test("Plan it, a tap on a day: the idea goes after the meals of the week as just read, and a day that no longer takes it saves nothing", () => {
+  // The week when the idea's page opened, and the week now: the other parent planned three days since.
+  const opened = ideaDays(read({ [on(0)]: [{ food: "Carrot" }] }, true), TODAY, 1, false, AN_IDEA);
+  const now = ideaDays(read({ [on(0)]: [{ food: "Carrot" }], [on(2)]: [{ food: "Banana" }], [on(3)]: [{ food: "Test mash", recipe: "test-mash" }], [on(4)]: [{ food: "Pear" }, { food: "Rice" }, { food: "Peas" }] }, true), TODAY, 1, false, AN_IDEA);
+  assert.deepEqual(opened.map((d) => d.state), Array(7).fill("free"), "every day could be tapped on the page as it opened");
+  assert.deepEqual(ideaOnto(now, on(2), AN_IDEA), [{ food: "Banana" }, AN_IDEA], "her meal stays and the idea goes after it");
+  assert.deepEqual(ideaOnto(opened, on(2), AN_IDEA), [AN_IDEA], "the page's own days would send the idea alone and replace her meal: why a tap reads again");
+  assert.equal(ideaOnto(now, on(3), AN_IDEA), null, "the day took the idea meanwhile");
+  assert.equal(ideaOnto(now, on(4), AN_IDEA), null, "the day filled up meanwhile");
+  assert.equal(ideaOnto(now, on(-1), AN_IDEA), null, "the day passed");
+  assert.equal(ideaOnto(now, on(7), AN_IDEA), null, "a day past the seven");
+  assert.equal(ideaOnto([], on(1), AN_IDEA), null);
+  assert.deepEqual(ideaOnto(now, on(0), AN_IDEA), [{ food: "Carrot" }, AN_IDEA]);
+  assert.deepEqual(ideaOnto(now, on(6), AN_IDEA), [AN_IDEA], "an empty day");
+  assert.deepEqual(now[0].meals, [{ food: "Carrot" }], "the week read is not changed by it");
+  // Every part of a stored meal goes back: another idea's id, an allergen, a meal word.
+  const mixed = [{ food: "Hard-boiled egg, mashed", recipe: "egg-hard-boiled", allergen: "Egg" }, { food: "Toast fingers", allergen: "Wheat" }, { food: "Pear" }];
+  assert.deepEqual(ideaOnto(ideaDays(read({ [on(1)]: mixed }, true), TODAY, 3, false, AN_IDEA), on(1), AN_IDEA), null, "three is the most under 12 months");
+  assert.deepEqual(ideaOnto(ideaDays(read({ [on(1)]: mixed.slice(0, 2) }, true), TODAY, 3, false, AN_IDEA), on(1), AN_IDEA), [...mixed.slice(0, 2), AN_IDEA]);
+  const worded = [{ food: "Porridge", which: "Breakfast" }, { food: "Fish pie", allergen: "Fish", which: "Dinner" }];
+  assert.deepEqual(ideaOnto(ideaDays(read({ [on(1)]: worded }, true), TODAY, 3, true, AN_IDEA), on(1), AN_IDEA), [...worded, AN_IDEA], "from 12 months, with their meal words");
+  // Whatever the day stores, a tap either saves nothing or sends every stored meal of it (as stored, in the order of the day), then the idea, and never more than the function takes.
+  const meals: PlanMeal[] = [{ food: "Pear" }, { food: "Rice", allergen: "Wheat" }, { food: "Peas", which: "Lunch" }, { food: "Banana", recipe: "banana-test" }, { food: "Test mash" }, { food: "Fish flakes", allergen: "Fish", which: "Dinner" }, { food: "Oats", which: "Breakfast" }];
+  for (let k = 0; k < 400; k++) {
+    const toddler = k % 2 === 1;
+    // A baby's meals carry no meal word (the plan screen never gives one before 12 months).
+    const stored = Array.from({ length: k % 5 }, (_, i) => meals[(k + i * 3) % meals.length]).map((m) => (toddler ? m : { ...m, which: undefined })).map((m) => JSON.parse(JSON.stringify(m)) as PlanMeal);
+    const week = ideaDays(read({ [on(1)]: stored }, true), TODAY, 1 + (k % 3), toddler, AN_IDEA);
+    const sent = ideaOnto(week, on(1), AN_IDEA);
+    const inOrder = toddler ? [...stored].sort((a, b) => rankOf(a) - rankOf(b)) : stored;
+    if (sent === null) {
+      assert.ok(stored.some((m) => m.food === "Test mash") || stored.length >= (toddler ? PLAN_MEALS_MAX : PLAN_BABY_ROWS_MAX), `${k}: refused though the day takes it: ${JSON.stringify(stored)}`);
+    } else {
+      assert.deepEqual(sent, [...inOrder, AN_IDEA], `${k}: ${JSON.stringify(stored)}`);
+      assert.ok(sent.length <= PLAN_MEALS_MAX, `${k}: ${sent.length} meals`);
+    }
+  }
+});
+
+/** A meal's place in a day from 12 months, as readPlan orders a day: Breakfast, Lunch, Dinner, then the meals with no word, each group in the order stored. */
+const rankOf = (m: PlanMeal) => (m.which ? MEAL_WORDS.indexOf(m.which) : MEAL_WORDS.length);
 
 // ---- logged -------------------------------------------------------------------------------------
 

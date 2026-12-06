@@ -1,11 +1,12 @@
 "use client";
-import { Fragment, useLayoutEffect, useRef, useState, useTransition } from "react";
+import { Fragment, useEffect, useLayoutEffect, useRef, useState, useTransition } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import type { EntryRow, EntryType, OngoingEntry, Subject } from "@/lib/types";
 import { dayLabel } from "@/lib/by-day";
 import { dayRange } from "@/lib/time";
 import { foodKey } from "@/lib/food/log";
-import { logsRow, mayAdd, PLAN_FOOD_MAX, planDoneDay, planWeek, withMeal, type PlanMeal, type PlanRow, type Prefill } from "@/lib/food/plan";
+import { applyFill, logsRow, mayAdd, PLAN_FOOD_MAX, planDoneDay, planWeek, withMeal, type PlanMeal, type PlanRow, type Prefill, type Proposal } from "@/lib/food/plan";
 import { supabaseBrowser } from "@/lib/supabase/client";
 import { Icon } from "./Icon";
 import { LanaNow, type PlanLog } from "./LanaNow";
@@ -16,11 +17,22 @@ import { Sheet } from "./Sheet";
  * the pill "New" (not logged under this name), the reaction on record for the food ("Rash"),
  * and, for a meal of today and someone who may add, what the round ＋ writes or fills in.
  */
-export type PlanFact = { isNew: boolean; onRecord: string | null; fill: Prefill | null };
+export type PlanFact = { isNew: boolean; onRecord: string | null; fill: Prefill | null; /** The idea the meal came from, where this viewer is shown the ideas: its page says how to make it. */ recipe?: string | null };
 export type WeekRow = PlanRow & { fact: PlanFact | null };
 export type WeekDay = { date: string; rows: WeekRow[] };
 
+/** One idea offered in the day's sheet: what a tap stores (lib/food/guide.ts `mealOfRecipe`). */
+export type IdeaChip = { id: string; title: string; allergen: string | null };
+/**
+ * What a parent is handed where the ideas are on (docs/HEALTH_CLAIMS.md; off unless MEAL_IDEAS
+ * is set): a few ideas for the day's sheet, and meals proposed for the week's empty rows
+ * (lib/food/guide.ts `fillWeek`), both worked out on the server from her log.
+ */
+export type PlanIdeas = { chips: IdeaChip[]; fill: Proposal[] };
+
 const NOT_SAVED = "Could not save the plan. Try again.";
+/** Where an idea's page is. */
+const ideaHref = (id: string) => `/baby/meals/guide/${id}`;
 
 /**
  * "This week's plan", the rows and the day's sheet (DESIGN.md, "Feeding"). Seven days in one
@@ -41,7 +53,15 @@ const NOT_SAVED = "Could not save the plan. Try again.";
  * the day may take one, and "Clear". A tap on a chip saves and closes. The row changes at
  * once; a refusal puts it back and says why. Anyone else reads the same rows, may log if they
  * may add, and reads "A parent sets the plan." Each save sends one whole day
- * (subject_meal_plan_save), so two parents on two phones do not wipe each other's day.
+ * (subject_meal_plan_save), so a save of one day never touches another. Two parents changing
+ * the same day on two phones: the later save wins, built from the day as its page read it
+ * (only "Fill the week" and "Plan it" on an idea's page read the plan again first).
+ *
+ * Where the ideas are on (`ideas`, a parent only): the day's sheet has a second row of chips,
+ * "Ideas", and a meal that came from one has a link to how it is made; under the week,
+ * **Fill the week** opens the meals proposed for the empty rows, to look at before
+ * "Use these" saves them (nothing is saved that nobody saw). Someone who is shown the ideas
+ * and does not set the plan reaches an idea's page from its row.
  */
 export function MealPlanWeek({
   days: served,
@@ -49,6 +69,7 @@ export function MealPlanWeek({
   perDay,
   toddler,
   chips,
+  ideas = null,
   parent,
   canAdd,
   subject,
@@ -68,6 +89,8 @@ export function MealPlanWeek({
   toddler: boolean;
   /** The day sheet's chips: up to 8 foods she has logged, newest first, none with a reaction on record. Empty for anyone but a parent. */
   chips: string[];
+  /** The ideas, for a parent where they are on; null everywhere else. */
+  ideas?: PlanIdeas | null;
   /** A parent (an admin of the home): the one who changes the plan. */
   parent: boolean;
   canAdd: boolean;
@@ -83,9 +106,16 @@ export function MealPlanWeek({
   // A day a parent just changed, shown at once while its save is out and until the screen has caught up.
   const [changes, setChanges] = useState<Record<string, PlanMeal[]>>({});
   const [refused, setRefused] = useState<string | null>(null);
+  // The refusal is drawn over the week; a tap far down the list (a long week, "Fill the week") brings it into view.
+  const refusal = useRef<HTMLParagraphElement>(null);
+  useEffect(() => {
+    if (refused) refusal.current?.scrollIntoView({ block: "center" });
+  }, [refused]);
   // The day's sheet: which row it was opened from, and whether it now adds a meal to that day.
   const [open, setOpen] = useState<{ date: string; row: number; adding: boolean } | null>(null);
   const [typed, setTyped] = useState("");
+  // "Fill the week": the proposals are on screen, waiting for "Use these".
+  const [filling, setFilling] = useState(false);
   const out = useRef(0);
   const [refreshing, startRefresh] = useTransition();
   const was = useRef(false);
@@ -112,10 +142,10 @@ export function MealPlanWeek({
     return { date: d.date, rows: rows.map((r) => ({ ...r, fact: (r.meal && facts.get(r.meal)) || null })) };
   });
 
-  /** The save of one day: null when it is stored, else the words that say why not. */
-  async function send(date: string, meals: PlanMeal[]): Promise<string | null> {
+  /** The save of the days named: null when they are stored, else the words that say why not. */
+  async function send(next: Record<string, PlanMeal[]>): Promise<string | null> {
     try {
-      const { data, error } = await supabaseBrowser().rpc("subject_meal_plan_save", { p_subject_id: subject.id, p_days: { [date]: meals } });
+      const { data, error } = await supabaseBrowser().rpc("subject_meal_plan_save", { p_subject_id: subject.id, p_days: next });
       const res = data as { ok: boolean; message?: string } | null;
       return error || !res?.ok ? (res?.message ?? NOT_SAVED) : null;
     } catch {
@@ -123,29 +153,32 @@ export function MealPlanWeek({
     }
   }
 
-  async function save(day: WeekDay, row: number, meal: PlanMeal | null) {
-    const meals = withMeal(day, row, meal);
+  /** Whole days, saved in one call: one day after a tap in its sheet, several after "Use these". */
+  async function store(next: Record<string, PlanMeal[]>) {
+    const dates = Object.keys(next);
+    if (dates.length === 0) return;
     setOpen(null);
+    setFilling(false);
     setRefused(null);
-    setChanges((c) => ({ ...c, [day.date]: meals }));
+    setChanges((c) => ({ ...c, ...next }));
     out.current += 1;
-    // One save of a day at a time: a second change to the day waits for the first to answer, so
+    // One save of a day at a time: a second change to a day waits for the first to answer, so
     // the two cannot reach the database out of order and leave the older one stored.
-    const sent = (queue.current.get(day.date) ?? Promise.resolve()).then(() => send(day.date, meals));
+    const sent = Promise.all(dates.map((d) => queue.current.get(d) ?? Promise.resolve())).then(() => send(next));
     const done = sent.then(() => undefined);
-    queue.current.set(day.date, done);
+    for (const d of dates) queue.current.set(d, done);
     const message = await sent;
-    if (queue.current.get(day.date) === done) queue.current.delete(day.date);
+    for (const d of dates) if (queue.current.get(d) === done) queue.current.delete(d);
     out.current -= 1;
     if (message) {
-      // Refused: the day goes back to what the server holds (unless a newer change to it is on its
-      // way), and the screen says why. With no other save out and no refresh on its way, any other
-      // day still shown from this phone's copy was saved and its refresh has landed, so the
+      // Refused: each day goes back to what the server holds (unless a newer change to it is on
+      // its way), and the screen says why. With no other save out and no refresh on its way, any
+      // other day still shown from this phone's copy was saved and its refresh has landed, so the
       // server's week holds it: the copies go. No fetch here: a save refused for want of a signal
       // would turn a refresh into a reload of the page.
       setChanges((c) => {
-        if (c[day.date] !== meals) return c;
-        const { [day.date]: _back, ...rest } = c;
+        const rest = { ...c };
+        for (const d of dates) if (rest[d] === next[d]) delete rest[d];
         return rest;
       });
       setRefused(message);
@@ -155,6 +188,32 @@ export function MealPlanWeek({
     catching.current = true;
     startRefresh(() => router.refresh());
   }
+
+  const save = (day: WeekDay, row: number, meal: PlanMeal | null) => store({ [day.date]: withMeal(day, row, meal) });
+
+  // "Fill the week": the proposals that still have an empty row to go to, as the week stands on
+  // this phone, and the days they would save.
+  const proposals = (ideas?.fill ?? []).filter((p) => {
+    const day = days.find((d) => d.date === p.date);
+    return !!day && p.row < day.rows.length && !day.rows[p.row].meal;
+  });
+  // The week and its proposals are read again before they are shown: the other parent may have
+  // planned a day since this page opened, and "Use these" sends whole days. With no signal the
+  // page's own are shown (a refresh would reload the page, and the save will say why not).
+  const openFill = () => {
+    setFilling(true);
+    if (typeof navigator !== "undefined" && navigator.onLine === false) return;
+    catching.current = true;
+    startRefresh(() => router.refresh());
+  };
+  const useFill = () => {
+    const next: Record<string, PlanMeal[]> = {};
+    for (const day of days) {
+      const meals = applyFill(day, proposals);
+      if (meals) next[day.date] = meals;
+    }
+    void store(next);
+  };
 
   const openSheet = (day: WeekDay, row: number) => {
     const food = day.rows[row]?.meal?.food ?? "";
@@ -186,7 +245,7 @@ export function MealPlanWeek({
     return (
       <>
         {refused && (
-          <p role="alert" className="notice notice-warn text-sm">
+          <p ref={refusal} role="alert" className="notice notice-warn text-sm">
             {refused}
           </p>
         )}
@@ -237,6 +296,10 @@ export function MealPlanWeek({
                         <button type="button" className="log-row-body" onClick={() => openSheet(day, i)}>
                           {body}
                         </button>
+                      ) : fact?.recipe ? (
+                        <Link prefetch={false} href={ideaHref(fact.recipe)} className="log-row-body row-link">
+                          {body}
+                        </Link>
                       ) : (
                         <div className="log-row-body">{body}</div>
                       )}
@@ -266,6 +329,11 @@ export function MealPlanWeek({
                       <button type="button" className="flex min-h-[48px] w-full items-center gap-3 py-3 text-left" onClick={() => openSheet(day, i)}>
                         {words}
                       </button>
+                    ) : fact?.recipe ? (
+                      // Whoever cooks reaches how it is made from the row itself.
+                      <Link prefetch={false} href={ideaHref(fact.recipe)} className="row-link flex min-h-[48px] w-full items-center gap-3 py-3">
+                        {words}
+                      </Link>
                     ) : (
                       <div className="flex min-h-[48px] w-full items-center gap-3 py-3">{words}</div>
                     )}
@@ -276,6 +344,12 @@ export function MealPlanWeek({
           ))}
         </ul>
         {!parent && <p className="muted px-1 text-sm">A parent sets the plan.</p>}
+        {/* One plain button, only while a row is empty and something fits it. It waits while a save is out: the proposals are for the week the server holds. */}
+        {parent && proposals.length > 0 && (
+          <button type="button" className="btn w-full" disabled={Object.keys(changes).length > 0 || refreshing} onClick={openFill}>
+            Fill the week
+          </button>
+        )}
       </>
     );
   };
@@ -307,6 +381,21 @@ export function MealPlanWeek({
               })}
             </div>
           )}
+          {ideas && ideas.chips.length > 0 && (
+            <div className="flex flex-col gap-2">
+              <h2 className="section-title px-0">Ideas</h2>
+              <div className="flex flex-wrap gap-2" role="group" aria-label="Ideas">
+                {ideas.chips.map((c) => {
+                  const pressed = current?.recipe === c.id;
+                  return (
+                    <button key={c.id} type="button" className="chip" aria-pressed={pressed} onClick={() => (pressed ? close() : void save(sheetDay, open.adding ? sheetDay.rows.length : open.row, { food: c.title, recipe: c.id, ...(c.allergen ? { allergen: c.allergen } : {}) }))}>
+                      <span className="min-w-0 truncate">{c.title}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
           <form
             className="flex flex-col gap-3"
             onSubmit={(e) => {
@@ -321,6 +410,18 @@ export function MealPlanWeek({
               Save
             </button>
           </form>
+          {ideas && (
+            <div className="flex flex-wrap gap-x-4 gap-y-1">
+              {sheetRow?.fact?.recipe && current && (
+                <Link prefetch={false} href={ideaHref(sheetRow.fact.recipe)} className="flex min-h-[44px] items-center font-semibold text-[var(--accent)] no-underline">
+                  How to make it
+                </Link>
+              )}
+              <Link prefetch={false} href="/baby/meals/guide" className="flex min-h-[44px] items-center font-semibold text-[var(--accent)] no-underline">
+                All ideas
+              </Link>
+            </div>
+          )}
           {current && (
             <div className="flex flex-wrap items-center justify-between gap-2">
               {mayAdd(sheetDay, toddler) ? (
@@ -335,6 +436,35 @@ export function MealPlanWeek({
                 Clear
               </button>
             </div>
+          )}
+        </Sheet>
+      )}
+      {parent && filling && (
+        <Sheet title="Fill the week" onClose={() => setFilling(false)}>
+          {refreshing ? (
+            <p role="status" className="muted">
+              Reading the week.
+            </p>
+          ) : proposals.length > 0 ? (
+            <>
+              <ul className="card flex flex-col p-0">
+                {proposals.map((p) => (
+                  <li key={`${p.date}:${p.row}`} className="row px-4">
+                    <span className="w-24 shrink-0 font-semibold max-[360px]:w-[88px] max-[360px]:text-[15px]">{dayLabel(p.date, today)}</span>
+                    <span className="flex min-w-0 flex-1 flex-wrap items-center justify-between gap-x-2 gap-y-1">
+                      <span className="min-w-0 [overflow-wrap:anywhere]">{p.meal.food}</span>
+                      {p.tag === "new" && <span className="pill pill-accent shrink-0">New</span>}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+              <p className="muted text-sm">Only the empty rows are filled. Change any of them after.</p>
+              <button type="button" className="btn btn-primary btn-lg" onClick={useFill}>
+                Use these
+              </button>
+            </>
+          ) : (
+            <p className="muted">Every row has a meal.</p>
           )}
         </Sheet>
       )}

@@ -35,7 +35,7 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
   const data = cal as CalendarData | RpcError;
   if (!data.ok) redirect("/");
   // Words only reach the phone: the summary and the child's row stay here.
-  const meals = seesMeals ? plannedForCalendar(sumData as HomeSummary | RpcError | null, tz, today) : [];
+  const meals = seesMeals ? plannedForCalendar(sumData as HomeSummary | RpcError | null, tz, today, me.role.id === "admin") : [];
   // Calendar answers "what's on?" (DESIGN.md, rule 1): the child's next feeds stay on Home and
   // her page. The week's draft sits under the days, a quiet line, so the one filled button is Add.
   // The week's planned meals are read from the plan (one row a day, a link to it), never stored here.

@@ -28,6 +28,8 @@ const out = process.env.AUDIT_OUT ?? "/tmp/ui-audit";
 // With no routes given it sweeps every screen (the list below; add a screen here when it is built).
 const ALL = [
   "/", "/baby", "/baby?tab=week", "/baby?tab=about", "/baby/day", "/baby/milk", "/baby/meals", "/baby/meals/foods", "/baby/meals/plan", "/baby/sleep", "/baby/feed", "/baby/trends",
+  // The food guide, one idea and the list to buy open only on a server started with MEAL_IDEAS=parents, for a parent (AUDIT_AS); anywhere else the three land on Meals.
+  "/baby/meals/guide", "/baby/meals/guide/broccoli-mash", "/baby/meals/plan/buy",
   // Trends is one chart a screen: each chart is a screen to measure (one the child has none of opens the first).
   "/baby/trends?chart=age", "/baby/trends?chart=sleep", "/baby/trends?chart=stretch", "/baby/trends?chart=feeds", "/baby/trends?chart=bottle",
   "/baby/trends?chart=diapers", "/baby/trends?chart=weight", "/baby/trends?chart=length", "/baby/trends?chart=head", "/baby/trends?chart=firsts",

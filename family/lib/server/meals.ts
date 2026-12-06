@@ -10,7 +10,9 @@ import { ageDays } from "@/lib/norms";
 import { milkTab, readDay } from "@/lib/day";
 import { eatsNow } from "@/lib/food-day";
 import { foodLog, type FoodLog, type LogMeal } from "@/lib/food/log";
+import { guideBand, ideasLevel, readsIdeaRows, seesIdeas, type IdeasLevel } from "@/lib/food/guide";
 import { calendarMeals } from "@/lib/food/plan";
+import { recipesFor, type IdeaFrom, type Recipe } from "@/lib/food/recipes";
 
 /**
  * What every screen under /baby/meals starts from: who is looking, the child, and whether
@@ -37,6 +39,23 @@ export type MealsGate = {
   canDelete: boolean;
   /** A parent: an admin of the home. Only a parent changes the plan (subject_meal_plan_save refuses anyone else). */
   parent: boolean;
+  /** The food guide's band for her age (lib/food/guide.ts `guideBand`): null before solids, from 12 months, and with no birth date. */
+  band: IdeaFrom | null;
+  /**
+   * This viewer is shown the food guide and the meal ideas. False for everyone
+   * unless MEAL_IDEAS is set on the server: "parents" for a home's parents, "all" for everyone
+   * who sees the plan (docs/HEALTH_CLAIMS.md). Never for a child outside the guide's bands, nor
+   * in a home with the Meal type off.
+   */
+  ideas: boolean;
+  /**
+   * A planned meal that came from an idea is read for this viewer (lib/food/plan.ts `readPlan`,
+   * `recipeRows`): the switch alone, not her age, so a week planned before her first birthday
+   * does not vanish from her parents' plan on it. True wherever `ideas` is.
+   */
+  ideaRows: boolean;
+  /** MEAL_IDEAS as the server holds it: who the ideas are for ("parents" first, then "all"). */
+  ideasFor: IdeasLevel;
 };
 
 /**
@@ -81,7 +100,32 @@ export async function mealsGate(opts: { /** A screen behind one of Meals' doors,
   if (!meals) redirect("/baby/milk");
   // Past the line above Meals opens, so `!plan` is a home with no Meal type: the doors have nothing to show.
   if (opts.sub && !plan) redirect("/baby/meals");
-  return { supabase, me, summary, tz, today, now, stage, mealType, milk, canAdd: can(me, "lana", "add"), canEdit: can(me, "lana", "edit"), canDelete: can(me, "lana", "delete"), parent: me.role.id === "admin" };
+  const parent = me.role.id === "admin";
+  // Her age as her stage counts it (stageFor), so the guide's band and the plan's rows turn on the same day.
+  const band = guideBand(ageInDays(summary.subject.birth_date, now, tz));
+  const ideasFor = ideasLevel(process.env.MEAL_IDEAS);
+  const ideas = !!mealType && seesIdeas(ideasFor, parent, band);
+  const ideaRows = ideaRowsFor(mealType, parent);
+  return { supabase, me, summary, tz, today, now, stage, mealType, milk, canAdd: can(me, "lana", "add"), canEdit: can(me, "lana", "edit"), canDelete: can(me, "lana", "delete"), parent, band, ideas, ideaRows, ideasFor };
+}
+
+/**
+ * A planned meal that came from an idea is read for this viewer (`MealsGate.ideaRows`): the
+ * switch and who is looking, in a home with the Meal type. One rule for the plan screen and
+ * the Calendar (`plannedForCalendar`), so a day cannot show an idea on one and not the other.
+ */
+export function ideaRowsFor(mealType: EntryType | undefined, parent: boolean): boolean {
+  return !!mealType && readsIdeaRows(ideasLevel(process.env.MEAL_IDEAS), parent);
+}
+
+/** The Meal entry's own "Allergen in it" answers for this home; none where the entry is off or was changed to have none. */
+export function allergenOptions(g: Pick<MealsGate, "mealType">): string[] {
+  return g.mealType?.fields.find((f) => f.key === "allergen")?.options ?? [];
+}
+
+/** The ideas for her age that this home's Meal entry can hold (lib/food/recipes.ts `recipesFor`); none for a viewer who is not shown them. */
+export function ideasOf(g: Pick<MealsGate, "ideas" | "band" | "mealType">): Recipe[] {
+  return g.ideas && g.band ? recipesFor(g.band, allergenOptions(g)) : [];
 }
 
 /**
@@ -91,14 +135,17 @@ export async function mealsGate(opts: { /** A screen behind one of Meals' doors,
  * same today, rows, meal words, order and words as This week's plan (lib/food/plan.ts
  * `calendarMeals`); only words come back, never the stored plan.
  */
-export function plannedForCalendar(summary: HomeSummary | RpcError | null, tz: string, today: string, now = Date.now()): CalendarMeal[] {
+export function plannedForCalendar(summary: HomeSummary | RpcError | null, tz: string, today: string, parent: boolean, now = Date.now()): CalendarMeal[] {
   if (!summary || !summary.ok) return [];
   const stage = stageFor(summary.subject.birth_date, now, tz);
-  if (!mealsPlace(summary, stage, today).plan) return [];
+  const place = mealsPlace(summary, stage, today);
+  if (!place.plan) return [];
+  // A meal planned from an idea, by the plan screen's own rule for this viewer (`ideaRowsFor`).
+  const ideaRows = ideaRowsFor(place.mealType, parent);
   return calendarMeals(summary.subject.settings, today, {
     // The Calendar must read recipe rows exactly as the plan screen does (its readPlan, in
     // app/(app)/baby/meals/plan/page.tsx): change the two together.
-    recipeRows: false,
+    recipeRows: ideaRows,
     ageDays: ageInDays(summary.subject.birth_date, now, tz),
     toddler: stage.toddler,
   });
@@ -137,5 +184,5 @@ export async function readMealLog(g: Pick<MealsGate, "supabase" | "summary" | "m
     if (failed || !reacted) return null;
     reactionRows = reacted as LogMeal[];
   }
-  return foodLog(rows as LogMeal[], reactionRows, mealType.fields.find((f) => f.key === "allergen")?.options ?? [], g.today, g.tz, g.now, { complete });
+  return foodLog(rows as LogMeal[], reactionRows, allergenOptions(g), g.today, g.tz, g.now, { complete });
 }

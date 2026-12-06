@@ -28,6 +28,8 @@ export interface LoggedFood {
   lastAmount: string | null;
   /** The allergen on the newest meal of this food; null for none. */
   allergen: string | null;
+  /** Every allergen a meal of this food was logged with, each once, oldest first: also on a reaction older than the meals read. */
+  allergens: string[];
   /** A reaction after this food is on record, ever: whatever was logged since. */
   reacted: boolean;
 }
@@ -77,7 +79,7 @@ export const NONE = "None";
  */
 export const CLEAN_AFTER_DAYS = 1;
 /**
- * And only once it is this many hours old (row P10 of docs/HEALTH_CLAIMS.md, PR 2): a day and
+ * And only once it is this many hours old (row P10 of docs/HEALTH_CLAIMS.md): a day and
  * a night, so a meal late in the evening is not clean at midnight. A meal exactly this old
  * counts.
  */
@@ -167,6 +169,8 @@ function allergenReader(options: string[]): (v: unknown) => string | null {
  * `today` is the home's date, `tz` its timezone and `now` the clock (ms), for what is clean
  * (`cleanMeal`).
  */
+const withAllergen = (list: string[], allergen: string | null) => (allergen && !list.some((a) => a.toLowerCase() === allergen.toLowerCase()) ? [...list, allergen] : list);
+
 export function foodLog(meals: LogMeal[], reactionRows: LogMeal[], allergenOptions: string[], today: string, tz: string, now: number, opts: { complete: boolean }): FoodLog {
   const before = cleanBefore(today, tz, now);
   const allergenOf = allergenReader(allergenOptions);
@@ -193,8 +197,8 @@ export function foodLog(meals: LogMeal[], reactionRows: LogMeal[], allergenOptio
   const lastClean = new Map<string, number>();
   for (const m of counted) {
     if (m.key) {
-      const f = foods.get(m.key) ?? { key: m.key, food: m.food, times: 0, cleanTimes: 0, firstAt: m.at, lastAt: m.at, lastAmount: null, allergen: null, reacted: false, t: m.t };
-      foods.set(m.key, { ...f, food: m.food, times: f.times + 1, cleanTimes: f.cleanTimes + (m.clean ? 1 : 0), lastAt: m.at, lastAmount: m.amount, allergen: m.allergen, reacted: f.reacted || !!m.reaction, t: m.t });
+      const f = foods.get(m.key) ?? { key: m.key, food: m.food, times: 0, cleanTimes: 0, firstAt: m.at, lastAt: m.at, lastAmount: null, allergen: null, allergens: [], reacted: false, t: m.t };
+      foods.set(m.key, { ...f, food: m.food, times: f.times + 1, cleanTimes: f.cleanTimes + (m.clean ? 1 : 0), lastAt: m.at, lastAmount: m.amount, allergen: m.allergen, allergens: withAllergen(f.allergens, m.allergen), reacted: f.reacted || !!m.reaction, t: m.t });
       if (m.clean) lastClean.set(m.key, m.t);
     }
     if (m.allergen) {
@@ -205,7 +209,10 @@ export function foodLog(meals: LogMeal[], reactionRows: LogMeal[], allergenOptio
   }
   for (const m of older) {
     const f = foods.get(m.key);
-    if (f) f.reacted = true;
+    if (f) {
+      f.reacted = true;
+      f.allergens = withAllergen(f.allergens, m.allergen);
+    }
     const a = allergens.get(m.allergen?.toLowerCase() ?? "");
     if (a) a.reacted = true;
   }

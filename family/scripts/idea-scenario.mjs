@@ -1,0 +1,466 @@
+// The meal ideas, end to end (docs/DESIGN.md, "The food guide and the ideas"; docs/HEALTH_CLAIMS.md):
+// a parent plans a meal from an idea, fills the week, reads how an idea is made and what to buy;
+// a carer is shown none of it while the switch says "parents"; and with the switch off nobody is.
+// In Lana's demo home, as Mido (a parent) and Luda (a carer who may log). Every check prints a
+// line; the script exits 1 if one fails.
+//
+// Screenshot mode (root CLAUDE.md, "The app") against a production build, where taps work, on a
+// throwaway copy of the demo database (the stub, the migrations, 01_test_household.sql and
+// demo_data.sql). The scenario plans and logs in it, so every run takes a fresh copy:
+//   createdb -T family_shots family_idea
+//   MEAL_IDEAS=parents FAMILY_LOCAL_DB=family_idea npx next start
+//   SCENARIO_IDEAS=parents SCENARIO_DB=family_idea node scripts/idea-scenario.mjs
+// and once more against a server started without MEAL_IDEAS, with SCENARIO_IDEAS=off: the same
+// stored week must show no idea to anyone.
+// Env: SCENARIO_IDEAS (parents | off: what the server was started with), SCENARIO_DB,
+// SCENARIO_URL (default http://localhost:3000), SCENARIO_OUT (default /tmp/idea-scenario).
+// Not to be run across the home's midnight.
+import { execFileSync } from "node:child_process";
+import { mkdirSync, writeFileSync } from "node:fs";
+import { createRequire } from "node:module";
+
+const require = createRequire(import.meta.url); // Playwright: preinstalled in cloud sessions (NODE_PATH); on a laptop, npm i --no-save playwright
+const { chromium } = require("playwright");
+
+const MODE = process.env.SCENARIO_IDEAS ?? "parents";
+const DB = process.env.SCENARIO_DB ?? "family_idea";
+const base = process.env.SCENARIO_URL ?? "http://localhost:3000";
+const out = process.env.SCENARIO_OUT ?? "/tmp/idea-scenario";
+// The demo home (supabase/tests/01_test_household.sql): a member's id is also the account's.
+const MIDO = "00000000-0000-4000-8000-000000000001"; // a parent: an admin of the home
+const DANA = "00000000-0000-4000-8000-000000000002"; // the other parent
+const LUDA = "00000000-0000-4000-8000-000000000004"; // a family carer on the normal screen: may log, may not change the plan
+const LANA = "00000000-0000-4000-8000-00000000a001";
+if (MODE !== "parents" && MODE !== "off") {
+  console.error('SCENARIO_IDEAS is "parents" or "off": what the server was started with.');
+  process.exit(1);
+}
+mkdirSync(out, { recursive: true });
+
+const psql = (sql) => {
+  const file = `${out}/q.sql`;
+  writeFileSync(file, sql);
+  return execFileSync("psql", ["-h", "localhost", "-U", "postgres", "-X", "-A", "-t", "-q", "-v", "ON_ERROR_STOP=1", "-d", DB, "-f", file], { encoding: "utf8", env: { ...process.env, PGPASSWORD: process.env.PGPASSWORD ?? "postgres" } });
+};
+// Test harness only: the browser's Supabase calls go to a placeholder host in screenshot mode,
+// so RPCs are answered here from the same local database, as the member, row security on.
+const lit = (v) => (v === null || v === undefined ? "null" : typeof v === "number" || typeof v === "boolean" ? String(v) : typeof v === "string" ? `'${v.replace(/'/g, "''")}'` : `'${JSON.stringify(v).replace(/'/g, "''")}'::jsonb`);
+function rpc(as, fn, args) {
+  const named = Object.entries(args ?? {}).map(([k, v]) => `${k} => ${lit(v)}`).join(", ");
+  return psql(`\\set QUIET on\n\\o /dev/null\nselect set_config('request.jwt.claims', '{"sub":"${as}","role":"authenticated"}', false);\nset role authenticated;\n\\o\nselect coalesce(to_jsonb(public.${fn}(${named})), 'null'::jsonb)::text;\n`).trim().split("\n").at(-1);
+}
+
+// ---- What the database holds (read as the owner: the checks' own eyes, not a member's).
+/** A select from the phone, as PostgREST would answer it for the member (row security on): the columns asked, `col=eq.value` filters, and a limit. Only what "Plan it" sends. */
+function select(as, table, params) {
+  const cols = params.get("select") ?? "*";
+  if (!/^[\w,]+$/.test(cols) && cols !== "*") throw new Error(`select: columns ${cols}`);
+  const where = [];
+  let limit = "";
+  for (const [k, v] of params) {
+    if (k === "select") continue;
+    if (k === "limit" && /^\d+$/.test(v)) limit = ` limit ${v}`;
+    else if (/^\w+$/.test(k) && v.startsWith("eq.")) where.push(`${k}::text = '${v.slice(3).replace(/'/g, "''")}'`);
+    else throw new Error(`select: ${k}=${v}`);
+  }
+  const sql = `select coalesce(json_agg(t), '[]'::json)::text from (select ${cols} from public.${table}${where.length ? ` where ${where.join(" and ")}` : ""}${limit}) t;`;
+  return psql(`\\set QUIET on\n\\o /dev/null\nselect set_config('request.jwt.claims', '{"sub":"${as}","role":"authenticated"}', false);\nset role authenticated;\n\\o\n${sql}\n`).trim().split("\n").at(-1);
+}
+const plan = () => JSON.parse(psql(`select coalesce(settings->'meal_plan'->'days', '{}')::text from public.care_subjects where id = '${LANA}';`).trim());
+const meals = () => JSON.parse(psql(`select coalesce(jsonb_agg(jsonb_build_object('payload', e.payload, 'today', (e.occurred_at at time zone h.timezone)::date = (now() at time zone h.timezone)::date) order by e.occurred_at desc), '[]')::text
+  from public.care_entries e join public.care_subjects s on s.id = e.subject_id join public.household h on h.id = s.household_id
+  where e.subject_id = '${LANA}' and e.type_id = 'lana.meal' and e.deleted_at is null;`).trim());
+
+let home;
+try {
+  home = psql(`select (now() at time zone h.timezone)::date::text || ' ' || h.timezone from public.household h join public.care_subjects s on s.household_id = h.id where s.id = '${LANA}';`).trim();
+} catch {
+  home = "";
+}
+if (!home) {
+  console.error(`Lana's demo home is not in the database "${DB}": build it with demo_data.sql and copy it (see the top of this file).`);
+  process.exit(1);
+}
+const [today, tz] = home.split(" ");
+// Her age is pinned in this copy at 181 days: the guide's first band, and one row a day.
+psql(`update public.care_subjects set birth_date = date '${today}' - 181 where id = '${LANA}';`);
+const logged = meals();
+const egg = logged.filter((m) => m.payload.food === "Egg");
+if (!(egg.length === 1 && egg[0].payload.reaction === "Rash") || !["Carrot", "Banana", "Lentils", "Avocado"].every((f) => logged.some((m) => m.payload.food === f)) || logged.some((m) => /mash/i.test(String(m.payload.food ?? "")))) {
+  console.error("Lana's meal log is not as demo_data.sql leaves it (or a scenario already ran here): use a fresh copy.");
+  process.exit(1);
+}
+const day = (n) => new Date(Date.parse(`${today}T12:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
+const label = (n) => (n === 0 ? "Today" : ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"][new Date(`${day(n)}T12:00:00Z`).getUTCDay()]);
+/** The week the scenario starts from: today's meal is Carrot (in her log), the six days after it are empty. */
+const week = (days) => {
+  const res = JSON.parse(rpc(MIDO, "subject_meal_plan_save", { p_subject_id: LANA, p_days: Object.fromEntries([0, 1, 2, 3, 4, 5, 6].map((n) => [day(n), days[n] ?? null])) }));
+  if (!res?.ok) {
+    console.error(`The week could not be set up: ${JSON.stringify(res)}`);
+    process.exit(1);
+  }
+};
+week({ 0: [{ food: "Carrot" }] });
+
+let failed = 0;
+const check = (ok, what, got) => {
+  if (!ok) failed++;
+  console.log(`${ok ? "ok  " : "FAIL"} ${what}${ok || got === undefined ? "" : `: got ${JSON.stringify(got)}`}`);
+};
+const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+
+const b = await chromium.launch({ executablePath: process.env.CHROMIUM ?? "/opt/pw-browsers/chromium" });
+const errs = [];
+let n = 0;
+async function phone(as, who) {
+  const ctx = await b.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, timezoneId: tz });
+  await ctx.addCookies([{ name: "shot_as", value: as, domain: new URL(base).hostname, path: "/" }]);
+  const calls = [];
+  // For this phone alone: RPCs that fail as on a network that leads nowhere, and RPCs that answer late (ms).
+  const down = new Set();
+  const slow = new Map();
+  await ctx.route("https://example.supabase.co/**", async (route) => {
+    const url = new URL(route.request().url());
+    // The one table the app reads from the phone here: the child's row, which "Plan it" reads before it saves.
+    if (url.pathname === "/rest/v1/care_subjects" && route.request().method() === "GET") {
+      if (down.has("care_subjects")) return route.abort("failed");
+      if (slow.has("care_subjects")) await new Promise((r) => setTimeout(r, slow.get("care_subjects")));
+      const args = Object.fromEntries(url.searchParams);
+      calls.push({ fn: "care_subjects", args });
+      try {
+        return route.fulfill({ status: 200, contentType: "application/json", body: select(as, "care_subjects", url.searchParams) });
+      } catch (e) {
+        return route.fulfill({ status: 400, contentType: "application/json", body: JSON.stringify({ message: String(e.stderr ?? e) }) });
+      }
+    }
+    const m = url.pathname.match(/^\/rest\/v1\/rpc\/(\w+)$/);
+    if (!m) return route.fulfill({ status: 200, contentType: "application/json", body: "{}" });
+    if (down.has(m[1])) return route.abort("failed");
+    if (slow.has(m[1])) await new Promise((r) => setTimeout(r, slow.get(m[1])));
+    try {
+      const args = route.request().postDataJSON();
+      calls.push({ fn: m[1], args });
+      route.fulfill({ status: 200, contentType: "application/json", body: rpc(as, m[1], args) });
+    } catch (e) {
+      route.fulfill({ status: 400, contentType: "application/json", body: JSON.stringify({ message: String(e.stderr ?? e) }) });
+    }
+  });
+  const p = await ctx.newPage();
+  p.on("pageerror", (e) => errs.push(`${who}, ${new URL(p.url()).pathname}: ${e.message}`));
+  return { p, ctx, calls, down, slow };
+}
+const go = (p, route) => p.goto(base + route, { waitUntil: "networkidle", timeout: 60_000 });
+const at = (p) => new URL(p.url()).pathname;
+const shot = (p, name) => p.screenshot({ path: `${out}/${String(++n).padStart(2, "0")}-${name}.png`, fullPage: true });
+async function until(read, want, ms = 10_000) {
+  const end = Date.now() + ms;
+  let got = await read();
+  while (!want(got) && Date.now() < end) {
+    await new Promise((r) => setTimeout(r, 100));
+    got = await read();
+  }
+  return got;
+}
+const words = (s) => s.replace(/\s+/g, " ").trim();
+const text = async (p) => words(await p.locator("main").innerText());
+/** The week's rows, top to bottom (the first white list on the plan). */
+const planRows = async (p) => (await p.locator("main ul.card").first().locator("> li").allInnerTexts()).map(words);
+const planRow = (p, i) => p.locator("main ul.card").first().locator("> li").nth(i).locator("button:not(.round-go)");
+/** The sheet that is open, or null: its title, its chips of both kinds, and its links and buttons. */
+const sheet = (p) =>
+  p.evaluate(() => {
+    const s = document.querySelector('.sheet[role="dialog"]');
+    if (!s) return null;
+    const all = (sel) => [...s.querySelectorAll(sel)].map((c) => c.innerText.replace(/\s+/g, " ").trim());
+    return { title: s.querySelector(".action-label")?.textContent ?? "", foods: all('[role=group][aria-label="Foods logged"] .chip'), ideas: all('[role=group][aria-label="Ideas"] .chip'), links: all("a"), rows: all("li"), buttons: [...s.querySelectorAll("button")].map((x) => ({ text: x.innerText.replace(/\s+/g, " ").trim(), off: x.disabled })) };
+  });
+const opened = (p) => until(() => sheet(p), (s) => !!s, 5_000);
+/** "Fill the week" reads the week again before it lists its meals: wait for the button under them. */
+const filled = (p) => until(() => sheet(p), (s) => !!s?.buttons.some((x) => x.text === "Use these"), 10_000);
+const saves = (ph) => ph.calls.filter((c) => c.fn === "subject_meal_plan_save");
+const ALLERGEN_IDEA = /egg|omelette|peanut|yoghurt|pasta|fish|tahini/i;
+/** The guide's ideas, every one: the fold under the first five is opened first. */
+async function guideIdeas(p) {
+  const fold = p.locator('nav[aria-label="Ideas"] summary');
+  if (await fold.count()) await fold.click();
+  return (await p.locator('nav[aria-label="Ideas"] a').allInnerTexts()).map(words);
+}
+
+/** The Calendar's meal rows (one a day, last in the day), as date -> the meals in words. */
+async function calendarMeals(p) {
+  await go(p, "/calendar");
+  const rows = await p.locator("main li[data-meals]").evaluateAll((ls) => ls.map((l) => [l.getAttribute("data-meals"), [...l.querySelectorAll("[data-meal]")].map((m) => m.innerText.replace(/\s+/g, " ").trim())]));
+  return Object.fromEntries(rows);
+}
+/** What the Calendar must say of the stored week for a viewer who reads rows planned from an idea (`ideas`) or not: the plan screen's own rule. One row a day at her age. */
+const calendarWant = (ideas) => Object.fromEntries(Object.entries(plan()).sort().map(([d, ms]) => [d, ms.filter((m) => ideas || !m.recipe).map((m) => m.food)]).filter(([, ms]) => ms.length > 0));
+const sameDays = (a, b) => same(Object.entries(a).sort(), Object.entries(b).sort());
+
+const mido = await phone(MIDO, "Mido");
+const luda = await phone(LUDA, "Luda");
+
+if (MODE === "off") {
+  // ---- The switch is off: a week that holds an idea shows no idea to anyone.
+  week({ 0: [{ food: "Carrot" }], 1: [{ food: "Broccoli mash", recipe: "broccoli-mash" }], 2: [{ food: "Avocado" }] });
+  for (const [ph, who] of [[mido, "a parent"], [luda, "a carer"]]) {
+    await go(ph.p, "/baby/meals/plan");
+    const rows = await planRows(ph.p);
+    const page = await text(ph.p);
+    check(rows[1] === `${label(1)} Nothing planned` && rows[2] === `${label(2)} Avocado` && !/Broccoli|Fill the week|Food guide|To buy/.test(page), `switch off, ${who}: the row planned from an idea reads Nothing planned, and the plan has no Fill the week and no doors`, { rows, page });
+    for (const route of ["/baby/meals/guide", "/baby/meals/guide/broccoli-mash", "/baby/meals/plan/buy"]) {
+      await go(ph.p, route);
+      check(at(ph.p) === "/baby/meals" && !/mash|Food guide/i.test(await text(ph.p)), `switch off, ${who}: ${route} goes back to Meals`, at(ph.p));
+    }
+  }
+  // The Calendar reads the plan by the plan screen's own rule: the row planned from an idea is not on it either.
+  for (const [ph, who] of [[mido, "a parent"], [luda, "a carer"]]) {
+    const cal = await calendarMeals(ph.p);
+    check(sameDays(cal, { [day(0)]: ["Carrot"], [day(2)]: ["Avocado"] }) && !/Broccoli/.test(await text(ph.p)), `switch off, ${who}: the Calendar leaves out the row planned from an idea, as the plan does, and keeps the others`, cal);
+  }
+  await go(mido.p, "/baby/meals/plan");
+  await planRow(mido.p, 3).click();
+  const s = await opened(mido.p);
+  check(!!s && s.ideas.length === 0 && s.links.length === 0 && s.foods.includes("Banana"), "switch off: a parent's day sheet has the foods she logged and no idea", s);
+  await shot(mido.p, "off-plan-sheet");
+  check(same(plan()[day(1)], [{ food: "Broccoli mash", recipe: "broccoli-mash" }]), "the stored row is still there for the day the switch goes on", plan()[day(1)]);
+} else {
+  // ---- 1. The plan, for a parent: the button, the doors, and who sees what.
+  await go(mido.p, "/baby/meals/plan");
+  let page = await text(mido.p);
+  check(/Fill the week/.test(page) && /Food guide Around 6 months/.test(page) && /To buy this week 1 thing/.test(page) && /Only parents see a meal planned from an idea, for now\./.test(page), "a parent's plan has Fill the week, the door to the guide with her age, the door to what to buy, and says only parents see an idea", page);
+  await shot(mido.p, "plan");
+
+  // ---- 2. The day's sheet offers ideas; a tap plans one.
+  await planRow(mido.p, 1).click();
+  let s = await opened(mido.p);
+  check(s?.title === label(1) && s.ideas[0] === "Broccoli mash" && s.ideas.length === 4 && !s.ideas.some((i) => ALLERGEN_IDEA.test(i)) && s.links.includes("All ideas") && s.foods.includes("Banana"), `the sheet for ${label(1)} has four ideas, the vegetables that are not sweet first, and none with an allergen while the egg rash is on record`, s);
+  await shot(mido.p, "day-sheet");
+  await mido.p.locator('.sheet [aria-label="Ideas"] .chip', { hasText: "Broccoli mash" }).click();
+  let rows = await until(() => planRows(mido.p), (r) => /Broccoli mash New/.test(r[1] ?? ""));
+  check(rows[1] === `${label(1)} Broccoli mash New` && same(plan()[day(1)], [{ food: "Broccoli mash", recipe: "broccoli-mash" }]) && same(Object.keys(saves(mido).at(-1)?.args?.p_days ?? {}), [day(1)]), "a tap on an idea saves that one day with the idea's id, and the row says New", { row: rows[1], stored: plan()[day(1)] });
+
+  // ---- 3. From the row to how it is made, and from there onto another day.
+  await until(() => mido.p.locator("main button", { hasText: "Fill the week" }).isEnabled().catch(() => false), (x) => x);
+  await planRow(mido.p, 1).click();
+  s = await opened(mido.p);
+  check(!!s && s.links.includes("How to make it"), "the sheet of a day planned from an idea has the link to how it is made", s);
+  await mido.p.locator(".sheet a", { hasText: "How to make it" }).click();
+  await mido.p.waitForURL("**/baby/meals/guide/broccoli-mash");
+  page = await text(mido.p);
+  check(/Broccoli mash/.test(await mido.p.locator("h1").first().innerText()) && /You need 3 or 4 broccoli florets/i.test(page) && /How Steam or boil in plain water until very soft, 8 to 10 minutes\./i.test(page) && /At this age: smooth or mashed\. Serve lukewarm\. Stay with the baby for the whole meal\./.test(page) && /Plan it/.test(page), "the idea's page says what is needed, how it is made and how it is served at her age, with Plan it", page);
+  await shot(mido.p, "idea");
+  await mido.p.getByRole("button", { name: "Plan it", exact: true }).click();
+  s = await opened(mido.p);
+  const dayButtons = s?.buttons.filter((x) => x.text !== "") ?? []; // the sheet's own close button holds no words
+  check(s?.title === "Which day?" && dayButtons.length === 7 && same(dayButtons[1], { text: `${label(1)} planned`, off: true }) && same(dayButtons[2], { text: label(2), off: false }), "Plan it asks which day: seven, and the day that holds the idea already says planned and cannot be tapped", dayButtons);
+  await mido.p.locator(".sheet button", { hasText: label(2) }).click();
+  await mido.p.waitForURL("**/baby/meals/plan");
+  rows = await until(() => planRows(mido.p), (r) => /Broccoli mash/.test(r[2] ?? ""));
+  check(rows[2] === `${label(2)} Broccoli mash New` && same(plan()[day(2)], [{ food: "Broccoli mash", recipe: "broccoli-mash" }]), `planned onto ${label(2)} from the idea's page, and back on the plan`, { row: rows[2], stored: plan()[day(2)] });
+
+  // ---- 3b. A tap on a day reads the plan again, from the phone (her row), before it saves:
+  // what the other parent did to a day while this idea's page was open is not replaced by the
+  // day as the page first read it, and a reading that fails says so in the sheet and saves nothing.
+  const IDEA_ROW = { food: "Broccoli mash", recipe: "broccoli-mash" };
+  const IDEA_PAGE = "/baby/meals/guide/broccoli-mash";
+  const NOT_SAVED = "Could not save the plan. Try again.";
+  const CHANGED = "That day changed. Pick again.";
+  await go(mido.p, IDEA_PAGE);
+  // A mark a reload of the page would lose.
+  await mido.p.evaluate(() => void (window.__opened = true));
+  const samePage = async () => at(mido.p) === IDEA_PAGE && (await mido.p.evaluate(() => window.__opened === true).catch(() => false));
+  const planIt = async () => {
+    await mido.p.getByRole("button", { name: "Plan it", exact: true }).click();
+    return opened(mido.p);
+  };
+  await planIt();
+  const sentIdea = saves(mido).length;
+  const reads = () => mido.calls.filter((c) => c.fn === "care_subjects").length;
+  /** The sheet's one notice, or "" while it has none. */
+  const notice = () => mido.p.evaluate(() => (document.querySelector('.sheet [role="alert"]')?.textContent ?? "").replace(/\s+/g, " ").trim());
+  /** A tap on a day: the notice of the tap before is gone first, so what is read after is this tap's own. */
+  const tapDay = async (n) => {
+    await mido.p.locator(".sheet button", { hasText: label(n) }).click();
+    await until(notice, (x) => x === "", 2_000);
+  };
+  const dayButton = (sh, n) => sh?.buttons.find((y) => y.text.startsWith(label(n))) ?? null;
+  // With no signal a tap asks nothing and sends nothing.
+  let readsBefore = reads();
+  await mido.ctx.setOffline(true);
+  await mido.p.locator(".sheet button", { hasText: label(4) }).click();
+  let said = await until(notice, (x) => x !== "", 5_000);
+  await mido.ctx.setOffline(false);
+  check(said === NOT_SAVED && reads() === readsBefore && saves(mido).length === sentIdea && plan()[day(4)] === undefined && (await samePage()), "with no signal a tap on a day reads nothing, sends nothing and says it could not save", { said, read: reads() - readsBefore, sent: saves(mido).length - sentIdea, stored: plan()[day(4)] });
+  // A signal that leads nowhere: the reading fails, the sheet says so, and the page is not thrown away.
+  mido.down.add("care_subjects");
+  readsBefore = reads();
+  await tapDay(4);
+  said = await until(notice, (x) => x !== "", 12_000);
+  mido.down.delete("care_subjects");
+  s = await sheet(mido.p);
+  check(said === NOT_SAVED && saves(mido).length === sentIdea && plan()[day(4)] === undefined && (await samePage()) && s?.title === "Which day?" && same(dayButton(s, 4), { text: label(4), off: false }), "connected, but the plan cannot be read: the tap saves nothing and says so in the sheet, the page is not reloaded, and the day can be tapped again", { said, sent: saves(mido).length - sentIdea, samePage: await samePage(), buttons: s?.buttons });
+  // Closed with a notice showing: it opens again with none.
+  await mido.p.locator('.sheet button[aria-label="Close"]').click();
+  await until(() => sheet(mido.p), (x) => !x, 5_000);
+  s = await planIt();
+  check((await notice()) === "" && same(dayButton(s, 4), { text: label(4), off: false }), "the sheet closed with a notice opens again with none", s?.buttons);
+  // The sheet closed while the plan is being read: that tap is dropped.
+  mido.slow.set("care_subjects", 1500);
+  readsBefore = reads();
+  await mido.p.locator(".sheet button", { hasText: label(4) }).click();
+  const checking = await until(() => sheet(mido.p), (x) => dayButton(x, 4)?.text === `${label(4)} Checking…`, 1_000);
+  await mido.p.locator('.sheet button[aria-label="Close"]').click();
+  await until(() => reads() > readsBefore, (x) => x, 5_000);
+  await new Promise((r) => setTimeout(r, 2500));
+  mido.slow.delete("care_subjects");
+  const closed = (await sheet(mido.p)) === null;
+  s = await planIt();
+  check(closed && same(dayButton(checking, 4), { text: `${label(4)} Checking…`, off: true }) && saves(mido).length === sentIdea && plan()[day(4)] === undefined && (await samePage()) && (await notice()) === "" && same(dayButton(s, 4), { text: label(4), off: false }), "a tap reads Checking… while the plan is read; closed meanwhile, that tap saves nothing, and the sheet opens again with no notice and the day to tap", { closed, checking: dayButton(checking, 4), sent: saves(mido).length - sentIdea, stored: plan()[day(4)], buttons: s?.buttons });
+  // She puts this same idea on a day, on her own phone: the tap on that day saves nothing and says so.
+  rpc(DANA, "subject_meal_plan_save", { p_subject_id: LANA, p_days: { [day(6)]: [IDEA_ROW] } });
+  await tapDay(6);
+  s = await until(() => sheet(mido.p), (x) => !!dayButton(x, 6)?.off && /planned$/.test(dayButton(x, 6).text), 10_000);
+  said = await notice();
+  check((await samePage()) && said === CHANGED && saves(mido).length === sentIdea && same(plan()[day(6)], [IDEA_ROW]) && same(dayButton(s, 6), { text: `${label(6)} planned`, off: true }), "a day that took this idea on the other parent's phone while the page was open: the tap saves nothing, says the day changed, and the day now reads planned", { said, sent: saves(mido).length - sentIdea, buttons: s?.buttons });
+  // She fills another day: three meals is the most at this age.
+  const THREE = [{ food: "Banana" }, { food: "Avocado" }, { food: "Lentils" }];
+  rpc(DANA, "subject_meal_plan_save", { p_subject_id: LANA, p_days: { [day(4)]: THREE } });
+  await tapDay(4);
+  s = await until(() => sheet(mido.p), (x) => !!dayButton(x, 4)?.off && /full$/.test(dayButton(x, 4).text), 10_000);
+  said = await notice();
+  check((await samePage()) && said === CHANGED && saves(mido).length === sentIdea && same(plan()[day(4)], THREE) && same(dayButton(s, 4), { text: `${label(4)} full`, off: true }), "a day she filled meanwhile: the tap saves nothing, says the day changed, and the day now reads full", { said, sent: saves(mido).length - sentIdea, stored: plan()[day(4)], buttons: s?.buttons });
+  // Then she plans another day with a food from the log: the idea goes after her meal, which stays.
+  rpc(DANA, "subject_meal_plan_save", { p_subject_id: LANA, p_days: { [day(5)]: [{ food: "Banana" }] } });
+  await mido.p.locator(".sheet button", { hasText: label(5) }).click();
+  await mido.p.waitForURL("**/baby/meals/plan");
+  check(same(plan()[day(5)], [{ food: "Banana" }, IDEA_ROW]) && saves(mido).length === sentIdea + 1 && same(saves(mido).at(-1)?.args?.p_days, { [day(5)]: [{ food: "Banana" }, IDEA_ROW] }), "a day the other parent planned while the page was open: the idea is added after her meal, and her meal is still stored", { stored: plan()[day(5)], sent: saves(mido).at(-1)?.args?.p_days });
+  // The week goes back to what the next part starts from, and is checked.
+  rpc(MIDO, "subject_meal_plan_save", { p_subject_id: LANA, p_days: { [day(4)]: null, [day(5)]: null, [day(6)]: null } });
+  const back = plan();
+  check(same(Object.keys(back).sort(), [0, 1, 2].map(day)) && same(back[day(0)], [{ food: "Carrot" }]) && same(back[day(1)], [IDEA_ROW]) && same(back[day(2)], [IDEA_ROW]), "the week is back as section 4 starts from: Carrot today, the idea on the next two days", back);
+  await go(mido.p, "/baby/meals/plan");
+
+  // ---- 4. Fill the week: read again first, looked at, then saved in one call, only into the empty rows.
+  // The other parent plans Monday on her own phone, after this page was opened.
+  rpc(DANA, "subject_meal_plan_save", { p_subject_id: LANA, p_days: { [day(3)]: [{ food: "Mango" }] } });
+  const before = saves(mido).length;
+  await mido.p.getByRole("button", { name: "Fill the week", exact: true }).click();
+  s = await filled(mido.p);
+  check(s?.title === "Fill the week" && s.rows.length === 3 && s.rows.every((r, i) => r.startsWith(label(i + 4))) && !s.rows.some((r) => ALLERGEN_IDEA.test(r)) && !/ New$/.test(s.rows[0]) && s.rows.filter((r) => / New$/.test(r)).length <= 1 && saves(mido).length === before, "Fill the week reads the week again (the day the other parent just planned is not in it), shows a meal for each of the three empty days, saves nothing yet, proposes no new allergen while the rash is on record, and no new food the day after her new one", s?.rows);
+  await shot(mido.p, "fill-sheet");
+  const proposed = s?.rows ?? [];
+  await mido.p.locator(".sheet").getByRole("button", { name: "Use these", exact: true }).click();
+  rows = await until(() => planRows(mido.p), (r) => r.length === 7 && r.every((x) => !/Nothing planned/.test(x)));
+  const stored = plan();
+  const sent = saves(mido).slice(before);
+  check(rows.every((x) => !/Nothing planned/.test(x)) && Object.keys(stored).length === 7 && sent.length === 1 && same(Object.keys(sent[0].args.p_days).sort(), [4, 5, 6].map(day)) && same(stored[day(0)], [{ food: "Carrot" }]) && same(stored[day(1)], [{ food: "Broccoli mash", recipe: "broccoli-mash" }]) && same(stored[day(3)], [{ food: "Mango" }]), "Use these saves the three days in one call and leaves the four that were planned as they were, the other parent's too", { rows, sent: sent.map((c) => Object.keys(c.args.p_days)) });
+  check(proposed.length === 3 && proposed.every((r, i) => r.replace(/ New$/, "").endsWith(stored[day(i + 4)]?.[0]?.food ?? "?")), "what was saved is what was shown", { proposed, stored });
+  const gone = await until(() => mido.p.locator("main button", { hasText: "Fill the week" }).count(), (c) => c === 0);
+  check(gone === 0, "with every row filled, Fill the week is gone");
+  await shot(mido.p, "plan-filled");
+  // The Calendar says the week as the plan does, for the same person: a parent reads the meals planned from an idea.
+  let cal = await calendarMeals(mido.p);
+  check(Object.keys(cal).length === 7 && sameDays(cal, calendarWant(true)) && same(cal[day(1)], ["Broccoli mash"]), "after Fill the week, a parent's Calendar has the seven days as the plan stores them, the meals planned from an idea among them", { calendar: cal, want: calendarWant(true) });
+  await shot(mido.p, "calendar-parent");
+
+  // ---- 5. The guide: her age, her log, the ideas that are offered, and what waits.
+  await go(mido.p, "/baby/meals/guide");
+  page = await text(mido.p);
+  let listed = await guideIdeas(mido.p);
+  check(/Around 6 months One meal a day to start/i.test(page) && /A reaction on record: egg\./.test(page) && /Ask the doctor before a new allergen: a reaction or an allergy is on record\./.test(page) && !/One new one at a time/.test(page) && /Not yet/.test(page) && /From NHS guidance on first foods\./.test(page), "the guide says her age's lines, that a reaction is on record after egg, and to ask the doctor before a new allergen", page);
+  check(listed[0] === "Broccoli mash" && listed.length >= 10 && !listed.some((i) => ALLERGEN_IDEA.test(i)) && listed.includes("Carrot mash"), "its ideas, the fold opened: the plain ones for her age, and none with an allergen while the rash is on record", listed);
+  await shot(mido.p, "guide");
+  await go(mido.p, "/baby/meals/guide/egg-hard-boiled");
+  page = await text(mido.p);
+  check(/Not offered: a reaction or an allergy is on record\. Ask the doctor first\./.test(page) && !/Plan it/.test(page), "an idea that is held says so on its own page and cannot be planned from it", page);
+  await go(mido.p, "/baby/meals/guide/no-such-idea");
+  check(at(mido.p) === "/baby/meals/guide", "an address that is no idea goes to the guide", at(mido.p));
+  await go(mido.p, "/baby/meals/guide/omelette-fingers");
+  check(at(mido.p) === "/baby/meals/guide", "an idea for an older baby is not shown at her age", at(mido.p));
+
+  // ---- 6. What to buy.
+  await go(mido.p, "/baby/meals/plan/buy");
+  const buy = (await mido.p.locator("main ul.card > li").allInnerTexts()).map(words);
+  check(buy[0] === "Carrot Today" && buy[1] === `Broccoli ${label(1)}` && buy.filter((x) => /^Broccoli /.test(x)).length === 1 && (await mido.p.getByRole("button", { name: "Copy the list" }).count()) === 1, "the list to buy has each thing once, with the first day it is needed, and a button to copy it", buy);
+  await shot(mido.p, "buy");
+
+  // ---- 7. Parents first: a carer is shown none of it.
+  await go(luda.p, "/baby/meals/plan");
+  rows = await planRows(luda.p);
+  page = await text(luda.p);
+  check(rows[1] === `${label(1)} Nothing planned` && !/Broccoli|Fill the week|Food guide|To buy|Only parents/.test(page) && /A parent sets the plan\./.test(page), "a carer's plan: a row planned from an idea reads Nothing planned, with no button, no doors and no idea's name", { rows, page });
+  await shot(luda.p, "carer-plan");
+  cal = await calendarMeals(luda.p);
+  check(sameDays(cal, calendarWant(false)) && cal[day(1)] === undefined && same(cal[day(0)], ["Carrot"]) && !/Broccoli mash/.test(await text(luda.p)), "a carer's Calendar leaves out the meals planned from an idea, as her plan does, and keeps the rest", { calendar: cal, want: calendarWant(false) });
+  for (const route of ["/baby/meals/guide", "/baby/meals/guide/broccoli-mash", "/baby/meals/plan/buy"]) {
+    await go(luda.p, route);
+    check(at(luda.p) === "/baby/meals" && !/mash|Food guide/i.test(await text(luda.p)), `a carer: ${route} goes back to Meals`, at(luda.p));
+  }
+
+  // ---- 8. Log it for a meal planned from an idea that is new to her log: the sheet, with First time, never one tap.
+  week({ 0: [{ food: "Courgette mash", recipe: "courgette-mash" }] });
+  await go(mido.p, "/baby/meals");
+  const mealsBefore = meals().length;
+  await mido.p.getByRole("button", { name: "Log it", exact: true }).click();
+  await opened(mido.p);
+  const form = await mido.p.evaluate(() => {
+    const d = document.querySelector('.sheet[role="dialog"]');
+    const first = [...d.querySelectorAll("button.chip")].find((c) => c.textContent.trim() === "First time");
+    return { box: d.querySelector("input.input")?.value ?? null, firstTime: first?.getAttribute("aria-pressed") === "true", allergen: d.querySelector('select[aria-label="Allergen in it"]')?.value ?? null };
+  });
+  check(same(form, { box: "Courgette mash", firstTime: true, allergen: "None" }) && meals().length === mealsBefore, "Log it for an idea not in her log opens the sheet with the food and First time filled in, and saves nothing by itself", form);
+  await shot(mido.p, "log-idea");
+
+  // ---- 9. With nothing on record: the first allergens are offered, and the guide says how one goes in.
+  psql(`update public.care_entries set deleted_at = now() where subject_id = '${LANA}' and type_id = 'lana.meal' and payload->>'reaction' <> 'None';`);
+  week({ 0: [{ food: "Carrot" }] });
+  await go(mido.p, "/baby/meals/plan");
+  await planRow(mido.p, 1).click();
+  s = await opened(mido.p);
+  check(same(s?.ideas.slice(-2), ["Hard-boiled egg, mashed", "Banana with peanut butter"]) && s.ideas.length === 6, "with no reaction on record the sheet's last two ideas are the first allergens: egg, then peanut", s?.ideas);
+  await mido.p.locator('.sheet [aria-label="Ideas"] .chip', { hasText: "Hard-boiled egg, mashed" }).click();
+  rows = await until(() => planRows(mido.p), (r) => /egg/i.test(r[1] ?? ""));
+  check(same(plan()[day(1)], [{ food: "Hard-boiled egg, mashed", recipe: "egg-hard-boiled", allergen: "Egg" }]), "an allergen idea is stored with its allergen", plan()[day(1)]);
+  await until(() => mido.p.locator("main button", { hasText: "Fill the week" }).isEnabled().catch(() => false), (x) => x);
+  await mido.p.getByRole("button", { name: "Fill the week", exact: true }).click();
+  s = await filled(mido.p);
+  const newAllergens = (s?.rows ?? []).map((r, i) => ({ r, i })).filter((x) => ALLERGEN_IDEA.test(x.r));
+  check(s?.rows.length === 5 && newAllergens.length === 1 && /peanut/i.test(newAllergens[0].r) && newAllergens[0].i >= 2, "Fill the week proposes one more new allergen, peanut, three days or more after the egg a parent planned", s?.rows);
+  await shot(mido.p, "fill-allergens");
+  await go(mido.p, "/baby/meals/guide");
+  page = await text(mido.p);
+  listed = await guideIdeas(mido.p);
+  check(/One new one at a time, a small taste, on a day with no illness\./.test(page) && /With eczema or a known food allergy, ask the doctor before a new one\./.test(page) && !/Ask the doctor before a new allergen/.test(page) && listed.includes("Hard-boiled egg, mashed Egg") && listed.includes("Banana with peanut butter Peanut"), "with nothing on record the guide says how a new allergen goes in, and lists the egg and the peanut ideas, each with its pill", { page, listed });
+  await go(mido.p, "/baby/meals/guide/egg-hard-boiled");
+  page = await text(mido.p);
+  check(/The first time: a small taste, early in the day, and no other new food that day\./.test(page) && /Plan it/.test(page), "the egg idea's page says how a first time goes, and can be planned", page);
+  await shot(mido.p, "idea-egg");
+  // Potato is not in her log: the fish idea would bring two new things, so it waits and cannot be planned from its page.
+  await go(mido.p, "/baby/meals/guide/white-fish-potato-mash");
+  page = await text(mido.p);
+  check(/The other food in it is not in the log yet\. Offer that one on its own first, so that only one thing is new\./.test(page) && !/Plan it/.test(page), "a first allergen with another food that is not in her log says so, and has no Plan it", page);
+  // Yoghurt is neither mashed nor warm: its page says only to stay with the baby.
+  await go(mido.p, "/baby/meals/guide/plain-yoghurt");
+  page = await text(mido.p);
+  check(/Stay with the baby for the whole meal\./.test(page) && !/Serve lukewarm|At this age/.test(page), "an idea that is not cooked says neither the age's texture nor to serve it lukewarm", page);
+
+  // ---- 10. The day after her first birthday: the guide has ended, and a week planned from ideas still reads for her parents, as plain foods.
+  week({ 0: [{ food: "Carrot" }], 1: [{ food: "Broccoli mash", recipe: "broccoli-mash" }] });
+  psql(`update public.care_subjects set birth_date = (date '${today}' - interval '1 year' - interval '1 day')::date where id = '${LANA}';`);
+  await go(mido.p, "/baby/meals/plan");
+  page = await text(mido.p);
+  check(/Broccoli mash/.test(page) && !/Food guide|To buy this week|Fill the week/.test(page) && /Only parents see a meal planned from an idea, for now\./.test(page), "from her first birthday a parent still reads the meal planned from an idea, with no guide, no list and no Fill the week, and the line that says who sees it", page);
+  await planRow(mido.p, 3).click().catch(() => {});
+  s = await sheet(mido.p);
+  check(!s || (s.ideas.length === 0 && !s.links.includes("How to make it") && !s.links.includes("All ideas")), "and a day's sheet offers no idea", s);
+  await go(mido.p, "/baby/meals/guide");
+  check(at(mido.p) === "/baby/meals", "the guide goes back to Meals", at(mido.p));
+  await go(luda.p, "/baby/meals/plan");
+  check(!/Broccoli/.test(await text(luda.p)), "a carer still does not read it");
+  await shot(mido.p, "after-birthday");
+}
+
+check(errs.length === 0, "no page raised an error", errs);
+await b.close();
+console.log(failed ? `\n${failed} check(s) failed. Screenshots in ${out}.` : `\nEvery check passed. Screenshots in ${out}.`);
+process.exit(failed ? 1 : 0);

@@ -1,10 +1,13 @@
 import { redirect } from "next/navigation";
 import type { EntryRow } from "@/lib/types";
-import { mealsGate, readMealLog } from "@/lib/server/meals";
+import { ideasOf, mealsGate, readMealLog } from "@/lib/server/meals";
 import { PageHeader } from "@/components/PageHeader";
-import { MealPlanWeek, type WeekDay } from "@/components/MealPlanWeek";
-import { reactionFor, reactionWord, type FoodLog } from "@/lib/food/log";
-import { PLAN_FOOD_MAX, plannedNew, planRows, planWeek, prefill, readPlan } from "@/lib/food/plan";
+import { Doors } from "@/components/MealDoors";
+import { MealPlanWeek, type PlanIdeas, type WeekDay } from "@/components/MealPlanWeek";
+import { foodKey, reactionFor, reactionWord, type FoodLog } from "@/lib/food/log";
+import { PLAN_FOOD_MAX, planDoneDay, plannedNew, planRows, planWeek, prefill, readPlan } from "@/lib/food/plan";
+import { carrierLogged, buyList, fillWeek, GUIDE, held, holdsNew, pointsAt } from "@/lib/food/guide";
+import { recipeById } from "@/lib/food/recipes";
 import { ageInDays } from "@/lib/stage";
 
 export const dynamic = "force-dynamic";
@@ -14,6 +17,8 @@ const UNREAD: FoodLog = { foods: [], allergens: [], reactions: [], meals: 0, com
 
 /** The most foods the day's sheet offers as chips. */
 const SHEET_CHIPS = 8;
+/** The most ideas it offers beside them: the next ones with no allergen, and the next allergens. */
+const IDEA_CHIPS = { plain: 4, allergen: 2 };
 
 /**
  * "This week's plan" (DESIGN.md, "Feeding"; Mido, 1 December: "... and feature to plan
@@ -25,8 +30,14 @@ const SHEET_CHIPS = 8;
  * arrives with home_summary; it is changed only through subject_meal_plan_save, which takes a
  * parent. Rows a day follow her age (lib/food/plan.ts `planRows`): one to start, two from 7
  * months, three from 10, and from 12 months Breakfast, Lunch and Dinner. "logged" is read from
- * today's meals, which home_summary also sends. In this pull request a row that holds a recipe
- * is never read (`recipeRows`).
+ * today's meals, which home_summary also sends.
+ *
+ * Where the ideas are on for this viewer (lib/server/meals.ts `ideas`; off unless MEAL_IDEAS is
+ * set, parents first: docs/HEALTH_CLAIMS.md) a meal planned from an idea is read, its row leads
+ * to how it is made, and under the week two doors open: the food guide and what to buy. A
+ * parent also gets a few ideas in the day's sheet and "Fill the week" (lib/food/guide.ts
+ * `fillWeek`: meals for the empty rows, looked at before they are saved). For anyone else a
+ * row that holds an idea is never read (`recipeRows`): it reads "Nothing planned".
  *
  * Her meal log is read here and stays here: the page works out, for each planned meal, whether
  * it is new to her log, whether a reaction is on record for it, and what the round ＋ on
@@ -40,31 +51,66 @@ const SHEET_CHIPS = 8;
  */
 export default async function MealPlanPage() {
   const gate = await mealsGate({ sub: true });
-  const { summary, tz, today, now, stage, mealType, canAdd, parent } = gate;
+  const { summary, tz, today, now, stage, mealType, canAdd, parent, ideas, ideaRows, band } = gate;
   if (!mealType) redirect("/baby/meals");
-  const log = (await readMealLog(gate)) ?? UNREAD;
-  const plan = readPlan(summary.subject.settings, today, { recipeRows: false });
+  const read = await readMealLog(gate);
+  const log = read ?? UNREAD;
+  const plan = readPlan(summary.subject.settings, today, { recipeRows: ideaRows });
+  // The ideas for her age, and whether new allergens wait (a reaction on record, or an allergy on her card).
+  const offered = ideasOf(gate);
+  const hold = holdsNew(log, summary.subject.profile?.allergies);
   // Her age as her stage counts it (stageFor), so the rows and the meal words turn on the same day; no birth date is null: one row.
   const perDay = planRows(ageInDays(summary.subject.birth_date, now, tz));
-  const days: WeekDay[] = planWeek(plan, today, perDay, stage.toddler).map((day, d) => ({
+  const week = planWeek(plan, today, perDay, stage.toddler);
+  const days: WeekDay[] = week.map((day, d) => ({
     date: day.date,
     rows: day.rows.map((row) => {
       if (!row.meal) return { ...row, fact: null };
       // "On record" means ever: also after the food was logged again with no reaction.
       const onRecord = reactionFor(log, row.meal.food);
-      return { ...row, fact: { isNew: plannedNew(row.meal, log), onRecord: onRecord ? reactionWord(onRecord.reaction) : null, fill: d === 0 && canAdd ? prefill(row.meal, log, null, false) : null } };
+      // The idea the meal came from, for a viewer who reads such rows; an id that is none of ours is a food like any other.
+      const recipe = ideaRows ? recipeById(row.meal.recipe) : null;
+      // No one tap for a held idea, nor, while the switch is on for anyone, for any meal a reaction on record points at (lib/food/guide.ts `pointsAt`).
+      const holdRow = (!!recipe && held(recipe, log, hold)) || (gate.ideasFor !== "off" && pointsAt(row.meal, log));
+      // The row leads to how it is made only while the ideas are shown: from her first birthday it is a plain food.
+      return { ...row, fact: { isNew: plannedNew(row.meal, log), onRecord: onRecord ? reactionWord(onRecord.reaction) : null, fill: d === 0 && canAdd ? prefill(row.meal, log, recipe, holdRow) : null, recipe: ideas ? (recipe?.id ?? null) : null } };
     }),
   }));
   // Today's meals, newest first, as home_summary holds them: no call of their own.
   const todayMeals = ((summary.today_entries ?? []) as EntryRow[]).filter((e) => e.type_id === mealType.id);
+  // A parent's ideas, only where her log was read: what is held and what is new cannot be known without it.
+  let planIdeas: PlanIdeas | null = null;
+  if (parent && ideas && read) {
+    const known = new Set(log.foods.map((f) => f.key));
+    // Not held, not in her log, and never a first allergen with another food that is new too.
+    const fresh = offered.filter((r) => !held(r, log, hold) && !known.has(foodKey(r.title)) && carrierLogged(r, log));
+    const chips = [...fresh.filter((r) => !r.allergen).slice(0, IDEA_CHIPS.plain), ...fresh.filter((r) => r.allergen).slice(0, IDEA_CHIPS.allergen)];
+    // Meals logged today that no planned row counts: that many of today's empty rows are behind her.
+    const counted = planDoneDay(week[0]?.rows.map((r) => r.meal) ?? [], todayMeals).filter(Boolean).length;
+    planIdeas = { chips: chips.map((r) => ({ id: r.id, title: r.title, allergen: r.allergen })), fill: fillWeek(week, offered, log, { hold, tz, eatenToday: Math.max(0, todayMeals.length - counted) }) };
+  }
+  const toBuy = ideas ? buyList(plan, today).length : 0;
   // A parent's chips: foods she has logged, newest first. Never one with a reaction on record, nor one
   // longer than the plan takes (a meal's food may be logged at any length): a tap on a chip saves and closes.
-  const chips = parent ? log.foods.filter((f) => !f.reacted && [...f.food].length <= PLAN_FOOD_MAX).slice(0, SHEET_CHIPS).map((f) => f.food) : [];
+  // While the switch is on for anyone, nor one a reaction on record points at (`pointsAt`): the ideas' rule, for her own foods too.
+  const strict = gate.ideasFor !== "off";
+  const chips = parent ? log.foods.filter((f) => !f.reacted && [...f.food].length <= PLAN_FOOD_MAX && !(strict && pointsAt({ food: f.food }, log))).slice(0, SHEET_CHIPS).map((f) => f.food) : [];
 
   return (
     <div className="flex flex-col gap-4">
       <PageHeader back="/baby/meals" title="This week's plan" />
-      <MealPlanWeek days={days} today={today} perDay={perDay} toddler={stage.toddler} chips={chips} parent={parent} canAdd={canAdd} subject={summary.subject} types={summary.types} ongoing={summary.ongoing} recent={todayMeals} timezone={tz} clockIso={new Date(now).toISOString()} />
+      <MealPlanWeek days={days} today={today} perDay={perDay} toddler={stage.toddler} chips={chips} ideas={planIdeas} parent={parent} canAdd={canAdd} subject={summary.subject} types={summary.types} ongoing={summary.ongoing} recent={todayMeals} timezone={tz} clockIso={new Date(now).toISOString()} />
+      {ideas && band && (
+        <Doors
+          label="More on the plan"
+          doors={[
+            { href: "/baby/meals/guide", icon: "clipboard", label: "Food guide", hint: GUIDE[band].age },
+            { href: "/baby/meals/plan/buy", icon: "cart", label: "To buy this week", hint: toBuy > 0 ? (toBuy === 1 ? "1 thing" : `${toBuy} things`) : null },
+          ]}
+        />
+      )}
+      {/* Parents first: said where it would otherwise surprise, on the screen a carer reads too. Also after her first birthday, while a row from an idea is still in the week. */}
+      {parent && gate.ideasFor === "parents" && (ideas || Object.values(plan.days).some((meals) => meals.some((m) => m.recipe))) && <p className="muted px-1 text-sm">Only parents see a meal planned from an idea, for now.</p>}
     </div>
   );
 }

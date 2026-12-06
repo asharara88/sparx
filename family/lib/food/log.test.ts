@@ -69,8 +69,8 @@ test("counts, first and last: each food and each allergen once, newest first, as
   assert.equal(l.meals, 9);
   assert.equal(l.complete, true);
   assert.deepEqual(l.foods.map((f) => f.food), ["CARROT", "Toast", "Omelette", "Broccoli", "Scrambled egg"], "newest first; a meal with no food is no food");
-  assert.deepEqual(l.foods[0], { key: "carrot", food: "CARROT", times: 3, cleanTimes: 2, firstAt: carrot1.occurred_at, lastAt: carrot3.occurred_at, lastAmount: null, allergen: null, reacted: false });
-  assert.deepEqual(l.foods[3], { key: "broccoli", food: "Broccoli", times: 1, cleanTimes: 1, firstAt: broccoli.occurred_at, lastAt: broccoli.occurred_at, lastAmount: "A taste", allergen: null, reacted: false });
+  assert.deepEqual(l.foods[0], { key: "carrot", food: "CARROT", times: 3, cleanTimes: 2, firstAt: carrot1.occurred_at, lastAt: carrot3.occurred_at, lastAmount: null, allergen: null, allergens: [], reacted: false });
+  assert.deepEqual(l.foods[3], { key: "broccoli", food: "Broccoli", times: 1, cleanTimes: 1, firstAt: broccoli.occurred_at, lastAt: broccoli.occurred_at, lastAmount: "A taste", allergen: null, allergens: [], reacted: false });
   assert.equal(l.foods[1].allergen, null, "Toast was last logged with no allergen: as last logged, not as once logged");
   assert.equal(l.foods[2].allergen, "Egg", "spelt as the Meal entry spells it");
 

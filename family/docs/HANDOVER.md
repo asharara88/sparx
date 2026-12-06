@@ -181,7 +181,14 @@ Done and live:
   a time, a Log a meal button), with a Milk | Meals switch once the child eats. A home whose
   day says no milk is stored has the tab too, opening on Meals (`feedingTab` in `lib/day.ts`).
   Since 3 December: "{Name}'s foods" (her log, as facts) and "This week's plan" (by a parent, by
-  hand, on the child's row: `subject_meal_plan_save`, `…7075`), with Log it on Meals; no advice yet.
+  hand, on the child's row: `subject_meal_plan_save`, `…7075`), with Log it on Meals.
+  Since 4 December, **built and switched off**: the food guide by her age and her log, 23 meal
+  ideas with how each is made, "Fill the week" (meals proposed for the empty rows, by rules, looked
+  at before they are saved) and "To buy this week". No database change. It shows only when
+  `MEAL_IDEAS` is set on Vercel (`parents`: a home's parents; `all`: everyone who sees the plan),
+  from 24 weeks to 12 months. Every line of it is health text in `docs/HEALTH_CLAIMS.md` (24 rows), each with
+  its source; **no paediatrician has read it**, and the NHS pages were checked through a search,
+  not opened. Still to come: asking the helper to change the week.
 - The coach plan (27 November): a plan the helper offers and the family starts is a row of
   the child's Today tab ("Coach plan · day 3 of 7"), no longer inside Week's "Coming up".
 - Speed (25 November): a second weekly workflow (`speed-check.yml`, Mondays) serves a
@@ -275,10 +282,10 @@ Done and live:
   on the first meal row. Opening the Calendar now runs `home_summary` as Home does: for anyone
   who may log it closes overdue timers and writes Home's three audit rows ("opened Lana's log",
   "added to Lana's log" twice) where it wrote one; the service worker's install fetches
-  /calendar too. **Meals PR 2, when it rebases onto this:** switch `plannedForCalendar`'s
-  `recipeRows: false` to the plan page's rule (`adviceMode() !== "off"`; the unit test "the
-  Calendar, 11" fails until it does), and call `calendarSync` in `scripts/meal-scenario.mjs`
-  after its Fill step and on the "off" server. Open, Mido's to decide: the helper does not know
+  /calendar too. Meals PR 2 made the Calendar read a meal planned from an idea by the plan screen's own rule
+  for the same person (`ideaRowsFor` in `lib/server/meals.ts`: the switch and who is looking),
+  and `scripts/idea-scenario.mjs` reads the Calendar after Fill the week, as a carer, and with
+  the switch off. Open, Mido's to decide: the helper does not know
   the meals (its calendar tool reads `calendar_list` only, and its question on the Calendar is
   "What is on tomorrow?"); and two "plans" sit on one screen over the same days: the helper's
   weekly draft, "Next week's plan (...)" under the days, covers tomorrow to a week today, and
