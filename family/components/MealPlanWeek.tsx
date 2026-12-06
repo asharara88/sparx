@@ -36,6 +36,9 @@ const NOT_SAVED = "Could not save the plan. Try again.";
 const DAY_CHANGED = "That day changed. Pick again.";
 /** A day "Use these" would save, or one its proposals were made around, was changed on another phone. */
 const WEEK_CHANGED = "The week changed. Look again.";
+
+/** How a save ended: stored (no message), or the words that say why not, with the days that changed on another phone when that is why. */
+type Saved = { message: string | null; now?: Record<string, PlanMeal[]> };
 /** Where an idea's page is. */
 const ideaHref = (id: string) => `/baby/meals/guide/${id}`;
 
@@ -138,7 +141,7 @@ export function MealPlanWeek({
   // A refresh started and not landed yet (`refreshing`, read in a save's closure, would be stale).
   const catching = useRef(false);
   // Each day's last save, answered or not: the next save of that day goes after it.
-  const queue = useRef(new Map<string, Promise<void>>());
+  const queue = useRef(new Map<string, Promise<Saved>>());
   // In the commit that ends the refresh, so no save's answer lands between the two and is undone.
   useLayoutEffect(() => {
     if (was.current && !refreshing) {
@@ -174,7 +177,7 @@ export function MealPlanWeek({
    * it: null when stored, else the words that say why not, and the days that changed (as the
    * plan holds them now) when that is why.
    */
-  async function check(next: Record<string, PlanMeal[]>, seen: Record<string, PlanMeal[]>, changed: string): Promise<{ message: string | null; now?: Record<string, PlanMeal[]> }> {
+  async function check(next: Record<string, PlanMeal[]>, seen: Record<string, PlanMeal[]>, changed: string): Promise<Saved> {
     const plan = await planNow(subject.id, today, ideaRows);
     if (!plan) return { message: NOT_SAVED };
     const now = changedDays(plan, today, perDay, toddler, seen);
@@ -197,13 +200,13 @@ export function MealPlanWeek({
     out.current += 1;
     // One save of a day at a time: a second change to a day waits for the first to answer, so
     // the two cannot reach the database out of order and leave the older one stored, and the
-    // second is checked against the first, which it was built on.
+    // second is checked against the first, which it was built on. A change built on one that
+    // was not stored is not sent either: it ends as that one did, in its words.
     const waits = [...new Set([...dates, ...Object.keys(seen)])];
-    const sent = Promise.all(waits.map((d) => queue.current.get(d) ?? Promise.resolve())).then(() => check(next, seen, changed));
-    const done = sent.then(() => undefined);
-    for (const d of dates) queue.current.set(d, done);
+    const sent = Promise.all(waits.map((d) => queue.current.get(d) ?? Promise.resolve<Saved>({ message: null }))).then((before) => before.find((b) => b.message) ?? check(next, seen, changed));
+    for (const d of dates) queue.current.set(d, sent);
     const { message, now } = await sent;
-    for (const d of dates) if (queue.current.get(d) === done) queue.current.delete(d);
+    for (const d of dates) if (queue.current.get(d) === sent) queue.current.delete(d);
     out.current -= 1;
     if (message && !now) {
       // Refused: each day goes back to what the server holds (unless a newer change to it is on

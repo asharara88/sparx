@@ -150,6 +150,12 @@ async function phone(as, who) {
   return { p, ctx, calls, down, slow };
 }
 const go = (p, route) => p.goto(base + route, { waitUntil: "networkidle", timeout: 60_000 });
+/** Open a page that should send the reader back to Meals, and wait for it to: the screens stream behind app/(app)/loading.tsx, so the redirect lands in the browser after the page has started, a moment later on a cold server. */
+const goBack = async (p, route) => {
+  await go(p, route);
+  await until(() => new URL(p.url()).pathname, (x) => x === "/baby/meals", 5_000);
+  await p.waitForLoadState("networkidle");
+};
 const at = (p) => new URL(p.url()).pathname;
 const shot = (p, name) => p.screenshot({ path: `${out}/${String(++n).padStart(2, "0")}-${name}.png`, fullPage: true });
 async function until(read, want, ms = 10_000) {
@@ -208,7 +214,7 @@ if (MODE === "off") {
     const page = await text(ph.p);
     check(rows[1] === `${label(1)} Nothing planned` && rows[2] === `${label(2)} Avocado` && !/Broccoli|Fill the week|Food guide|To buy/.test(page), `switch off, ${who}: the row planned from an idea reads Nothing planned, and the plan has no Fill the week and no doors`, { rows, page });
     for (const route of ["/baby/meals/guide", "/baby/meals/guide/broccoli-mash", "/baby/meals/plan/buy"]) {
-      await go(ph.p, route);
+      await goBack(ph.p, route);
       check(at(ph.p) === "/baby/meals" && !/mash|Food guide/i.test(await text(ph.p)), `switch off, ${who}: ${route} goes back to Meals`, at(ph.p));
     }
   }
@@ -412,7 +418,7 @@ if (MODE === "off") {
   cal = await calendarMeals(luda.p);
   check(sameDays(cal, calendarWant(false)) && cal[day(1)] === undefined && same(cal[day(0)], ["Carrot"]) && !/Broccoli mash/.test(await text(luda.p)), "a carer's Calendar leaves out the meals planned from an idea, as her plan does, and keeps the rest", { calendar: cal, want: calendarWant(false) });
   for (const route of ["/baby/meals/guide", "/baby/meals/guide/broccoli-mash", "/baby/meals/plan/buy"]) {
-    await go(luda.p, route);
+    await goBack(luda.p, route);
     check(at(luda.p) === "/baby/meals" && !/mash|Food guide/i.test(await text(luda.p)), `a carer: ${route} goes back to Meals`, at(luda.p));
   }
 
@@ -473,7 +479,7 @@ if (MODE === "off") {
   await planRow(mido.p, 3).click().catch(() => {});
   s = await sheet(mido.p);
   check(!s || (s.ideas.length === 0 && !s.links.includes("How to make it") && !s.links.includes("All ideas")), "and a day's sheet offers no idea", s);
-  await go(mido.p, "/baby/meals/guide");
+  await goBack(mido.p, "/baby/meals/guide");
   check(at(mido.p) === "/baby/meals", "the guide goes back to Meals", at(mido.p));
   await go(luda.p, "/baby/meals/plan");
   check(!/Broccoli/.test(await text(luda.p)), "a carer still does not read it");
