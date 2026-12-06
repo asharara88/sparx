@@ -7,11 +7,13 @@ import { Icon } from "./Icon";
 /**
  * The top of Home: the child's photo, name and who has her on the left (her age is on her own
  * screen; it left Home on 24 November to bring the first screen back to 15 numbers); on the
- * right the round Emergency button. It sits high, out of the thumb's easy reach, on purpose:
- * always there, never tapped by accident (DESIGN.md, "Home"). The mic moved down into the
- * "Tell me" bar at the thumb (9 November).
+ * right the round Calendar button (`calendar`: only for someone who may see the calendar), then
+ * the round Emergency button, both high, out of the thumb's easy reach, on purpose: rare taps,
+ * never tapped by accident (DESIGN.md, "Home"). Emergency stays last and red. The Calendar's
+ * button has a spoken name and no words, so Home's counts are unchanged (Mido, 5 December).
+ * The mic moved down into the "Tell me" bar at the thumb (9 November).
  */
-export function HomeHeader({ summary }: { summary: HomeSummary }) {
+export function HomeHeader({ summary, calendar = false }: { summary: HomeSummary; calendar?: boolean }) {
   const s = summary.subject;
   const photo = (s.profile?.photo_path as string | undefined) ?? null;
   return (
@@ -24,6 +26,11 @@ export function HomeHeader({ summary }: { summary: HomeSummary }) {
           <CustodyToggle inline subjectId={s.id} custody={summary.custody} />
         </div>
       </div>
+      {calendar && (
+        <Link prefetch={false} href="/calendar" className="round-btn tint-cal" aria-label="Calendar">
+          <Icon name="calendar" size={21} />
+        </Link>
+      )}
       <Link prefetch={false} href="/baby/emergency" className="round-btn tint-danger" aria-label="Emergency">
         <Icon name="phone" size={21} />
       </Link>

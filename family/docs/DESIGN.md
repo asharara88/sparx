@@ -269,20 +269,21 @@ Three levels, no more.
 |---|---|---|
 | **Now** | Home | Her state (the next-nap window while awake, the running time while asleep or feeding); the one thing that matters now; the four log rows. |
 | **Today** | The child's page | Today / Week / About her. Today: the totals strip and every entry as a list, "+ Log" at the bottom for anything less common than the four. |
-| **Deeper** | Feeding, More | Feeding: Milk (the fridge and freezer as two cards that open to their bottles) and, once she eats, Meals a day at a time. More: one grouped list: Family (chat, members and who's here, calendar, notes, audit log), The helper (ask, what it remembers: suggestions to keep or drop first, then one line to teach it, then the list; what it can do), You (For you: her own few things, ticked for today; then settings). Health and growth live under About her on the child's page. |
+| **Deeper** | Feeding, More | Feeding: Milk (the fridge and freezer as two cards that open to their bottles) and, once she eats, Meals a day at a time. More: one grouped list: Family (calendar, chat, members and who's here, notes, audit log), The helper (ask, what it remembers: suggestions to keep or drop first, then one line to teach it, then the list; what it can do), You (For you: her own few things, ticked for today; then settings). Health and growth live under About her on the child's page. |
 
 The bottom bar has Home, the child, a round **＋** in the middle, Feeding and More (Huckleberry's
 centre button). ＋ opens the child's log sheet (every kind of entry, *From earlier*) from any
 screen: in place on Home and the child's page, so it never moves the person; from anywhere else
 on the child's page, and closing the sheet goes back (13 November, `lib/log-bus.ts`). Its rows
-use Home's line icons and names. Chat and Calendar live in More. Simple mode has no Feeding. Home does not repeat the
+use Home's line icons and names. Chat lives in More. Calendar is first in More and is the round button beside Emergency on Home. Simple mode has no Feeding. Home does not repeat the
 bottom bar as a grid of tiles.
 
 ### Home
 
 1. **Header**: the child's initial, name and who has her; on the right, the round
-   *Emergency* button (phone, red). The microphone moved down into *Tell me* (item 5). Her
-   age left Home on 24 November: it is on her own screen.
+   *Calendar* button and the round *Emergency* button (phone, red), Emergency last. The
+   microphone moved down into *Tell me* (item 5). Her age left Home on 24 November: it is on
+   her own screen.
 2. **Her state**, one card in big type. Awake: the **next-nap window** (Huckleberry's
    SweetSpot): "Next nap" or "Bedtime", how long she has been awake, the window as
    "11:20 – 11:50" (the forecast ± 15 minutes, on five-minute marks), a bar filling towards
@@ -1115,6 +1116,71 @@ today?*
   never asked. It needs a way for the other person to say "I am here and can take her"
   first.
 
+### The Calendar, one tap from Home (December)
+
+Mido, 4 December: "Colander is too complicated to find and meals this weeks plan in sync"; and
+6 December: "This weeks plan isn't synced". He chose on 5 December: a button on Home, the week's
+meals on the Calendar read from the plan and changed only there, and the simple screen as it is.
+
+- **What moved**: Calendar is the first row of More's Family list (it was the fourth). The
+  row itself is the same.
+- **What came, on Home**: a round Calendar button in the header, left of the red Emergency
+  button and 12 px from it: the calendar on its tint, 44 px, for anyone who may see the
+  calendar. Its spoken name is "Calendar"; it has no words. It sits high because it is a rare
+  tap (the thumb rule above); Emergency stays last and red, and a tap that misses lands on the
+  Emergency screen, which dials nothing by itself. Not on the simple screen (its Home is its
+  own) and not for staff (Calendar is their tab). Home to Calendar: 2 taps → 1. Beside two
+  round buttons the name column is 106 px at 320 px wide (101 in large text; it was 160), so
+  "who has her ▾" gives way with "…" and keeps its ▾, only where the words do not fit
+  (`CustodyToggle`, inline only). The label is as wide as the column: as wide as its own words,
+  it cut them at every width (the first build read "with D… ▾" with room to spare). The name
+  shares the column: at 320 px a name with wide letters of six letters or more may be cut
+  ("Mohammed"; "Hamdan" in large text), at 360 px only "Mohammed" in large text, at 390 px
+  none of the names tried. Every child in a home today fits. If a longer name comes, step the
+  name down a size under 360 px rather than move a button.
+- **What came, on the Calendar**: each of the next seven days (today and the six after) with a
+  planned meal has one row, last in its day: the bowl on the food tint, one line per meal in the
+  plan's words ("Carrot"; from 12 months "Lunch · Chicken and rice"), never cut, and the
+  arrow. The first meal row also says "This week's plan" in grey, once: under every day, a
+  toddler's week of three meals a day read 163 words. Every row opens the plan and carries no
+  button: meals are changed only there. A day with only meals is shown; "Nothing planned." is
+  for a day with nothing at all. Calendar to the plan: 2 or 3 taps → 1.
+- **In sync, by one rule**: one store. The plan stays on the child's row
+  (`subject_meal_plan_save` alone writes it); the Calendar keeps no copy, and
+  `calendar_events` never holds a meal. The Calendar reads the plan on every load (with
+  `home_summary`, the plan screen's own read) through `calendarMeals` in `lib/food/plan.ts`:
+  the plan screen's today, its seven days, its rows a day (`planRows`), its order (`planWeek`)
+  and its words (`plannedWords`). Unit tests pin `calendarMeals` to those same functions, and
+  fail if the Calendar reads a recipe's row by another rule than the plan page does
+  (`lib/food/plan.test.ts`, "the Calendar, 10" and "11"); the tap scenario compares the two
+  screens day by day, both ways. Meal rows show only where the plan opens for the same person:
+  the child's log, not the simple screen, and Meals open in that home (`mealsPlace` in
+  `lib/server/meals.ts`, the rule `mealsGate` redirects by). Only the words reach the phone. A
+  save on another phone shows on the Calendar's next load, not live; offline, it shows the
+  meals as last loaded. Opening the Calendar runs `home_summary` as opening Home does: for
+  anyone who may log, it closes overdue timers and writes Home's three audit rows (the log
+  opened, and "added" twice: the summary's own check and the timer close), where it wrote one
+  before.
+- **What left**: "· Event" under an event of the kind Event (it said nothing; the other kinds
+  keep their word). Nothing on Home's measured counts: the button has no words, and it is one
+  tap target more in the header.
+- **Measured** (6 December, both builds side by side; blocks · numbers · words · screens, at
+  390 and 320 px, Home also at 360): Home's first screen is the same on both, 6 · 12 · 59 · 0.8
+  for a parent, 6 · 12 · 59 · 0.9 for a carer in large text, 5 · 11 · 57 · 0.9 at 24 months:
+  one tap target more and no word. The custody label is cut nowhere at 390 or 360 px; at 320
+  px only where it does not fit ("with Dana" in large text, 1 px short; "who has Maya?"). More
+  is unchanged (8 · 1 · 47 · 1.5; the carer 8 · 1 · 40 · 1.4) in its new order. The Calendar
+  in the demo home goes from 4 · 10 · 47 · 1 to 4 · 11 · 56 · 1.3 (the carer in large text
+  1.4): four meal rows and one more day label. At 24 months it goes from 4 · 2 · 16 · 1 to
+  4 · 2 · 33 · 1 (today's three meals); with all seven days planned at three meals, 4 · 7 ·
+  145 · 1.8 at 390 px (2.2 in large text; 2.4 at 320 px, 2.7 at 320 px in large text). With
+  four meals every day, the most a plan holds, it reads 159 words and 2 screens at 390 px,
+  over 150: the plan screen itself reads 125 words and 2.5 screens for that week. That is the
+  list exception, as for numbers: each line is one planned meal in the family's own words.
+  Speed check: the Calendar's database calls 5 → 6 of 6 (`home_summary`, for the full-screen
+  family only), its JavaScript 827 → 828 kB of 870; Home (9 of 10), More (4 of 5) and the plan
+  (3 of 4) unchanged.
+
 ### Round numbers (4 December)
 
 A medal is for pumping and a cheer needs a sender. This is the log itself noticing: one of
@@ -1184,7 +1250,10 @@ before → after:
 - **Calendar**: the fortnight is one white list. A day is a small label inside it over its
   rows, with a hairline between days. Something due (a vaccine, a medicine) is a row with
   its tinted disc and "Due" or "Overdue" under its name, not a yellow box between the
-  cards. Numbers stay over (a list: each row carries its time).
+  cards. Numbers stay over (a list: each row carries its time). The next seven days' planned
+  meals are one row a day, last in the day: the bowl and the meals in the plan's words ("This
+  week's plan" under the first only), and a tap opens it. They are read from the plan on every load; the Calendar
+  holds no copy (December, "The Calendar, one tap from Home").
 - **Play**: the screen is every idea for the age, so a row is the idea's name with its tick;
   a tap opens how to do it, why it helps and the source. (The three-a-day card on the
   child's page left on 29 October; the code that drew it left now.)

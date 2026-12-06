@@ -5,7 +5,7 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { logsRow, MEAL_WORDS, mayAdd, nextPlanned, PLAN_BABY_ROWS_MAX, PLAN_MEALS_MAX, planDone, planDoneDay, plannedNew, plannedWords, planRows, planWeek, prefill, readPlan, withMeal, type MealPlan, type PlanMeal, type PlanRecipe } from "./plan.ts";
+import { calendarMeals, logsRow, MEAL_WORDS, mayAdd, nextPlanned, PLAN_BABY_ROWS_MAX, PLAN_MEALS_MAX, planDone, planDoneDay, plannedNew, plannedWords, planRows, planWeek, prefill, readPlan, withMeal, type MealPlan, type PlanMeal, type PlanRecipe } from "./plan.ts";
 import { foodLog, type LogMeal } from "./log.ts";
 import { eatsNow, type MealRow } from "../food-day.ts";
 import { ageInDays, isToddler, stageFor, stageOf } from "../stage.ts";
@@ -431,4 +431,124 @@ test("prefill, case 4: a food with a reaction on record, or a held recipe, opens
   assert.deepEqual(prefill({ food: "Other test mash", recipe: "other-test-mash" }, LOG, { title: "Other test mash", allergen: "Sesame" }, true), { food: "Other test mash", allergen: "Sesame", isNew: false, oneTap: false });
   assert.equal(prefill({ food: "Carrot" }, LOG, null, true).oneTap, false);
   assert.equal(prefill({ food: "Egg test mash", recipe: "egg-test-mash" }, LOG, { title: "Egg test mash", allergen: "Egg" }, false).isNew, false, "an allergen with a reaction on record: nothing but the food and the allergen is filled in");
+});
+
+// ---- the Calendar (calendarMeals) ---------------------------------------------------------------
+// The Calendar shows the plan's next seven days, read on every load from the stored plan, in the
+// plan screen's order and words. It is handed words only: never the stored plan.
+
+const CAL_TODAY = "2026-12-04"; // a Friday
+const BABY = { recipeRows: false, ageDays: 181, toddler: false }; // one row a day
+const TODDLER = { recipeRows: false, ageDays: 730, toddler: true }; // Breakfast, Lunch, Dinner
+const cal = (days: unknown, opts: { recipeRows: boolean; ageDays: number | null; toddler: boolean } = BABY) => calendarMeals(stored(days), CAL_TODAY, opts);
+/** Every plan the Calendar's tests below read, with how it is read: the sync guard runs them all. */
+const CAL_FIXTURES: [unknown, { recipeRows: boolean; ageDays: number | null; toddler: boolean }][] = [];
+const seen = (days: unknown, opts: { recipeRows: boolean; ageDays: number | null; toddler: boolean } = BABY) => {
+  CAL_FIXTURES.push([stored(days), opts]);
+  return cal(days, opts);
+};
+
+test("the Calendar, 1: no plan, or one that is not a plan, is no meal on any day", () => {
+  for (const settings of [{}, null, undefined, { meal_plan: "x" }, { meal_plan: { v: 2, days: {} } }, { meal_plan: { v: 2, days: { [CAL_TODAY]: [{ food: "Pear" }] } } }]) {
+    assert.deepEqual(calendarMeals(settings, CAL_TODAY, BABY), [], JSON.stringify(settings) ?? "undefined");
+  }
+  assert.deepEqual(seen({}), [], "a plan with no day");
+  assert.deepEqual(calendarMeals(stored({ [CAL_TODAY]: [{ food: "Pear" }] }), "today", BABY), [], "a today that is no date");
+});
+
+test("the Calendar, 2: only today and the six days after it, in date order", () => {
+  const days = { "2026-12-11": [{ food: "Pear" }], "2026-12-10": [{ food: "Rice" }], "2026-12-03": [{ food: "Plum" }], "2026-12-04": [{ food: "Carrot" }] };
+  assert.deepEqual(seen(days), [{ date: "2026-12-04", meals: ["Carrot"] }, { date: "2026-12-10", meals: ["Rice"] }], "yesterday has passed and +7 is next week's");
+});
+
+test("the Calendar, 3: a baby's meals in the order stored, whatever her rows a day", () => {
+  assert.deepEqual(seen({ "2026-12-05": [{ food: "Banana" }, { food: "Lentils" }] }), [{ date: "2026-12-05", meals: ["Banana", "Lentils"] }], "one row a day, a meal added");
+  assert.equal(planRows(250), 2);
+  assert.deepEqual(seen({ "2026-12-05": [{ food: "Pear" }, { food: "Oats" }, { food: "Plum" }] }, { ...BABY, ageDays: 250 }), [{ date: "2026-12-05", meals: ["Pear", "Oats", "Plum"] }], "two rows a day, three meals");
+});
+
+test("the Calendar, 4: from 12 months the meal word comes first, in the order of the day", () => {
+  const days = { [CAL_TODAY]: [{ food: "Soup" }, { food: "Pasta", which: "Dinner" }, { food: "Oats", which: "Breakfast" }] };
+  assert.deepEqual(seen(days, TODDLER), [{ date: CAL_TODAY, meals: ["Breakfast · Oats", "Dinner · Pasta", "Soup"] }]);
+});
+
+test("the Calendar, 5: rows by her age as the plan screen counts them, not one a day", () => {
+  // Two meals under one word. The plan screen lays the day out with planRows (3 rows from 10
+  // months), so Dinner's row comes before the second Lunch. Read with one row a day (perDay 1),
+  // Breakfast's row would be the only word row and the rest would follow as stored: Rice, Soup,
+  // Fish. The Calendar must say the day as the plan screen does.
+  const days = { [CAL_TODAY]: [{ food: "Rice", which: "Lunch" }, { food: "Soup", which: "Lunch" }, { food: "Oats", which: "Breakfast" }, { food: "Fish", which: "Dinner" }] };
+  assert.deepEqual(seen(days, TODDLER), [{ date: CAL_TODAY, meals: ["Breakfast · Oats", "Lunch · Rice", "Dinner · Fish", "Lunch · Soup"] }]);
+  const one = planWeek(readPlan(stored(days), CAL_TODAY, { recipeRows: false }), CAL_TODAY, 1, true)[0].rows.flatMap((r) => (r.meal ? [plannedWords(r.meal, true)] : []));
+  assert.deepEqual(one, ["Breakfast · Oats", "Lunch · Rice", "Lunch · Soup", "Dinner · Fish"], "what perDay 1 would have said");
+});
+
+test("the Calendar, 6: a recipe's row is read only as the plan screen reads it", () => {
+  const days = { "2026-12-04": [{ food: "Carrot mash", recipe: "carrot-mash" }], "2026-12-05": [{ food: "Carrot mash", recipe: "carrot-mash" }, { food: "Banana" }] };
+  assert.deepEqual(seen(days), [{ date: "2026-12-05", meals: ["Banana"] }], "recipeRows false: a day of only a recipe has no meal, a mixed day keeps the plain food");
+  assert.deepEqual(seen(days, { ...BABY, recipeRows: true }), [{ date: "2026-12-04", meals: ["Carrot mash"] }, { date: "2026-12-05", meals: ["Carrot mash", "Banana"] }], "recipeRows true: both");
+});
+
+test("the Calendar, 7: words only, never the stored plan", () => {
+  const days = { [CAL_TODAY]: [{ food: "Carrot mash", recipe: "carrot-mash", allergen: "Milk", which: "Lunch" }, { food: "Egg", allergen: "Egg" }], "2026-12-06": [{ food: "Pear" }] };
+  for (const opts of [TODDLER, { ...TODDLER, recipeRows: true }, BABY, { ...BABY, recipeRows: true }]) {
+    const out = seen(days, opts);
+    assert.ok(out.length > 0);
+    for (const d of out) assert.deepEqual(Object.keys(d).sort(), ["date", "meals"]);
+    const json = JSON.stringify(out);
+    for (const word of ["recipe", "meal_plan", "carrot-mash", "allergen", "saved_by", "night_from"]) assert.ok(!json.includes(word), `${word} in ${json}`);
+  }
+});
+
+test("the Calendar, 8: four meals a day at most, as the plan holds them", () => {
+  const foods = ["Pear", "Plum", "Rice", "Oats", "Fig"].map((food) => ({ food }));
+  assert.deepEqual(seen({ [CAL_TODAY]: foods.slice(0, 4) }), [{ date: CAL_TODAY, meals: ["Pear", "Plum", "Rice", "Oats"] }], "four lines");
+  assert.deepEqual(seen({ [CAL_TODAY]: foods }), [{ date: CAL_TODAY, meals: ["Pear", "Plum", "Rice", "Oats"] }], `five stored, ${PLAN_MEALS_MAX} shown`);
+  assert.deepEqual(seen({ [CAL_TODAY]: foods }, TODDLER), [{ date: CAL_TODAY, meals: ["Pear", "Plum", "Rice", "Oats"] }], "from 12 months too: meals with no word fill the day");
+});
+
+test("the Calendar, 9: no birth date is one row a day, not a crash", () => {
+  const days = { [CAL_TODAY]: [{ food: "Pear" }], "2026-12-06": [{ food: "Plum" }, { food: "Rice" }] };
+  assert.equal(planRows(null), 1);
+  assert.deepEqual(seen(days, { ...BABY, ageDays: null }), [{ date: CAL_TODAY, meals: ["Pear"] }, { date: "2026-12-06", meals: ["Plum", "Rice"] }]);
+  assert.deepEqual(seen(days, { ...BABY, ageDays: Number.NaN }), [{ date: CAL_TODAY, meals: ["Pear"] }, { date: "2026-12-06", meals: ["Plum", "Rice"] }], "an age that is no number");
+});
+
+test("the Calendar, 10: the Calendar says each day with the plan screen's own steps", () => {
+  // The plan screen's steps, written out as app/(app)/baby/meals/plan/page.tsx takes them: readPlan,
+  // then planWeek with her planRows and the toddler flag, then each row that holds a meal, in words.
+  // This pins calendarMeals to those same functions, at every age and both ways of reading recipe
+  // rows. It does not read the plan page: test 11 holds the one choice the two make apart.
+  const planScreen = (settings: unknown, today: string, o: { recipeRows: boolean; ageDays: number | null; toddler: boolean }) => {
+    const out: { date: string; meals: string[] }[] = [];
+    for (const day of planWeek(readPlan(settings, today, { recipeRows: o.recipeRows }), today, planRows(o.ageDays), o.toddler)) {
+      const meals: string[] = [];
+      for (const row of day.rows) if (row.meal) meals.push(plannedWords(row.meal, o.toddler));
+      if (meals.length > 0) out.push({ date: day.date, meals });
+    }
+    return out;
+  };
+  assert.ok(CAL_FIXTURES.length >= 15, `${CAL_FIXTURES.length} fixtures`);
+  for (const [settings, opts] of CAL_FIXTURES) {
+    for (const ageDays of [opts.ageDays, null, 181, M7, M10, M12, 730]) {
+      for (const recipeRows of [false, true]) {
+        const o = { recipeRows, ageDays, toddler: ageDays !== null && ageDays >= M12 };
+        assert.deepEqual(calendarMeals(settings, CAL_TODAY, o), planScreen(settings, CAL_TODAY, o), JSON.stringify({ settings, o }));
+      }
+    }
+  }
+});
+
+test("the Calendar, 11: the Calendar reads recipe rows by the plan page's own rule", async () => {
+  // The plan page and lib/server/meals.ts `plannedForCalendar` each choose how readPlan treats a
+  // recipe's row. If they differ, a day the plan shows (a recipe) is missing on the Calendar. The
+  // advice switch is spelt `gate.mode` on the page and `adviceMode()` on the server: the same thing.
+  const { readFileSync } = await import("node:fs");
+  const page = readFileSync(new URL("../../app/(app)/baby/meals/plan/page.tsx", import.meta.url), "utf8");
+  const server = readFileSync(new URL("../server/meals.ts", import.meta.url), "utf8");
+  const onPage = /readPlan\(summary\.subject\.settings, today, \{ recipeRows: ([^}]+?) \}\)/.exec(page)?.[1];
+  const calendar = /recipeRows: ([^,\n]+),/.exec(server.slice(server.indexOf("export function plannedForCalendar")))?.[1];
+  assert.ok(onPage && calendar, `found the plan page's rule (${onPage}) and the Calendar's (${calendar})`);
+  const rule = (x: string) => x.trim().replace(/gate\.mode|adviceMode\(\)/g, "MODE");
+  assert.equal(rule(calendar), rule(onPage), "plannedForCalendar must read recipe rows as the plan page does");
 });

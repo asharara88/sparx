@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { Fragment, useState } from "react";
 import { useRouter } from "next/navigation";
-import type { CalendarData, CalendarEvent, DueItem, EventKind } from "@/lib/types";
+import type { CalendarData, CalendarEvent, CalendarMeal, DueItem, EventKind } from "@/lib/types";
 import { EVENT_KINDS, can } from "@/lib/types";
 import { useMe } from "@/lib/me-context";
 import { addDays, fmtDate, fmtTime, fromLocalInput, toLocalInput } from "@/lib/time";
@@ -43,6 +43,7 @@ export function CalendarView({
   today,
   members,
   due = [],
+  meals = [],
   footer,
 }: {
   data: CalendarData;
@@ -51,6 +52,8 @@ export function CalendarView({
   members: { id: string; name: string }[];
   /** Treatments and vaccine visits with a due date, shown on their day. */
   due?: DueItem[];
+  /** The week's planned meals in words (lib/food/plan.ts `calendarMeals`), one row a day, a link to This week's plan. Never the stored plan. */
+  meals?: CalendarMeal[];
   /** What sits under the days, above the bottom button (the week's draft). */
   footer?: React.ReactNode;
 }) {
@@ -58,7 +61,7 @@ export function CalendarView({
   const [editing, setEditing] = useState<CalendarEvent | "new" | null>(null);
   const tz = data.timezone;
   const canAdd = can(me, "calendar", "add");
-  // Calendar is a tab for staff (Nav.tsx), so no Back for them; everyone else opens it from More.
+  // Calendar is a tab for staff (Nav.tsx), so no Back for them; everyone else opens it from Home's round button or More.
   const staff = !can(me, "lana", "view");
   const byDay = new Map<string, CalendarEvent[]>();
   // A daily routine is said once, on its first day in these two weeks ("Bath time · daily");
@@ -73,7 +76,12 @@ export function CalendarView({
     byDay.set(e.date, [...(byDay.get(e.date) ?? []), e]);
   }
 
-  const shownDays = data.days.filter((day) => day.date.slice(0, 10) === today.slice(0, 10) || (byDay.get(day.date)?.length ?? 0) > 0 || due.some((d) => d.due_on === day.date.slice(0, 10)));
+  const mealsOn = new Map(meals.map((m) => [m.date, m.meals]));
+
+  const shownDays = data.days.filter((day) => day.date.slice(0, 10) === today.slice(0, 10) || (byDay.get(day.date)?.length ?? 0) > 0 || due.some((d) => d.due_on === day.date.slice(0, 10)) || mealsOn.has(day.date.slice(0, 10)));
+  // "This week's plan" is said once, under the first day's meals: a toddler's week of three meals
+  // a day read 163 words with it under every day, against 150 (6 December). Every row still opens it.
+  const firstMeals = shownDays.map((day) => day.date.slice(0, 10)).find((ymd) => mealsOn.has(ymd)) ?? null;
   return (
     <div className="flex flex-col gap-4">
       {/* The fortnight on the line under the title, its two arrows together on the right, so no
@@ -119,6 +127,7 @@ export function CalendarView({
             const ymd = day.date.slice(0, 10);
             const events = byDay.get(day.date) ?? [];
             const dueToday = due.filter((d) => d.due_on === ymd);
+            const planned = mealsOn.get(ymd) ?? [];
             return (
               <Fragment key={day.date}>
                 <li className="agenda-day px-4">
@@ -140,7 +149,7 @@ export function CalendarView({
                     </Link>
                   </li>
                 ))}
-                {events.length === 0 && dueToday.length === 0 && <li className="muted px-4 pb-3">Nothing planned.</li>}
+                {events.length === 0 && dueToday.length === 0 && planned.length === 0 && <li className="muted px-4 pb-3">Nothing planned.</li>}
                 {events.map((e) => {
                   const k = EVENT_KINDS.find((x) => x.id === e.kind);
                   const mine = e.created_by === me.member.id;
@@ -155,7 +164,8 @@ export function CalendarView({
                         <span className="muted block text-sm">
                           {e.all_day ? "All day" : fmtTime(e.starts_at, tz)}
                           {!e.all_day && e.ends_at ? `–${fmtTime(e.ends_at, tz)}` : ""}
-                          {k ? ` · ${k.label}` : ""}
+                          {/* "· Event" under an event said nothing; the other kinds keep their word. */}
+                          {k && k.id !== "event" ? ` · ${k.label}` : ""}
                           {e.assigned_name ? ` · ${e.assigned_name}` : ""}
                           {e.visibility === "family" ? " · family only" : ""}
                           {e.repeat !== "none" ? ` · ${e.repeat}` : ""}
@@ -177,6 +187,27 @@ export function CalendarView({
                     </li>
                   );
                 })}
+                {/* The day's planned meals, last in the day: read from This week's plan on every load,
+                    in its words, and changed only there, so the row opens it and carries no button.
+                    The meals are the family's own words and are never cut. The first row names the plan. */}
+                {planned.length > 0 && (
+                  <li data-meals={ymd} className="row px-4 py-0">
+                    <Link prefetch={false} href="/baby/meals/plan" className="row-link flex w-full items-center gap-3 py-3">
+                      <span className="icon-disc size-8 tint-food">
+                        <Icon name="bowl" size={17} />
+                      </span>
+                      <span className="min-w-0 flex-1">
+                        {planned.map((m, i) => (
+                          <span key={i} data-meal className="block font-medium [overflow-wrap:anywhere]">
+                            {m}
+                          </span>
+                        ))}
+                        {ymd === firstMeals && <span className="muted block text-sm">This week&apos;s plan</span>}
+                      </span>
+                      <Icon name="forward" size={18} className="muted" />
+                    </Link>
+                  </li>
+                )}
               </Fragment>
             );
           })}
