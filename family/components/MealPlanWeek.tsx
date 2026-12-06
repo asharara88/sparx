@@ -6,7 +6,7 @@ import type { EntryRow, EntryType, OngoingEntry, Subject } from "@/lib/types";
 import { dayLabel } from "@/lib/by-day";
 import { dayRange } from "@/lib/time";
 import { foodKey } from "@/lib/food/log";
-import { applyFill, changedDays, logsRow, mayAdd, PLAN_FOOD_MAX, planDoneDay, planWeek, rowMeals, withMeal, type PlanMeal, type PlanRow, type Prefill, type Proposal } from "@/lib/food/plan";
+import { applyFill, changedDays, logsRow, mayAdd, PLAN_FOOD_MAX, planDoneDay, planWeek, readOf, readPlan, rowMeals, withMeal, type PlanMeal, type PlanRow, type Prefill, type Proposal } from "@/lib/food/plan";
 import { planNow } from "@/lib/meal-plan-now";
 import { supabaseBrowser } from "@/lib/supabase/client";
 import { Icon } from "./Icon";
@@ -69,9 +69,10 @@ const ideaHref = (id: string) => `/baby/meals/guide/${id}`;
  * is sent: the row shows her meals at once, and "That day changed. Pick again." "Use these"
  * checks the whole week, since its meals were chosen around the days on either side, and says
  * "The week changed. Look again." A reading that fails, or has not answered in 10 seconds, saves
- * nothing and says it could not save. What is left is the moment between the reading and the
- * save: closing it needs the database to refuse a day that changed, which
- * subject_meal_plan_save does not do.
+ * nothing and says it could not save. The save then sends the days it read, as the reading held
+ * them (lib/food/plan.ts `readOf`), and the database compares them with what it holds under its
+ * lock (migration 7095): if the other parent's save landed in the moment between the reading and
+ * this one, nothing is stored, and the screen does as above, with the days the database names.
  *
  * Where the ideas are on (`ideas`, a parent only): the day's sheet has a second row of chips,
  * "Ideas", and a meal that came from one has a link to how it is made; under the week,
@@ -161,28 +162,41 @@ export function MealPlanWeek({
     return { date: d.date, rows: rows.map((r) => ({ ...r, fact: (r.meal && facts.get(r.meal)) || null })) };
   });
 
-  /** The save of the days named: null when they are stored, else the words that say why not. */
-  async function send(next: Record<string, PlanMeal[]>): Promise<string | null> {
+  /**
+   * The save of the days named, with the days it was built on as the reading held them (`read`):
+   * stored (no message), or the words that say why not. When the database refuses because one
+   * of them changed since the reading, the days it names are laid out as this page lays them out
+   * and compared with `seen`, as the reading was, so the rows can show them (`now`).
+   */
+  async function send(next: Record<string, PlanMeal[]>, read: Record<string, unknown>, seen: Record<string, PlanMeal[]>, changed: string): Promise<Saved> {
     try {
-      const { data, error } = await supabaseBrowser().rpc("subject_meal_plan_save", { p_subject_id: subject.id, p_days: next });
-      const res = data as { ok: boolean; message?: string } | null;
-      return error || !res?.ok ? (res?.message ?? NOT_SAVED) : null;
+      const { data, error } = await supabaseBrowser().rpc("subject_meal_plan_save", { p_subject_id: subject.id, p_days: next, p_read: read });
+      const res = data as { ok: boolean; message?: string; error?: string; days?: Record<string, unknown> } | null;
+      if (!error && res?.ok) return { message: null };
+      if (!error && res?.error === "changed") {
+        const named = res.days && typeof res.days === "object" ? res.days : {};
+        const plan = readPlan({ meal_plan: { v: 1, days: named } }, today, { recipeRows: ideaRows });
+        const them = Object.fromEntries(Object.entries(seen).filter(([d]) => Object.hasOwn(named, d)));
+        return { message: changed, now: changedDays(plan, today, perDay, toddler, them) };
+      }
+      return { message: res?.message ?? NOT_SAVED };
     } catch {
-      return NOT_SAVED;
+      return { message: NOT_SAVED };
     }
   }
 
   /**
    * The save of `next`, once the plan read again holds every day of `seen` as this page showed
    * it: null when stored, else the words that say why not, and the days that changed (as the
-   * plan holds them now) when that is why.
+   * plan holds them now) when that is why. The save carries every day of `seen` and `next` as
+   * that reading held them, so the database can refuse it if one changed in the moment since.
    */
   async function check(next: Record<string, PlanMeal[]>, seen: Record<string, PlanMeal[]>, changed: string): Promise<Saved> {
-    const plan = await planNow(subject.id, today, ideaRows);
-    if (!plan) return { message: NOT_SAVED };
-    const now = changedDays(plan, today, perDay, toddler, seen);
+    const reading = await planNow(subject.id, today, ideaRows);
+    if (!reading) return { message: NOT_SAVED };
+    const now = changedDays(reading.plan, today, perDay, toddler, seen);
     if (Object.keys(now).length > 0) return { message: changed, now };
-    return { message: await send(next) };
+    return send(next, readOf(reading.settings, new Set([...Object.keys(seen), ...Object.keys(next)])), seen, changed);
   }
 
   /**

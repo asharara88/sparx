@@ -3,8 +3,9 @@
 // parent) and Luda (a carer who may log): "This week's plan", Meals and "Lana's foods". The
 // Calendar says the same week (`calendarSync`): after a parent plans a day, as the carer, and
 // after a parent clears one. Last, two parents and one day: the other parent plans it after the
-// page opened, and a tap reads the plan first and saves nothing over her meal. Every check prints
-// a line; the script exits 1 if one fails.
+// page opened, and a tap reads the plan first and saves nothing over her meal; or she plans it
+// between that reading and the save, and the database refuses the save (migration 7095). Every
+// check prints a line; the script exits 1 if one fails.
 //
 // Screenshot mode (root CLAUDE.md, "The app") against a production build, where taps work, on a
 // throwaway copy of the demo database (the stub, the migrations, 01_test_household.sql and
@@ -129,6 +130,9 @@ async function phone(as, who) {
   // For this phone alone: calls that fail as on a network that leads nowhere, and calls that answer late (ms).
   const down = new Set();
   const slow = new Map();
+  // Once, just before this phone's next call to a function is answered: what lands in between
+  // (the other parent's save after this phone read the plan and before its own save arrives).
+  const before = new Map();
   await ctx.route("https://example.supabase.co/**", async (route) => {
     const url = new URL(route.request().url());
     // The one table the app reads from the phone here: the child's row, which a save on the plan reads first.
@@ -148,6 +152,11 @@ async function phone(as, who) {
     try {
       const args = route.request().postDataJSON();
       calls.push({ fn: m[1], args });
+      const first = before.get(m[1]);
+      if (first) {
+        before.delete(m[1]);
+        first(args);
+      }
       route.fulfill({ status: 200, contentType: "application/json", body: rpc(as, m[1], args) });
     } catch (e) {
       route.fulfill({ status: 400, contentType: "application/json", body: JSON.stringify({ message: String(e.stderr ?? e) }) });
@@ -155,7 +164,7 @@ async function phone(as, who) {
   });
   const p = await ctx.newPage();
   p.on("pageerror", (e) => errs.push(`${who}, ${new URL(p.url()).pathname}: ${e.message}`));
-  return { p, ctx, calls, down, slow };
+  return { p, ctx, calls, down, slow, before };
 }
 const go = (p, route) => p.goto(base + route, { waitUntil: "networkidle", timeout: 60_000 });
 const shot = (p, name) => p.screenshot({ path: `${out}/${String(++n).padStart(2, "0")}-${name}.png`, fullPage: true });
@@ -473,6 +482,30 @@ for (const [left, row, what] of [["Lentils", `${D2} Lentils`, `a parent clears B
   // The late answer arrives with nobody waiting for it, and changes nothing.
   await new Promise((r) => setTimeout(r, 4_000));
   check(foods(d3) === "Banana" && saves() === was && (await notice(mido.p)) === "Could not save the plan. Try again.", "and the late answer changes nothing", { stored: plan()[d3] });
+  // The split second between the reading and the save (migration 7095): she plans the day after
+  // the phone read it and before its save arrives. The save says what it read; the database
+  // finds the day changed, stores nothing over her meal, and the screen says so and shows it.
+  const held = plan()[d3];
+  let between = null;
+  mido.before.set("subject_meal_plan_save", () => void (between = rpc(DANA, "subject_meal_plan_save", { p_subject_id: LANA, p_days: { [d3]: [{ food: "Pear" }] } })));
+  [was, read] = [saves(), reads()];
+  await planRow(mido.p, 3).click();
+  await opened(mido.p);
+  await mido.p.locator(".sheet .chip", { hasText: "Lentils" }).click();
+  said = await until(() => notice(mido.p), (x) => x === "That day changed. Pick again.");
+  now = await until(() => planRows(mido.p), (r) => r[3]?.text.startsWith(`${D3} Pear`));
+  const race = mido.calls.filter((c) => c.fn === "subject_meal_plan_save").at(-1)?.args;
+  check(JSON.parse(between ?? "{}").ok === true && same(race?.p_read, { [d3]: held }) && said === "That day changed. Pick again." && now[3]?.text.startsWith(`${D3} Pear`) && foods(d3) === "Pear" && saves() === was + 1 && reads() === read + 1, `the other parent plans ${D3} after the tap read it and before its save arrives: the save says what it read, the database stores nothing over her Pear, and the screen shows it and says the day changed`, { between, read: race?.p_read, held, said, row: now[3], stored: plan()[d3], saves: saves() - was, reads: reads() - read });
+  await shot(mido.p, "plan-day-changed-in-between");
+  // Read again, the day saves as any other, over what the screen now shows: her Pear is what it read.
+  [was, read] = [saves(), reads()];
+  await planRow(mido.p, 3).click();
+  await opened(mido.p);
+  await mido.p.locator(".sheet .chip", { hasText: "Lentils" }).click();
+  const stored3 = await until(() => foods(d3), (f) => f === "Lentils");
+  said = await until(() => notice(mido.p), (x) => x === "");
+  const again = mido.calls.filter((c) => c.fn === "subject_meal_plan_save").at(-1)?.args;
+  check(stored3 === "Lentils" && said === "" && saves() === was + 1 && same(again?.p_read, { [d3]: [{ food: "Pear" }] }), `then a tap on Lentils saves, the reading it sends being her Pear as the screen now shows it; the notice is gone`, { stored: plan()[d3], said, read: again?.p_read });
 }
 
 check(errs.length === 0, "no page error", errs);

@@ -633,7 +633,10 @@ are one place, as Feeds and Sleep are.
   the phone): if the other parent changed that day since the page drew it, nothing is sent,
   the row shows her meals at once and the screen says "That day changed. Pick again."; if the
   reading fails or has not answered in 10 seconds, nothing is sent and it says "Could not save
-  the plan. Try again." (6 December.) Anyone else reads the same rows and "A parent sets
+  the plan. Try again." (6 December.) The save then says what it read, and the database
+  compares that with the day as stored, the row locked (`subject_meal_plan_save`, migration
+  7095): a save of hers that lands between the reading and the save is refused the same way,
+  in the same words, and the row shows her meals. Anyone else reads the same rows and "A parent sets
   the plan." (`subject_meal_plan_save` refuses them too); a carer who may add logs from
   today's ＋, and someone who may only view has no button at all. The plan is kept on the
   child's row and comes with `home_summary`: no call of its own.
@@ -659,7 +662,8 @@ are one place, as Feeds and Sleep are.
     week."), since the other parent may have planned a day meanwhile and whole days are sent;
     and **Use these** reads it again before it saves: if any of the seven days changed since
     (the meals were chosen around the days on either side), nothing is saved and the screen
-    says "The week changed. Look again."
+    says "The week changed. Look again." The save says the week it read, and the database
+    refuses it the same way when a day changed in the moment between (migration 7095).
     Nothing is saved before the tap on Use these: nothing is saved that nobody saw. The rules
     are few and are the app's own (`fillWeek`; rows P19 and P23 of the register): one new food
     a day at most and not two days running, counting what a parent planned by hand on either
@@ -693,8 +697,9 @@ are one place, as Feeds and Sleep are.
     after what that day holds now (the other parent may have planned it since the page
     opened); the day tapped reads "Checking…", then "Saving…". If the day has taken the idea
     or filled up, nothing is saved, the sheet says "That day changed. Pick again." and lists
-    the days as just read; if the plan cannot be read within 10 seconds, it says "Could not
-    save the plan. Try again." Closing the sheet, or leaving the page, before the reading
+    the days as just read (the save says the day it read, so the database refuses it too
+    when she planned that day in the moment between: migration 7095); if the plan cannot be
+    read within 10 seconds, it says "Could not save the plan. Try again." Closing the sheet, or leaving the page, before the reading
     answers saves nothing. An idea with a new allergen
     says how a first time goes above the button. A held idea says "Not offered: a reaction or
     an allergy is on record. Ask the doctor first." and has no button; nor has one that would

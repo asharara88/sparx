@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { dayLabel } from "@/lib/by-day";
-import { ideaDays, ideaOnto, type IdeaDay, type PlanMeal } from "@/lib/food/plan";
+import { ideaDays, ideaOnto, readOf, type IdeaDay, type PlanMeal } from "@/lib/food/plan";
 import { planNow } from "@/lib/meal-plan-now";
 import { supabaseBrowser } from "@/lib/supabase/client";
 import { Sheet } from "./Sheet";
@@ -29,10 +29,11 @@ const CHANGED = "That day changed. Pick again.";
  * stay the ones the page was made for (its date, from the server): past the home's midnight a
  * tap on the day that was today is refused by the database, in its own words.
  *
- * What is left is the time between that reading and the save: two calls, one after the other.
- * Closing it for good needs the database to refuse a day that changed, which
- * subject_meal_plan_save does not do. Only the plan is read again: whether the idea is held
- * is as the page read it, as it is for the idea chips on the plan.
+ * The save carries the day tapped as that reading held it (lib/food/plan.ts `readOf`), and the
+ * database compares it with what it holds under its lock (migration 7095): if the other
+ * parent's save landed in the moment between the reading and this one, nothing is stored, the
+ * sheet says the day changed and reads the days again to list them. Only the plan is read
+ * again: whether the idea is held is as the page read it, as it is for the idea chips on the plan.
  */
 export function PlanIdea({
   subjectId,
@@ -74,10 +75,13 @@ export function PlanIdea({
     };
   }, []);
 
-  /** The seven days as the database holds them now; null when the plan could not be read, not in time, or is not this child's. */
-  async function readDays(): Promise<IdeaDay[] | null> {
-    const now = await planNow(subjectId, today, true);
-    return now && ideaDays(now, today, perDay, toddler, meal);
+  /**
+   * The seven days as the database holds them now, and the row's settings they were read from
+   * (what the save sends back); null when the plan could not be read, not in time, or is not this child's.
+   */
+  async function readDays(): Promise<{ days: IdeaDay[]; settings: unknown } | null> {
+    const reading = await planNow(subjectId, today, true);
+    return reading && { days: ideaDays(reading.plan, today, perDay, toddler, meal), settings: reading.settings };
   }
 
   async function plan(date: string) {
@@ -90,12 +94,13 @@ export function PlanIdea({
     const mine = ++turn.current;
     const under = days;
     setBusy({ date, step: "reading" });
-    const now = await readDays();
+    const reading = await readDays();
     // The sheet was closed, or the page left, while the plan was read: this tap saves nothing.
     if (turn.current !== mine) return;
+    const now = reading?.days ?? null;
     if (now) setRead({ under, days: now });
     const next = now && ideaOnto(now, date, meal);
-    if (!next) {
+    if (!reading || !next) {
       setBusy(null);
       setRefused(now ? CHANGED : NOT_SAVED);
       return;
@@ -103,10 +108,12 @@ export function PlanIdea({
     sending.current = true;
     setBusy({ date, step: "saving" });
     let message: string | null = NOT_SAVED;
+    let changed = false;
     try {
-      const { data, error } = await supabaseBrowser().rpc("subject_meal_plan_save", { p_subject_id: subjectId, p_days: { [date]: next } });
-      const res = data as { ok: boolean; message?: string } | null;
-      message = error || !res?.ok ? (res?.message ?? NOT_SAVED) : null;
+      const { data, error } = await supabaseBrowser().rpc("subject_meal_plan_save", { p_subject_id: subjectId, p_days: { [date]: next }, p_read: readOf(reading.settings, [date]) });
+      const res = data as { ok: boolean; message?: string; error?: string } | null;
+      changed = !error && res?.error === "changed";
+      message = error || !res?.ok ? (changed ? CHANGED : (res?.message ?? NOT_SAVED)) : null;
     } catch {
       message = NOT_SAVED;
     }
@@ -115,6 +122,12 @@ export function PlanIdea({
     if (message) {
       setBusy(null);
       setRefused(message);
+      // The day changed in the moment between the reading and the save: the days are read again,
+      // so the sheet lists them as they are now. Dropped if the sheet is closed or tapped meanwhile.
+      if (changed && turn.current === mine) {
+        const again = await readDays();
+        if (again && turn.current === mine && !gone.current) setRead({ under, days: again.days });
+      }
       return;
     }
     router.push("/baby/meals/plan");
