@@ -6,7 +6,8 @@ import type { EntryRow, EntryType, OngoingEntry, Subject } from "@/lib/types";
 import { dayLabel } from "@/lib/by-day";
 import { dayRange } from "@/lib/time";
 import { foodKey } from "@/lib/food/log";
-import { applyFill, logsRow, mayAdd, PLAN_FOOD_MAX, planDoneDay, planWeek, withMeal, type PlanMeal, type PlanRow, type Prefill, type Proposal } from "@/lib/food/plan";
+import { applyFill, changedDays, logsRow, mayAdd, PLAN_FOOD_MAX, planDoneDay, planWeek, rowMeals, withMeal, type PlanMeal, type PlanRow, type Prefill, type Proposal } from "@/lib/food/plan";
+import { planNow } from "@/lib/meal-plan-now";
 import { supabaseBrowser } from "@/lib/supabase/client";
 import { Icon } from "./Icon";
 import { LanaNow, type PlanLog } from "./LanaNow";
@@ -31,6 +32,13 @@ export type IdeaChip = { id: string; title: string; allergen: string | null };
 export type PlanIdeas = { chips: IdeaChip[]; fill: Proposal[] };
 
 const NOT_SAVED = "Could not save the plan. Try again.";
+/** The day a tap in its sheet would save was changed on another phone since this page drew it. */
+const DAY_CHANGED = "That day changed. Pick again.";
+/** A day "Use these" would save, or one its proposals were made around, was changed on another phone. */
+const WEEK_CHANGED = "The week changed. Look again.";
+
+/** How a save ended: stored (no message), or the words that say why not, with the days that changed on another phone when that is why. */
+type Saved = { message: string | null; now?: Record<string, PlanMeal[]> };
 /** Where an idea's page is. */
 const ideaHref = (id: string) => `/baby/meals/guide/${id}`;
 
@@ -53,9 +61,17 @@ const ideaHref = (id: string) => `/baby/meals/guide/${id}`;
  * the day may take one, and "Clear". A tap on a chip saves and closes. The row changes at
  * once; a refusal puts it back and says why. Anyone else reads the same rows, may log if they
  * may add, and reads "A parent sets the plan." Each save sends one whole day
- * (subject_meal_plan_save), so a save of one day never touches another. Two parents changing
- * the same day on two phones: the later save wins, built from the day as its page read it
- * (only "Fill the week" and "Plan it" on an idea's page read the plan again first).
+ * (subject_meal_plan_save), so a save of one day never touches another.
+ *
+ * Two parents on two phones: a save replaces the day, and it is built from the day as this
+ * page shows it, so before it is sent the plan is read again from the phone (the child's row,
+ * lib/meal-plan-now.ts). If the other parent changed that day since this page drew it, nothing
+ * is sent: the row shows her meals at once, and "That day changed. Pick again." "Use these"
+ * checks the whole week, since its meals were chosen around the days on either side, and says
+ * "The week changed. Look again." A reading that fails, or has not answered in 10 seconds, saves
+ * nothing and says it could not save. What is left is the moment between the reading and the
+ * save: closing it needs the database to refuse a day that changed, which
+ * subject_meal_plan_save does not do.
  *
  * Where the ideas are on (`ideas`, a parent only): the day's sheet has a second row of chips,
  * "Ideas", and a meal that came from one has a link to how it is made; under the week,
@@ -70,6 +86,7 @@ export function MealPlanWeek({
   toddler,
   chips,
   ideas = null,
+  ideaRows,
   parent,
   canAdd,
   subject,
@@ -91,6 +108,8 @@ export function MealPlanWeek({
   chips: string[];
   /** The ideas, for a parent where they are on; null everywhere else. */
   ideas?: PlanIdeas | null;
+  /** Whether the page showed the rows planned from an idea (lib/server/meals.ts `ideaRowsFor`): the plan is read again the same way before a save. */
+  ideaRows: boolean;
   /** A parent (an admin of the home): the one who changes the plan. */
   parent: boolean;
   canAdd: boolean;
@@ -122,7 +141,7 @@ export function MealPlanWeek({
   // A refresh started and not landed yet (`refreshing`, read in a save's closure, would be stale).
   const catching = useRef(false);
   // Each day's last save, answered or not: the next save of that day goes after it.
-  const queue = useRef(new Map<string, Promise<void>>());
+  const queue = useRef(new Map<string, Promise<Saved>>());
   // In the commit that ends the refresh, so no save's answer lands between the two and is undone.
   useLayoutEffect(() => {
     if (was.current && !refreshing) {
@@ -153,8 +172,25 @@ export function MealPlanWeek({
     }
   }
 
-  /** Whole days, saved in one call: one day after a tap in its sheet, several after "Use these". */
-  async function store(next: Record<string, PlanMeal[]>) {
+  /**
+   * The save of `next`, once the plan read again holds every day of `seen` as this page showed
+   * it: null when stored, else the words that say why not, and the days that changed (as the
+   * plan holds them now) when that is why.
+   */
+  async function check(next: Record<string, PlanMeal[]>, seen: Record<string, PlanMeal[]>, changed: string): Promise<Saved> {
+    const plan = await planNow(subject.id, today, ideaRows);
+    if (!plan) return { message: NOT_SAVED };
+    const now = changedDays(plan, today, perDay, toddler, seen);
+    if (Object.keys(now).length > 0) return { message: changed, now };
+    return { message: await send(next) };
+  }
+
+  /**
+   * Whole days, saved in one call: one day after a tap in its sheet, several after "Use these".
+   * `seen` is the days the save was built from, as this page showed them; `changed` is what the
+   * screen says when one of them changed on another phone.
+   */
+  async function store(next: Record<string, PlanMeal[]>, seen: Record<string, PlanMeal[]>, changed: string) {
     const dates = Object.keys(next);
     if (dates.length === 0) return;
     setOpen(null);
@@ -163,14 +199,16 @@ export function MealPlanWeek({
     setChanges((c) => ({ ...c, ...next }));
     out.current += 1;
     // One save of a day at a time: a second change to a day waits for the first to answer, so
-    // the two cannot reach the database out of order and leave the older one stored.
-    const sent = Promise.all(dates.map((d) => queue.current.get(d) ?? Promise.resolve())).then(() => send(next));
-    const done = sent.then(() => undefined);
-    for (const d of dates) queue.current.set(d, done);
-    const message = await sent;
-    for (const d of dates) if (queue.current.get(d) === done) queue.current.delete(d);
+    // the two cannot reach the database out of order and leave the older one stored, and the
+    // second is checked against the first, which it was built on. A change built on one that
+    // was not stored is not sent either: it ends as that one did, in its words.
+    const waits = [...new Set([...dates, ...Object.keys(seen)])];
+    const sent = Promise.all(waits.map((d) => queue.current.get(d) ?? Promise.resolve<Saved>({ message: null }))).then((before) => before.find((b) => b.message) ?? check(next, seen, changed));
+    for (const d of dates) queue.current.set(d, sent);
+    const { message, now } = await sent;
+    for (const d of dates) if (queue.current.get(d) === sent) queue.current.delete(d);
     out.current -= 1;
-    if (message) {
+    if (message && !now) {
       // Refused: each day goes back to what the server holds (unless a newer change to it is on
       // its way), and the screen says why. With no other save out and no refresh on its way, any
       // other day still shown from this phone's copy was saved and its refresh has landed, so the
@@ -185,11 +223,23 @@ export function MealPlanWeek({
       if (out.current === 0 && !catching.current) setChanges({});
       return;
     }
+    if (message && now) {
+      // Changed on another phone, and nothing sent: each day shows what it holds now (unless a
+      // newer change to it is on its way from this phone, which will be checked in its turn), and
+      // the page is read again. The plan has just been read, so there is a signal.
+      setChanges((c) => {
+        const rest = { ...c };
+        for (const d of dates) if (rest[d] === next[d]) delete rest[d];
+        for (const [d, meals] of Object.entries(now)) if (!(d in rest)) rest[d] = meals;
+        return rest;
+      });
+      setRefused(message);
+    }
     catching.current = true;
     startRefresh(() => router.refresh());
   }
 
-  const save = (day: WeekDay, row: number, meal: PlanMeal | null) => store({ [day.date]: withMeal(day, row, meal) });
+  const save = (day: WeekDay, row: number, meal: PlanMeal | null) => store({ [day.date]: withMeal(day, row, meal) }, { [day.date]: rowMeals(day) }, DAY_CHANGED);
 
   // "Fill the week": the proposals that still have an empty row to go to, as the week stands on
   // this phone, and the days they would save.
@@ -206,13 +256,14 @@ export function MealPlanWeek({
     catching.current = true;
     startRefresh(() => router.refresh());
   };
+  // The whole week is checked, not only the days it fills: its meals were chosen around the days on either side.
   const useFill = () => {
     const next: Record<string, PlanMeal[]> = {};
     for (const day of days) {
       const meals = applyFill(day, proposals);
       if (meals) next[day.date] = meals;
     }
-    void store(next);
+    void store(next, Object.fromEntries(days.map((d) => [d.date, rowMeals(d)])), WEEK_CHANGED);
   };
 
   const openSheet = (day: WeekDay, row: number) => {

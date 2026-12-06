@@ -628,7 +628,12 @@ are one place, as Feeds and Sleep are.
   eight chips of the foods she has logged (never one with a reaction on record, since a tap
   on a chip saves and closes), a box to type one, "Add another meal" (three a day under 12
   months, four after) and the word "Clear". The row changes at once; a refusal puts it back
-  and says why in the database's words. Anyone else reads the same rows and "A parent sets
+  and says why in the database's words. A save sends the whole day, built from the day as the
+  screen shows it, so it reads the plan again first (the child's row, one light select from
+  the phone): if the other parent changed that day since the page drew it, nothing is sent,
+  the row shows her meals at once and the screen says "That day changed. Pick again."; if the
+  reading fails or has not answered in 10 seconds, nothing is sent and it says "Could not save
+  the plan. Try again." (6 December.) Anyone else reads the same rows and "A parent sets
   the plan." (`subject_meal_plan_save` refuses them too); a carer who may add logs from
   today's ＋, and someone who may only view has no button at all. The plan is kept on the
   child's row and comes with `home_summary`: no call of its own.
@@ -651,7 +656,10 @@ are one place, as Feeds and Sleep are.
   - **Fill the week** opens a sheet: a meal for each empty row (the day, the food, a "New"
     pill where it is not in her log), the line "Only the empty rows are filled. Change any of
     them after.", and one button, **Use these**. The week is read again first ("Reading the
-    week."), since the other parent may have planned a day meanwhile and whole days are sent.
+    week."), since the other parent may have planned a day meanwhile and whole days are sent;
+    and **Use these** reads it again before it saves: if any of the seven days changed since
+    (the meals were chosen around the days on either side), nothing is saved and the screen
+    says "The week changed. Look again."
     Nothing is saved before the tap on Use these: nothing is saved that nobody saw. The rules
     are few and are the app's own (`fillWeek`; rows P19 and P23 of the register): one new food
     a day at most and not two days running, counting what a parent planned by hand on either

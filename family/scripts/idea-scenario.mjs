@@ -150,6 +150,12 @@ async function phone(as, who) {
   return { p, ctx, calls, down, slow };
 }
 const go = (p, route) => p.goto(base + route, { waitUntil: "networkidle", timeout: 60_000 });
+/** Open a page that should send the reader back to Meals, and wait for it to: the screens stream behind app/(app)/loading.tsx, so the redirect lands in the browser after the page has started, a moment later on a cold server. */
+const goBack = async (p, route) => {
+  await go(p, route);
+  await until(() => new URL(p.url()).pathname, (x) => x === "/baby/meals", 5_000);
+  await p.waitForLoadState("networkidle");
+};
 const at = (p) => new URL(p.url()).pathname;
 const shot = (p, name) => p.screenshot({ path: `${out}/${String(++n).padStart(2, "0")}-${name}.png`, fullPage: true });
 async function until(read, want, ms = 10_000) {
@@ -208,7 +214,7 @@ if (MODE === "off") {
     const page = await text(ph.p);
     check(rows[1] === `${label(1)} Nothing planned` && rows[2] === `${label(2)} Avocado` && !/Broccoli|Fill the week|Food guide|To buy/.test(page), `switch off, ${who}: the row planned from an idea reads Nothing planned, and the plan has no Fill the week and no doors`, { rows, page });
     for (const route of ["/baby/meals/guide", "/baby/meals/guide/broccoli-mash", "/baby/meals/plan/buy"]) {
-      await go(ph.p, route);
+      await goBack(ph.p, route);
       check(at(ph.p) === "/baby/meals" && !/mash|Food guide/i.test(await text(ph.p)), `switch off, ${who}: ${route} goes back to Meals`, at(ph.p));
     }
   }
@@ -341,6 +347,27 @@ if (MODE === "off") {
   await go(mido.p, "/baby/meals/plan");
 
   // ---- 4. Fill the week: read again first, looked at, then saved in one call, only into the empty rows.
+  // First the other parent changes the week while the sheet is open, twice: a day it does not
+  // fill (the meals were chosen around it), then one it fills. Each time Use these reads the plan
+  // first, saves nothing, and the plan shows her meal.
+  for (const [n, what] of [[2, "a day it does not fill"], [5, "a day it fills"]]) {
+    await until(() => mido.p.locator("main button", { hasText: "Fill the week" }).isEnabled().catch(() => false), (x) => x);
+    const was = saves(mido).length;
+    const kept = plan()[day(n)] ?? null;
+    await mido.p.getByRole("button", { name: "Fill the week", exact: true }).click();
+    const open = await filled(mido.p);
+    rpc(DANA, "subject_meal_plan_save", { p_subject_id: LANA, p_days: { [day(n)]: [{ food: "Pear" }] } });
+    await mido.p.locator(".sheet").getByRole("button", { name: "Use these", exact: true }).click();
+    // Read as it is now, without waiting for one to come.
+    const said = await until(() => mido.p.evaluate(() => document.querySelector('main p.notice[role="alert"]')?.innerText.replace(/\s+/g, " ").trim() ?? ""), (x) => x === "The week changed. Look again.");
+    rows = await until(() => planRows(mido.p), (r) => r[n]?.startsWith(`${label(n)} Pear`));
+    const held = plan();
+    check(!!open && open.rows.some((r) => r.startsWith(label(5))) && !open.rows.some((r) => r.startsWith(label(2))) && said === "The week changed. Look again." && rows[n]?.startsWith(`${label(n)} Pear`) && saves(mido).length === was && same(held[day(n)], [{ food: "Pear" }]) && [3, 4, 5, 6].filter((x) => x !== n).every((x) => held[day(x)] === undefined) && !(await sheet(mido.p)), `the other parent plans ${what} while Fill the week is open: Use these reads the plan first, saves none of its meals, keeps her Pear, shows it on the row and says the week changed`, { proposed: open?.rows, said, rows, sent: saves(mido).length - was, stored: held });
+    if (n === 5) await shot(mido.p, "fill-week-changed");
+    // The day goes back to what it held, and the plan opens afresh for what follows.
+    rpc(DANA, "subject_meal_plan_save", { p_subject_id: LANA, p_days: { [day(n)]: kept } });
+    await go(mido.p, "/baby/meals/plan");
+  }
   // The other parent plans Monday on her own phone, after this page was opened.
   rpc(DANA, "subject_meal_plan_save", { p_subject_id: LANA, p_days: { [day(3)]: [{ food: "Mango" }] } });
   const before = saves(mido).length;
@@ -351,7 +378,8 @@ if (MODE === "off") {
   const proposed = s?.rows ?? [];
   await mido.p.locator(".sheet").getByRole("button", { name: "Use these", exact: true }).click();
   rows = await until(() => planRows(mido.p), (r) => r.length === 7 && r.every((x) => !/Nothing planned/.test(x)));
-  const stored = plan();
+  // The rows change at once; the save goes after the plan is read again, so wait for it to be stored.
+  const stored = await until(() => plan(), (p) => Object.keys(p).length === 7);
   const sent = saves(mido).slice(before);
   check(rows.every((x) => !/Nothing planned/.test(x)) && Object.keys(stored).length === 7 && sent.length === 1 && same(Object.keys(sent[0].args.p_days).sort(), [4, 5, 6].map(day)) && same(stored[day(0)], [{ food: "Carrot" }]) && same(stored[day(1)], [{ food: "Broccoli mash", recipe: "broccoli-mash" }]) && same(stored[day(3)], [{ food: "Mango" }]), "Use these saves the three days in one call and leaves the four that were planned as they were, the other parent's too", { rows, sent: sent.map((c) => Object.keys(c.args.p_days)) });
   check(proposed.length === 3 && proposed.every((r, i) => r.replace(/ New$/, "").endsWith(stored[day(i + 4)]?.[0]?.food ?? "?")), "what was saved is what was shown", { proposed, stored });
@@ -393,7 +421,7 @@ if (MODE === "off") {
   cal = await calendarMeals(luda.p);
   check(sameDays(cal, calendarWant(false)) && cal[day(1)] === undefined && same(cal[day(0)], ["Carrot"]) && !/Broccoli mash/.test(await text(luda.p)), "a carer's Calendar leaves out the meals planned from an idea, as her plan does, and keeps the rest", { calendar: cal, want: calendarWant(false) });
   for (const route of ["/baby/meals/guide", "/baby/meals/guide/broccoli-mash", "/baby/meals/plan/buy"]) {
-    await go(luda.p, route);
+    await goBack(luda.p, route);
     check(at(luda.p) === "/baby/meals" && !/mash|Food guide/i.test(await text(luda.p)), `a carer: ${route} goes back to Meals`, at(luda.p));
   }
 
@@ -420,6 +448,7 @@ if (MODE === "off") {
   check(same(s?.ideas.slice(-2), ["Hard-boiled egg, mashed", "Banana with peanut butter"]) && s.ideas.length === 6, "with no reaction on record the sheet's last two ideas are the first allergens: egg, then peanut", s?.ideas);
   await mido.p.locator('.sheet [aria-label="Ideas"] .chip', { hasText: "Hard-boiled egg, mashed" }).click();
   rows = await until(() => planRows(mido.p), (r) => /egg/i.test(r[1] ?? ""));
+  await until(() => plan()[day(1)], (d) => !!d);
   check(same(plan()[day(1)], [{ food: "Hard-boiled egg, mashed", recipe: "egg-hard-boiled", allergen: "Egg" }]), "an allergen idea is stored with its allergen", plan()[day(1)]);
   await until(() => mido.p.locator("main button", { hasText: "Fill the week" }).isEnabled().catch(() => false), (x) => x);
   await mido.p.getByRole("button", { name: "Fill the week", exact: true }).click();
@@ -453,7 +482,7 @@ if (MODE === "off") {
   await planRow(mido.p, 3).click().catch(() => {});
   s = await sheet(mido.p);
   check(!s || (s.ideas.length === 0 && !s.links.includes("How to make it") && !s.links.includes("All ideas")), "and a day's sheet offers no idea", s);
-  await go(mido.p, "/baby/meals/guide");
+  await goBack(mido.p, "/baby/meals/guide");
   check(at(mido.p) === "/baby/meals", "the guide goes back to Meals", at(mido.p));
   await go(luda.p, "/baby/meals/plan");
   check(!/Broccoli/.test(await text(luda.p)), "a carer still does not read it");

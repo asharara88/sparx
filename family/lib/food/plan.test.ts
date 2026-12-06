@@ -5,7 +5,7 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { calendarMeals, ideaDays, ideaOnto, logsRow, MEAL_WORDS, mayAdd, nextPlanned, PLAN_BABY_ROWS_MAX, PLAN_MEALS_MAX, planDone, planDoneDay, plannedNew, plannedWords, planRows, planWeek, prefill, readPlan, withMeal, type MealPlan, type PlanMeal, type PlanRecipe } from "./plan.ts";
+import { calendarMeals, changedDays, ideaDays, ideaOnto, logsRow, MEAL_WORDS, mayAdd, nextPlanned, PLAN_BABY_ROWS_MAX, PLAN_MEALS_MAX, planDone, planDoneDay, plannedNew, plannedWords, planRows, planWeek, prefill, readPlan, rowMeals, withMeal, type MealPlan, type PlanMeal, type PlanRecipe } from "./plan.ts";
 import { foodLog, type LogMeal } from "./log.ts";
 import { eatsNow, type MealRow } from "../food-day.ts";
 import { ageInDays, isToddler, stageFor, stageOf } from "../stage.ts";
@@ -336,6 +336,78 @@ test("Plan it, a tap on a day: the idea goes after the meals of the week as just
     } else {
       assert.deepEqual(sent, [...inOrder, AN_IDEA], `${k}: ${JSON.stringify(stored)}`);
       assert.ok(sent.length <= PLAN_MEALS_MAX, `${k}: ${sent.length} meals`);
+    }
+  }
+});
+
+// ---- two parents, one day: a save is checked against the plan read again -----------------------
+
+test("a save from the plan screen, checked: a day the other parent changed since the page drew it is named, with what it holds now", () => {
+  const drawn = planWeek(read({ [on(0)]: [{ food: "Carrot" }], [on(1)]: [{ food: "Pear" }], [on(3)]: [{ food: "Rice", allergen: "Wheat" }] }), TODAY, 1, false);
+  const seen = (n: number) => ({ [on(n)]: rowMeals(drawn[n]) });
+  assert.deepEqual(rowMeals(drawn[1]), [{ food: "Pear" }], "a day's meals in row order");
+  assert.deepEqual(rowMeals(drawn[2]), [], "an empty day");
+  // Nothing changed: the save may go.
+  const same = read({ [on(0)]: [{ food: "Carrot" }], [on(1)]: [{ food: "Pear" }], [on(3)]: [{ food: "Rice", allergen: "Wheat" }] });
+  for (const n of [0, 1, 2, 3, 6]) assert.deepEqual(changedDays(same, TODAY, 1, false, seen(n)), {}, `day ${n} as it was`);
+  // Every way the other parent can change a day is a change; a day not asked about is not looked at.
+  const cases: [string, unknown, number, PlanMeal[]][] = [
+    ["planned an empty day", [{ food: "Avocado" }], 2, [{ food: "Avocado" }]],
+    ["changed the food", [{ food: "Banana" }], 1, [{ food: "Banana" }]],
+    ["changed only its case", [{ food: "pear" }], 1, [{ food: "pear" }]],
+    ["cleared the day", null, 1, []],
+    ["added a meal", [{ food: "Pear" }, { food: "Oats" }], 1, [{ food: "Pear" }, { food: "Oats" }]],
+    ["gave it an allergen", [{ food: "Pear", allergen: "Milk" }], 1, [{ food: "Pear", allergen: "Milk" }]],
+    ["changed the allergen", [{ food: "Rice", allergen: "Soy" }], 3, [{ food: "Rice", allergen: "Soy" }]],
+    ["took the allergen off", [{ food: "Rice" }], 3, [{ food: "Rice" }]],
+  ];
+  for (const [what, day, n, now] of cases) {
+    const plan = read({ [on(0)]: [{ food: "Carrot" }], [on(1)]: [{ food: "Pear" }], [on(3)]: [{ food: "Rice", allergen: "Wheat" }], ...(day ? { [on(n)]: day } : { [on(n)]: [] }) });
+    assert.deepEqual(changedDays(plan, TODAY, 1, false, seen(n)), { [on(n)]: now }, what);
+    const other = n === 0 ? 6 : 0;
+    assert.deepEqual(changedDays(plan, TODAY, 1, false, seen(other)), {}, `${what}: another day's save is not stopped by it`);
+  }
+  // An idea, from 12 months a meal word and the order of the rows count too.
+  const idea = read({ [on(1)]: [{ food: "Test mash" }] }, true);
+  assert.deepEqual(changedDays(read({ [on(1)]: [{ food: "Test mash", recipe: "test-mash" }] }, true), TODAY, 1, false, { [on(1)]: rowMeals(planWeek(idea, TODAY, 1, false)[1]) }), { [on(1)]: [{ food: "Test mash", recipe: "test-mash" }] }, "the same name, now from an idea");
+  const worded = planWeek(read({ [on(1)]: [{ food: "Soup", which: "Lunch" }] }), TODAY, 3, true)[1];
+  assert.deepEqual(changedDays(read({ [on(1)]: [{ food: "Soup", which: "Dinner" }] }), TODAY, 3, true, { [on(1)]: rowMeals(worded) }), { [on(1)]: [{ food: "Soup", which: "Dinner" }] }, "moved to another meal");
+  const two = planWeek(read({ [on(1)]: [{ food: "Pear" }, { food: "Oats" }] }), TODAY, 1, false)[1];
+  assert.deepEqual(changedDays(read({ [on(1)]: [{ food: "Oats" }, { food: "Pear" }] }), TODAY, 1, false, { [on(1)]: rowMeals(two) }), { [on(1)]: [{ food: "Oats" }, { food: "Pear" }] }, "the same meals in other rows");
+  // "Use these" asks about the whole week: a change on a day it does not fill stops it too.
+  const week = Object.fromEntries(drawn.map((d) => [d.date, rowMeals(d)]));
+  assert.deepEqual(changedDays(read({ [on(0)]: [{ food: "Carrot" }], [on(1)]: [{ food: "Pear" }], [on(3)]: [{ food: "Rice", allergen: "Wheat" }], [on(5)]: [{ food: "Egg", allergen: "Egg" }] }), TODAY, 1, false, week), { [on(5)]: [{ food: "Egg", allergen: "Egg" }] });
+  assert.deepEqual(changedDays(same, TODAY, 1, false, week), {});
+  // A row the page did not show (an idea's, where the page reads none) is not compared, as it was not seen.
+  assert.deepEqual(changedDays(read({ [on(1)]: [{ food: "Pear" }, { food: "Test mash", recipe: "test-mash" }] }, false), TODAY, 1, false, seen(1)), {});
+  // Spaces at either end are the database's to trim, not a change; a day that has passed is empty.
+  assert.deepEqual(changedDays(same, TODAY, 1, false, { [on(1)]: [{ food: " Pear " }] }), {});
+  assert.deepEqual(changedDays(same, TODAY, 1, false, { [on(-1)]: [{ food: "Pear" }] }), { [on(-1)]: [] });
+  // A baby's day with meal words from before her birth date was put right: this phone shows it in the order it sent it, the database reads it back with the worded meal first. Not a change.
+  const sent = [{ food: "Oats" }, { food: "Rice", which: "Dinner" as const }];
+  assert.deepEqual(rowMeals(planWeek(read({ [on(1)]: sent }), TODAY, 2, false)[1]), [{ food: "Rice", which: "Dinner" }, { food: "Oats" }], "read back with the worded meal first");
+  assert.deepEqual(changedDays(read({ [on(1)]: sent }), TODAY, 2, false, { [on(1)]: rowMeals(planWeek({ v: 1, days: { [on(1)]: sent } }, TODAY, 2, false)[1]) }), {});
+});
+
+test("a save from the plan screen, checked: whatever a day holds, a page that drew it, or a save built on it, finds it unchanged", () => {
+  const meals: PlanMeal[] = [{ food: "Pear" }, { food: "Rice", allergen: "Wheat" }, { food: "Peas", which: "Lunch" }, { food: "Banana", recipe: "banana-test" }, { food: "Test mash" }, { food: "Fish flakes", allergen: "Fish", which: "Dinner" }, { food: "Oats", which: "Breakfast" }];
+  for (let k = 0; k < 400; k++) {
+    const toddler = k % 2 === 1;
+    const perDay = 1 + (k % 3);
+    // A baby's day may hold meal words too: planned while her birth date read 12 months or more, before it was put right.
+    const stored = Array.from({ length: k % 5 }, (_, i) => meals[(k + i * 3) % meals.length]).map((m) => (toddler || k % 4 === 0 ? m : { ...m, which: undefined })).map((m) => JSON.parse(JSON.stringify(m)) as PlanMeal);
+    const plan = read({ [on(1)]: stored }, true);
+    const day = planWeek(plan, TODAY, perDay, toddler)[1];
+    assert.deepEqual(changedDays(plan, TODAY, perDay, toddler, { [on(1)]: rowMeals(day) }), {}, `${k}: the page that drew it: ${JSON.stringify(stored)}`);
+    // A second tap on the same day goes after the first and is checked against it: what the first saved reads back as what it sent.
+    // (A meal is added only where the day may take one, as the sheet offers it.)
+    for (let row = 0; row < day.rows.length + (mayAdd(day, toddler) ? 1 : 0); row++) {
+      for (const meal of [{ food: "Avocado" }, null]) {
+        const sent = withMeal(day, row, meal);
+        const back = read({ [on(1)]: sent }, true);
+        const shown = planWeek({ v: 1, days: sent.length > 0 ? { [on(1)]: sent } : {} }, on(1), perDay, toddler)[0];
+        assert.deepEqual(changedDays(back, TODAY, perDay, toddler, { [on(1)]: rowMeals(shown) }), {}, `${k}, row ${row}, ${meal ? "set" : "cleared"}: ${JSON.stringify(sent)}`);
+      }
     }
   }
 });

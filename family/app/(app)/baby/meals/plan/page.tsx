@@ -99,7 +99,7 @@ export default async function MealPlanPage() {
   return (
     <div className="flex flex-col gap-4">
       <PageHeader back="/baby/meals" title="This week's plan" />
-      <MealPlanWeek days={days} today={today} perDay={perDay} toddler={stage.toddler} chips={chips} ideas={planIdeas} parent={parent} canAdd={canAdd} subject={summary.subject} types={summary.types} ongoing={summary.ongoing} recent={todayMeals} timezone={tz} clockIso={new Date(now).toISOString()} />
+      <MealPlanWeek days={days} today={today} perDay={perDay} toddler={stage.toddler} chips={chips} ideas={planIdeas} ideaRows={ideaRows} parent={parent} canAdd={canAdd} subject={summary.subject} types={summary.types} ongoing={summary.ongoing} recent={todayMeals} timezone={tz} clockIso={new Date(now).toISOString()} />
       {ideas && band && (
         <Doors
           label="More on the plan"
