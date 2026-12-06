@@ -51,6 +51,21 @@ function rpc(as, fn, args) {
 }
 
 // ---- What the database holds (read as the owner: the checks' own eyes, not a member's).
+/** A select from the phone, as PostgREST would answer it for the member (row security on): the columns asked, `col=eq.value` filters, and a limit. Only what "Plan it" sends. */
+function select(as, table, params) {
+  const cols = params.get("select") ?? "*";
+  if (!/^[\w,]+$/.test(cols) && cols !== "*") throw new Error(`select: columns ${cols}`);
+  const where = [];
+  let limit = "";
+  for (const [k, v] of params) {
+    if (k === "select") continue;
+    if (k === "limit" && /^\d+$/.test(v)) limit = ` limit ${v}`;
+    else if (/^\w+$/.test(k) && v.startsWith("eq.")) where.push(`${k}::text = '${v.slice(3).replace(/'/g, "''")}'`);
+    else throw new Error(`select: ${k}=${v}`);
+  }
+  const sql = `select coalesce(json_agg(t), '[]'::json)::text from (select ${cols} from public.${table}${where.length ? ` where ${where.join(" and ")}` : ""}${limit}) t;`;
+  return psql(`\\set QUIET on\n\\o /dev/null\nselect set_config('request.jwt.claims', '{"sub":"${as}","role":"authenticated"}', false);\nset role authenticated;\n\\o\n${sql}\n`).trim().split("\n").at(-1);
+}
 const plan = () => JSON.parse(psql(`select coalesce(settings->'meal_plan'->'days', '{}')::text from public.care_subjects where id = '${LANA}';`).trim());
 const meals = () => JSON.parse(psql(`select coalesce(jsonb_agg(jsonb_build_object('payload', e.payload, 'today', (e.occurred_at at time zone h.timezone)::date = (now() at time zone h.timezone)::date) order by e.occurred_at desc), '[]')::text
   from public.care_entries e join public.care_subjects s on s.id = e.subject_id join public.household h on h.id = s.household_id
@@ -101,9 +116,27 @@ async function phone(as, who) {
   const ctx = await b.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, timezoneId: tz });
   await ctx.addCookies([{ name: "shot_as", value: as, domain: new URL(base).hostname, path: "/" }]);
   const calls = [];
+  // For this phone alone: RPCs that fail as on a network that leads nowhere, and RPCs that answer late (ms).
+  const down = new Set();
+  const slow = new Map();
   await ctx.route("https://example.supabase.co/**", async (route) => {
-    const m = new URL(route.request().url()).pathname.match(/^\/rest\/v1\/rpc\/(\w+)$/);
+    const url = new URL(route.request().url());
+    // The one table the app reads from the phone here: the child's row, which "Plan it" reads before it saves.
+    if (url.pathname === "/rest/v1/care_subjects" && route.request().method() === "GET") {
+      if (down.has("care_subjects")) return route.abort("failed");
+      if (slow.has("care_subjects")) await new Promise((r) => setTimeout(r, slow.get("care_subjects")));
+      const args = Object.fromEntries(url.searchParams);
+      calls.push({ fn: "care_subjects", args });
+      try {
+        return route.fulfill({ status: 200, contentType: "application/json", body: select(as, "care_subjects", url.searchParams) });
+      } catch (e) {
+        return route.fulfill({ status: 400, contentType: "application/json", body: JSON.stringify({ message: String(e.stderr ?? e) }) });
+      }
+    }
+    const m = url.pathname.match(/^\/rest\/v1\/rpc\/(\w+)$/);
     if (!m) return route.fulfill({ status: 200, contentType: "application/json", body: "{}" });
+    if (down.has(m[1])) return route.abort("failed");
+    if (slow.has(m[1])) await new Promise((r) => setTimeout(r, slow.get(m[1])));
     try {
       const args = route.request().postDataJSON();
       calls.push({ fn: m[1], args });
@@ -114,7 +147,7 @@ async function phone(as, who) {
   });
   const p = await ctx.newPage();
   p.on("pageerror", (e) => errs.push(`${who}, ${new URL(p.url()).pathname}: ${e.message}`));
-  return { p, ctx, calls };
+  return { p, ctx, calls, down, slow };
 }
 const go = (p, route) => p.goto(base + route, { waitUntil: "networkidle", timeout: 60_000 });
 const at = (p) => new URL(p.url()).pathname;
@@ -209,6 +242,88 @@ if (MODE === "off") {
   await mido.p.waitForURL("**/baby/meals/plan");
   rows = await until(() => planRows(mido.p), (r) => /Broccoli mash/.test(r[2] ?? ""));
   check(rows[2] === `${label(2)} Broccoli mash New` && same(plan()[day(2)], [{ food: "Broccoli mash", recipe: "broccoli-mash" }]), `planned onto ${label(2)} from the idea's page, and back on the plan`, { row: rows[2], stored: plan()[day(2)] });
+
+  // ---- 3b. A tap on a day reads the plan again, from the phone (her row), before it saves:
+  // what the other parent did to a day while this idea's page was open is not replaced by the
+  // day as the page first read it, and a reading that fails says so in the sheet and saves nothing.
+  const IDEA_ROW = { food: "Broccoli mash", recipe: "broccoli-mash" };
+  const IDEA_PAGE = "/baby/meals/guide/broccoli-mash";
+  const NOT_SAVED = "Could not save the plan. Try again.";
+  const CHANGED = "That day changed. Pick again.";
+  await go(mido.p, IDEA_PAGE);
+  // A mark a reload of the page would lose.
+  await mido.p.evaluate(() => void (window.__opened = true));
+  const samePage = async () => at(mido.p) === IDEA_PAGE && (await mido.p.evaluate(() => window.__opened === true).catch(() => false));
+  const planIt = async () => {
+    await mido.p.getByRole("button", { name: "Plan it", exact: true }).click();
+    return opened(mido.p);
+  };
+  await planIt();
+  const sentIdea = saves(mido).length;
+  const reads = () => mido.calls.filter((c) => c.fn === "care_subjects").length;
+  /** The sheet's one notice, or "" while it has none. */
+  const notice = () => mido.p.evaluate(() => (document.querySelector('.sheet [role="alert"]')?.textContent ?? "").replace(/\s+/g, " ").trim());
+  /** A tap on a day: the notice of the tap before is gone first, so what is read after is this tap's own. */
+  const tapDay = async (n) => {
+    await mido.p.locator(".sheet button", { hasText: label(n) }).click();
+    await until(notice, (x) => x === "", 2_000);
+  };
+  const dayButton = (sh, n) => sh?.buttons.find((y) => y.text.startsWith(label(n))) ?? null;
+  // With no signal a tap asks nothing and sends nothing.
+  let readsBefore = reads();
+  await mido.ctx.setOffline(true);
+  await mido.p.locator(".sheet button", { hasText: label(4) }).click();
+  let said = await until(notice, (x) => x !== "", 5_000);
+  await mido.ctx.setOffline(false);
+  check(said === NOT_SAVED && reads() === readsBefore && saves(mido).length === sentIdea && plan()[day(4)] === undefined && (await samePage()), "with no signal a tap on a day reads nothing, sends nothing and says it could not save", { said, read: reads() - readsBefore, sent: saves(mido).length - sentIdea, stored: plan()[day(4)] });
+  // A signal that leads nowhere: the reading fails, the sheet says so, and the page is not thrown away.
+  mido.down.add("care_subjects");
+  readsBefore = reads();
+  await tapDay(4);
+  said = await until(notice, (x) => x !== "", 12_000);
+  mido.down.delete("care_subjects");
+  s = await sheet(mido.p);
+  check(said === NOT_SAVED && saves(mido).length === sentIdea && plan()[day(4)] === undefined && (await samePage()) && s?.title === "Which day?" && same(dayButton(s, 4), { text: label(4), off: false }), "connected, but the plan cannot be read: the tap saves nothing and says so in the sheet, the page is not reloaded, and the day can be tapped again", { said, sent: saves(mido).length - sentIdea, samePage: await samePage(), buttons: s?.buttons });
+  // Closed with a notice showing: it opens again with none.
+  await mido.p.locator('.sheet button[aria-label="Close"]').click();
+  await until(() => sheet(mido.p), (x) => !x, 5_000);
+  s = await planIt();
+  check((await notice()) === "" && same(dayButton(s, 4), { text: label(4), off: false }), "the sheet closed with a notice opens again with none", s?.buttons);
+  // The sheet closed while the plan is being read: that tap is dropped.
+  mido.slow.set("care_subjects", 1500);
+  readsBefore = reads();
+  await mido.p.locator(".sheet button", { hasText: label(4) }).click();
+  const checking = await until(() => sheet(mido.p), (x) => dayButton(x, 4)?.text === `${label(4)} Checking…`, 1_000);
+  await mido.p.locator('.sheet button[aria-label="Close"]').click();
+  await until(() => reads() > readsBefore, (x) => x, 5_000);
+  await new Promise((r) => setTimeout(r, 2500));
+  mido.slow.delete("care_subjects");
+  const closed = (await sheet(mido.p)) === null;
+  s = await planIt();
+  check(closed && same(dayButton(checking, 4), { text: `${label(4)} Checking…`, off: true }) && saves(mido).length === sentIdea && plan()[day(4)] === undefined && (await samePage()) && (await notice()) === "" && same(dayButton(s, 4), { text: label(4), off: false }), "a tap reads Checking… while the plan is read; closed meanwhile, that tap saves nothing, and the sheet opens again with no notice and the day to tap", { closed, checking: dayButton(checking, 4), sent: saves(mido).length - sentIdea, stored: plan()[day(4)], buttons: s?.buttons });
+  // She puts this same idea on a day, on her own phone: the tap on that day saves nothing and says so.
+  rpc(DANA, "subject_meal_plan_save", { p_subject_id: LANA, p_days: { [day(6)]: [IDEA_ROW] } });
+  await tapDay(6);
+  s = await until(() => sheet(mido.p), (x) => !!dayButton(x, 6)?.off && /planned$/.test(dayButton(x, 6).text), 10_000);
+  said = await notice();
+  check((await samePage()) && said === CHANGED && saves(mido).length === sentIdea && same(plan()[day(6)], [IDEA_ROW]) && same(dayButton(s, 6), { text: `${label(6)} planned`, off: true }), "a day that took this idea on the other parent's phone while the page was open: the tap saves nothing, says the day changed, and the day now reads planned", { said, sent: saves(mido).length - sentIdea, buttons: s?.buttons });
+  // She fills another day: three meals is the most at this age.
+  const THREE = [{ food: "Banana" }, { food: "Avocado" }, { food: "Lentils" }];
+  rpc(DANA, "subject_meal_plan_save", { p_subject_id: LANA, p_days: { [day(4)]: THREE } });
+  await tapDay(4);
+  s = await until(() => sheet(mido.p), (x) => !!dayButton(x, 4)?.off && /full$/.test(dayButton(x, 4).text), 10_000);
+  said = await notice();
+  check((await samePage()) && said === CHANGED && saves(mido).length === sentIdea && same(plan()[day(4)], THREE) && same(dayButton(s, 4), { text: `${label(4)} full`, off: true }), "a day she filled meanwhile: the tap saves nothing, says the day changed, and the day now reads full", { said, sent: saves(mido).length - sentIdea, stored: plan()[day(4)], buttons: s?.buttons });
+  // Then she plans another day with a food from the log: the idea goes after her meal, which stays.
+  rpc(DANA, "subject_meal_plan_save", { p_subject_id: LANA, p_days: { [day(5)]: [{ food: "Banana" }] } });
+  await mido.p.locator(".sheet button", { hasText: label(5) }).click();
+  await mido.p.waitForURL("**/baby/meals/plan");
+  check(same(plan()[day(5)], [{ food: "Banana" }, IDEA_ROW]) && saves(mido).length === sentIdea + 1 && same(saves(mido).at(-1)?.args?.p_days, { [day(5)]: [{ food: "Banana" }, IDEA_ROW] }), "a day the other parent planned while the page was open: the idea is added after her meal, and her meal is still stored", { stored: plan()[day(5)], sent: saves(mido).at(-1)?.args?.p_days });
+  // The week goes back to what the next part starts from, and is checked.
+  rpc(MIDO, "subject_meal_plan_save", { p_subject_id: LANA, p_days: { [day(4)]: null, [day(5)]: null, [day(6)]: null } });
+  const back = plan();
+  check(same(Object.keys(back).sort(), [0, 1, 2].map(day)) && same(back[day(0)], [{ food: "Carrot" }]) && same(back[day(1)], [IDEA_ROW]) && same(back[day(2)], [IDEA_ROW]), "the week is back as section 4 starts from: Carrot today, the idea on the next two days", back);
+  await go(mido.p, "/baby/meals/plan");
 
   // ---- 4. Fill the week: read again first, looked at, then saved in one call, only into the empty rows.
   // The other parent plans Monday on her own phone, after this page was opened.

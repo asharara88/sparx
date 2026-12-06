@@ -143,6 +143,36 @@ export function mayAdd(day: PlanDay, toddler: boolean): boolean {
   return day.rows.length < (toddler ? PLAN_MEALS_MAX : PLAN_BABY_ROWS_MAX);
 }
 
+/** One of the plan's seven days as an idea's page offers it ("Plan it"): the day's meals as stored, and whether it takes the idea. */
+export type IdeaDay = { date: string; meals: PlanMeal[]; state: "free" | "planned" | "full" };
+
+/**
+ * The plan's seven days for one idea, today first. A day that holds the idea already, by its
+ * id or under its name, is "planned"; a day with no empty row that may not take another meal
+ * (`mayAdd`) is "full"; any other is "free". `meals` is the day as `readPlan` gave it, in
+ * order: what a save of that day sends back, with the idea after it.
+ */
+export function ideaDays(plan: MealPlan, today: string, perDay: number, toddler: boolean, idea: PlanMeal): IdeaDay[] {
+  return planWeek(plan, today, perDay, toddler).map((day) => {
+    const meals = plan.days[day.date] ?? [];
+    const has = meals.some((m) => (!!idea.recipe && m.recipe === idea.recipe) || foodKey(m.food) === foodKey(idea.food));
+    const room = day.rows.some((r) => !r.meal) || mayAdd(day, toddler);
+    return { date: day.date, meals, state: has ? "planned" : room ? "free" : "full" };
+  });
+}
+
+/**
+ * What a tap on a day saves: that day's meals as `days` holds them, then the idea (the whole
+ * day, as subject_meal_plan_save takes it). Null where the day does not take the idea: it
+ * holds it already, it is full, or it is not one of the seven (the home's midnight passed).
+ * `days` must be the week as it was read for this tap, not as a page opened earlier read it:
+ * the save replaces the day, and the other parent may have planned it since.
+ */
+export function ideaOnto(days: IdeaDay[], date: string, idea: PlanMeal): PlanMeal[] | null {
+  const day = days.find((d) => d.date === date);
+  return day && day.state === "free" ? [...day.meals, idea] : null;
+}
+
 /**
  * The day's meals to save after a parent set one row: `meal` in row `row`, null to clear it,
  * and `row` = `day.rows.length` to add another meal. A row with a meal word gives its word to

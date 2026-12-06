@@ -1,10 +1,8 @@
 import { redirect } from "next/navigation";
 import { ideasOf, mealsGate, readMealLog } from "@/lib/server/meals";
 import { PageHeader } from "@/components/PageHeader";
-import { PlanIdea, type IdeaDay } from "@/components/PlanIdea";
-import { dayLabel } from "@/lib/by-day";
-import { foodKey } from "@/lib/food/log";
-import { mayAdd, PLAN_DAYS, planRows, planWeek, readPlan } from "@/lib/food/plan";
+import { PlanIdea } from "@/components/PlanIdea";
+import { ideaDays, planRows, readPlan, type IdeaDay } from "@/lib/food/plan";
 import { ALLERGEN_FIRST, carrierLogged, held, holdsNew, IDEA_HELD, IDEA_WAITS, mealOfRecipe, SERVE_WARM, STAY, TEXTURE } from "@/lib/food/guide";
 import { ageInDays } from "@/lib/stage";
 
@@ -25,7 +23,9 @@ export const dynamic = "force-dynamic";
  * Every line is health text, listed in docs/HEALTH_CLAIMS.md. Only for a viewer who is shown
  * the ideas, and only an idea for her age that this home's Meal entry can hold: anything else
  * goes back to the guide (and from there, where the ideas are off, to Meals).
- * Database calls: three (me, home_summary, her meal log).
+ * Database calls: three (me, home_summary, her meal log). A tap on a day in "Plan it" makes
+ * up to two more from the phone: a select of her row, to read the plan as it is now, and the
+ * save where that day still takes the idea (components/PlanIdea.tsx).
  */
 export default async function IdeaPage({ params }: { params: Promise<{ id: string }> }) {
   const gate = await mealsGate({ sub: true });
@@ -42,18 +42,9 @@ export default async function IdeaPage({ params }: { params: Promise<{ id: strin
   const waits = !!log && !isHeld && !carrierLogged(recipe, log);
 
   // The plan's seven days, for a parent: which already hold this idea, and which are full.
-  let days: IdeaDay[] = [];
-  if (parent && log && !isHeld && !waits) {
-    const plan = readPlan(summary.subject.settings, today, { recipeRows: true });
-    const week = planWeek(plan, today, planRows(ageInDays(summary.subject.birth_date, now, tz)), stage.toddler);
-    days = week.slice(0, PLAN_DAYS).map((day) => {
-      const meals = plan.days[day.date] ?? [];
-      const has = meals.some((m) => m.recipe === recipe.id || foodKey(m.food) === foodKey(recipe.title));
-      // A day with an empty row takes it; a day whose rows are all filled takes one more only where it may.
-      const room = day.rows.some((r) => !r.meal) || mayAdd(day, stage.toddler);
-      return { date: day.date, label: dayLabel(day.date, today), meals, state: has ? "planned" : room ? "free" : "full" };
-    });
-  }
+  const idea = mealOfRecipe(recipe);
+  const perDay = planRows(ageInDays(summary.subject.birth_date, now, tz));
+  const days: IdeaDay[] = parent && log && !isHeld && !waits ? ideaDays(readPlan(summary.subject.settings, today, { recipeRows: true }), today, perDay, stage.toddler, idea) : [];
 
   return (
     <div className="flex flex-col gap-4">
@@ -91,7 +82,7 @@ export default async function IdeaPage({ params }: { params: Promise<{ id: strin
       ) : (
         <>
           {firstTime && <p className="notice">{ALLERGEN_FIRST}</p>}
-          {parent && <PlanIdea subjectId={summary.subject.id} meal={mealOfRecipe(recipe)} days={days} />}
+          {parent && <PlanIdea subjectId={summary.subject.id} meal={idea} today={today} days={days} perDay={perDay} toddler={stage.toddler} />}
         </>
       )}
     </div>

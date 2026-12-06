@@ -53,7 +53,9 @@ const ideaHref = (id: string) => `/baby/meals/guide/${id}`;
  * the day may take one, and "Clear". A tap on a chip saves and closes. The row changes at
  * once; a refusal puts it back and says why. Anyone else reads the same rows, may log if they
  * may add, and reads "A parent sets the plan." Each save sends one whole day
- * (subject_meal_plan_save), so two parents on two phones do not wipe each other's day.
+ * (subject_meal_plan_save), so a save of one day never touches another. Two parents changing
+ * the same day on two phones: the later save wins, built from the day as its page read it
+ * (only "Fill the week" and "Plan it" on an idea's page read the plan again first).
  *
  * Where the ideas are on (`ideas`, a parent only): the day's sheet has a second row of chips,
  * "Ideas", and a meal that came from one has a link to how it is made; under the week,

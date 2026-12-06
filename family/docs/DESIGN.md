@@ -679,7 +679,14 @@ are one place, as Feeds and Sleep are.
     need", "How" (two to four short steps), one line under them (the texture for her age,
     "Serve lukewarm." for a cooked one, and always "Stay with the baby for the whole meal."),
     and for a parent one button, **Plan it**, which asks "Which day?" with the plan's seven
-    days (a day that holds it says "planned", a full one "full"). An idea with a new allergen
+    days (a day that holds it says "planned", a full one "full"). A tap on a day reads the
+    plan again from the phone before it saves (her row, one light select), so the idea goes
+    after what that day holds now (the other parent may have planned it since the page
+    opened); the day tapped reads "Checking…", then "Saving…". If the day has taken the idea
+    or filled up, nothing is saved, the sheet says "That day changed. Pick again." and lists
+    the days as just read; if the plan cannot be read within 10 seconds, it says "Could not
+    save the plan. Try again." Closing the sheet, or leaving the page, before the reading
+    answers saves nothing. An idea with a new allergen
     says how a first time goes above the button. A held idea says "Not offered: a reaction or
     an allergy is on record. Ask the doctor first." and has no button; nor has one that would
     bring a first allergen with another food that is new too ("The other food in it is not in
