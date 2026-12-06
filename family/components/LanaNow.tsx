@@ -387,7 +387,8 @@ export function LanaNow({
   const lastFeed = lastOf(feedType?.id);
   const feedSub =
     state.kind === "feeding"
-      ? `Feeding${state.side ? `, ${state.side.toLowerCase()}` : ""} · ${elapsed(state.entry.occurred_at)}`
+      ? // The card above has the running time (Home A, 6 December): the row keeps the word and the side.
+        `Feeding${state.side ? `, ${state.side.toLowerCase()}` : ""}`
       : lastFeed && ago(feedType?.id, "") !== ""
         ? `${ago(feedType?.id, "")} · ${lastFeed.payload.method === "Bottle" ? (lastFeed.payload.amount_ml ? `${lastFeed.payload.amount_ml} ml` : "bottle") : lastFeed.payload.side ? String(lastFeed.payload.side).toLowerCase() : "breast"}`
         : breastfeeds ? "Breast or bottle" : "Bottle";
@@ -540,7 +541,7 @@ export function LanaNow({
           rows, so the line under each name fits instead of being cut to "2 h 41 min ago · 13…". */}
       {section === "feed" && feedEntry && (
         <div className="card tint-feed flex flex-col gap-3" role="group" aria-label="Feeding now">
-          <button type="button" className="now-open" onClick={() => openSheet("feed")} disabled={!canAdd} aria-label={`${feedSub}. Open the feed sheet`}>
+          <button type="button" className="now-open" onClick={() => openSheet("feed")} disabled={!canAdd} aria-label={`${feedSub} · ${elapsed(feedEntry.occurred_at)}, since ${fmtTime(feedEntry.occurred_at, timezone)}. Open the feed sheet`}>
             <span className="flex items-baseline justify-between gap-2">
               <span className="text-[0.95rem] font-bold">
                 <span className="live-dot" aria-hidden="true" />

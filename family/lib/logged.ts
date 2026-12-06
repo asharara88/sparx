@@ -108,6 +108,14 @@ export interface FeedCardText {
   line: string;
   /** "Usual at this age: 6 to 8 feeds a day." for a baby with a birth date; null otherwise. */
   usual: string | null;
+  /**
+   * What the headline is: a feed running ("Feeding now"), one due ("Feed due now"), the next
+   * ("Next feed about 15:10"), none ever logged ("No feed logged yet"), or a day with no clock
+   * ("180 ml in 1 bottle", "None today": a toddler's, or a baby's with the Feed entry's reminder
+   * switched off, which has feeds and no due time). Home draws the card only for "next" and "day": the
+   * others are said above it, by the state card, the due line, the Feed row and the strip.
+   */
+  kind: "feeding" | "due" | "next" | "none" | "day";
 }
 
 /**
@@ -143,19 +151,29 @@ export function feedCard(c: {
   if (!isToddler(c.ageDays)) {
     const due = c.nextDue;
     const norms = c.ageDays == null ? null : normsForAge(c.ageDays).feeds;
+    // No due time with feeds logged (the Feed entry's reminder switched off: home_summary sends no
+    // next_due) is a day like a toddler's, said as one: the day's sum or "None today", then the last.
+    if (!c.feeding && !due && c.lastFeedAt) {
+      return { show: true, headline: parts || "None today", line: parts ? `Last at ${fmtTime(c.lastFeedAt, c.tz)}.` : `Last: ${dayWord(c.lastFeedAt, c.today, c.tz)} ${fmtTime(c.lastFeedAt, c.tz)}.`, usual: norms ? `Usual at this age: ${norms.low} to ${norms.high} feeds a day.` : null, kind: "day" };
+    }
+    const kind = c.feeding ? "feeding" : due ? (Date.parse(due) <= c.now ? "due" : "next") : "none";
     return {
       show: true,
-      headline: c.feeding ? "Feeding now" : due ? (Date.parse(due) <= c.now ? "Feed due now" : `Next feed about ${fmtTime(due, c.tz)}`) : "No feed logged yet",
+      headline: kind === "feeding" ? "Feeding now" : kind === "due" ? "Feed due now" : kind === "next" ? `Next feed about ${fmtTime(due!, c.tz)}` : "No feed logged yet",
       line: parts || "Nothing yet today.",
       usual: norms ? `Usual at this age: ${norms.low} to ${norms.high} feeds a day.` : null,
+      kind,
     };
   }
   const show = c.day ? c.day.show : loggedLately(c.lastFeedAt, c.today, c.tz);
   // On the clock, with a due time to go by: the next feed. Without one, the day's sum as below.
-  if (c.day?.clock && c.nextDue && !c.feeding) return { show, headline: Date.parse(c.nextDue) <= c.now ? "Feed due now" : `Next feed about ${fmtTime(c.nextDue, c.tz)}`, line: parts || "Nothing yet today.", usual: null };
-  if (c.feeding) return { show, headline: "Feeding now", line: parts, usual: null };
-  if (parts && c.lastFeedAt) return { show, headline: parts, line: `Last at ${fmtTime(c.lastFeedAt, c.tz)}.`, usual: null };
-  return { show, headline: "None today", line: c.lastFeedAt ? `Last: ${dayWord(c.lastFeedAt, c.today, c.tz)} ${fmtTime(c.lastFeedAt, c.tz)}.` : "", usual: null };
+  if (c.day?.clock && c.nextDue && !c.feeding) {
+    const due = Date.parse(c.nextDue) <= c.now;
+    return { show, headline: due ? "Feed due now" : `Next feed about ${fmtTime(c.nextDue, c.tz)}`, line: parts || "Nothing yet today.", usual: null, kind: due ? "due" : "next" };
+  }
+  if (c.feeding) return { show, headline: "Feeding now", line: parts, usual: null, kind: "feeding" };
+  if (parts && c.lastFeedAt) return { show, headline: parts, line: `Last at ${fmtTime(c.lastFeedAt, c.tz)}.`, usual: null, kind: "day" };
+  return { show, headline: "None today", line: c.lastFeedAt ? `Last: ${dayWord(c.lastFeedAt, c.today, c.tz)} ${fmtTime(c.lastFeedAt, c.tz)}.` : "", usual: null, kind: "day" };
 }
 
 /** "yesterday", or the weekday ("Saturday") for an earlier day of the week. */

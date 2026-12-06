@@ -13,7 +13,14 @@ import { ageInDays, feedGapFor, feedLateMin, isToddler, stageOf } from "./stage.
  * months the guide is silent: there is no usual number of feeds or diapers to hold a
  * toddler's day against, and a low count may only mean it was not logged.
  */
-export type Tip = { level: "red" | "yellow" | "info"; title: string; body: string; topic: "nappies" | "poo" | "feeds" | "sleep" | "fever" };
+export type Tip = {
+  level: "red" | "yellow" | "info";
+  title: string;
+  body: string;
+  topic: "nappies" | "poo" | "feeds" | "sleep" | "fever";
+  /** The feed-gap tip ("Last feed 4 h ago"): with "Feed due now" on Home it is one fact, said once (Home A, 6 December). */
+  gap?: true;
+};
 export type GuideOptions = {
   timezone?: string;
   feedGapMin?: number;
@@ -60,7 +67,7 @@ export function tipsFor(entries: EntryRow[], birthDate: string | null, now = Dat
   const feeds = day.filter((e) => e.type_id === "lana.feed");
   const lastFeed = sorted.find((e) => e.type_id === "lana.feed");
   if (covered && feeds.length < n.feeds.low) tips.push({ level: feeds.length <= n.feeds.low - 2 ? "red" : "yellow", title: `${feeds.length} feeds in 24 h`, body: `Usual at this age: ${n.feeds.low} to ${n.feeds.high} feeds. Were any feeds missed in the log?`, topic: "feeds" });
-  if (lastFeed && now - t(lastFeed) > lateYellow * 60_000) tips.push({ level: now - t(lastFeed) > lateRed * 60_000 ? "red" : "yellow", title: `Last feed ${hm(mins(now - t(lastFeed)))} ago`, body: "Longer than usual between feeds. Offer a feed, or log one if it was missed.", topic: "feeds" });
+  if (lastFeed && now - t(lastFeed) > lateYellow * 60_000) tips.push({ level: now - t(lastFeed) > lateRed * 60_000 ? "red" : "yellow", title: `Last feed ${hm(mins(now - t(lastFeed)))} ago`, body: "Longer than usual between feeds. Offer a feed, or log one if it was missed.", topic: "feeds", gap: true });
   else {
     // Likely hungry soon: from how much the child took last time, not a fixed clock.
     const nf = nextFeedAt(sorted, { gapMin });

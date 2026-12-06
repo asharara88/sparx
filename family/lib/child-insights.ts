@@ -307,6 +307,9 @@ export function nextNap(entries: EntryRow[], ageDays: number, now: number, hourO
   return { asleepSince: null, at, windowMin, basis, isBedtime: napsDone || h >= 18.5 || h < 5, awakeMin, since };
 }
 
+/** How long before a nap or bedtime window the top card says "Start winding down", in minutes. */
+export const WIND_DOWN_MIN = 30;
+
 /** What Home's top card says now (DESIGN.md, "Home"), worked out from the state of the day. */
 export type TopCard =
   | { kind: "feeding"; since: string }
@@ -335,7 +338,9 @@ export function topCard(c: { stage: Pick<Stage, "toddler" | "limits">; feedingSi
   const w = c.nap ? napWindow(t(c.woke), c.nap.at, c.now) : null;
   if (w && c.nap && w.late > 60) return c.stage.toddler && c.nap.isBedtime ? { kind: "awake", awakeMin, woke: c.woke } : { kind: "last_woke", woke: c.woke };
   if (w && c.nap) {
-    const say = w.late > 0 ? `Past the window by ${fmtDuration(w.late)}.` : w.untilMin > 0 ? `In ${fmtDuration(w.untilMin)}. Start winding down.` : "Now. Start winding down.";
+    // "Start winding down" only in the last half hour before the window (DESIGN.md, Home item 2:
+    // "In 25 min. Start winding down."); earlier it would be said an hour or more too soon.
+    const say = w.late > 0 ? `Past the window by ${fmtDuration(w.late)}.` : w.untilMin > WIND_DOWN_MIN ? `In ${fmtDuration(w.untilMin)}.` : w.untilMin > 0 ? `In ${fmtDuration(w.untilMin)}. Start winding down.` : "Now. Start winding down.";
     return { kind: "window", label: c.nap.isBedtime ? "Bedtime" : "Next nap", ...w, awakeMin, woke: c.woke, say };
   }
   return { kind: "awake", awakeMin, woke: c.woke };

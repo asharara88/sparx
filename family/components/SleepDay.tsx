@@ -3,6 +3,7 @@ import type { EntryRow } from "@/lib/types";
 import { sleepDay } from "@/lib/sleep-day";
 import { fmtTime, zonedMidnight } from "@/lib/time";
 import { SleepBar, SleepSince } from "@/components/SleepDayLive";
+import { SleepHeadline } from "@/components/SleepHeadline";
 import { napsLine } from "@/lib/stage";
 
 /**
@@ -12,7 +13,7 @@ import { napsLine } from "@/lib/stage";
  * and one line of sums. The times of each nap are in the list below, not here.
  * Server-rendered; the duration and the bar's "now" tick on the phone.
  */
-export function SleepDay({ entries, day, timezone, nowIso, night, usualNaps = null, sums: showSums = true, since: showSince = true, href = null, section = null }: { entries: EntryRow[]; day: string; timezone: string; nowIso?: string; night: { from: string; to: string }; /** Naps usual at this age (lib/stage): "2 of 2–3 naps". */ usualNaps?: [number, number] | null; /** "short" on Home: when she woke and the plain count ("up at 06:10 · 3 naps"), which left the strip on 24 November. */ sums?: boolean | "short"; /** Off on Home, where her state card above already runs the clock. */ since?: boolean; /** The Sleep section, linked at the foot of the card. */ href?: string | null; /** On the Sleep section (24 November): the pager names the day, so no title and no running clock beside it; the day's feeds as thin marks on the bar; a line for the night before. */ section?: { night: string | null } | null }) {
+export function SleepDay({ entries, day, timezone, nowIso, night, usualNaps = null, sums: showSums = true, since: showSince = true, homeCard = null, href = null, section = null }: { entries: EntryRow[]; day: string; timezone: string; nowIso?: string; night: { from: string; to: string }; /** Naps usual at this age (lib/stage): "2 of 2–3 naps". */ usualNaps?: [number, number] | null; /** "short" on Home: when she woke ("up at 06:10"); the strip above counts the naps (Home A, 6 December). */ sums?: boolean | "short"; /** On Home: the kind of her state card above, as the server drew it. The headline is drawn only while that card says nothing of sleep (a feed runs, or nothing is known), and follows the card on the phone (SleepHeadline). */ homeCard?: string | null; /** Off on Home, where her state card above already runs the clock. */ since?: boolean; /** The Sleep section, linked at the foot of the card. */ href?: string | null; /** On the Sleep section (24 November): the pager names the day, so no title and no running clock beside it; the day's feeds as thin marks on the bar; a line for the night before. */ section?: { night: string | null } | null }) {
   const start = zonedMidnight(day, timezone).getTime();
   const end = start + 24 * 3600 * 1000;
   const now = nowIso ? Math.min(Date.parse(nowIso), end) : end;
@@ -49,8 +50,8 @@ export function SleepDay({ entries, day, timezone, nowIso, night, usualNaps = nu
       ? `${napsLine(s.naps, usualNaps, isToday)}, ${Math.floor(s.napMin / 60) ? `${Math.floor(s.napMin / 60)} h ${s.napMin % 60 ? `${s.napMin % 60} min` : ""}`.trim() : `${s.napMin} min`}`
       : napsLine(s.naps, usualNaps, isToday),
   ].filter(Boolean);
-  // Home's line: when she woke and the plain count, without what is usual or the naps' total.
-  const short = [upAt, napsLine(s.naps, null, isToday)].filter(Boolean);
+  // Home's line: when she woke, and only that. The strip above counts the naps (Home A, 6 December).
+  const short = [upAt].filter(Boolean);
   const label = `Sleep from midnight: ${s.segments.map((g) => `${g.kind} ${at(g.from)} to ${g.open ? "now" : at(g.to)}`).join(", ") || "none yet"}`;
   if (section) {
     const feeds = entries.filter((e) => e.type_id === "lana.feed").map((e) => Date.parse(e.occurred_at)).filter((t) => t >= start && t < end);
@@ -75,14 +76,20 @@ export function SleepDay({ entries, day, timezone, nowIso, night, usualNaps = nu
         <h2 id="sleep-day-h" className="section-title">Sleep today</h2>
         {since && showSince && <SleepSince sinceIso={since.iso} clockIso={clockIso} prefix={since.prefix} />}
       </div>
-      <p className="card-head tabular-nums">{headline}</p>
+      {homeCard ? (
+        <SleepHeadline serverKind={homeCard}>
+          <p className="card-head tabular-nums">{headline}</p>
+        </SleepHeadline>
+      ) : (
+        <p className="card-head tabular-nums">{headline}</p>
+      )}
       <SleepBar segments={s.segments} dayStartMs={start} clockIso={clockIso} live={isToday} label={label} />
       <div className="muted -mt-1 flex justify-between text-[13px]">
         <span>midnight</span>
         <span>noon</span>
         <span>midnight</span>
       </div>
-      {showSums && <p className="muted text-sm">{(showSums === "short" ? short : sums).join(" · ")}</p>}
+      {showSums && (showSums !== "short" || short.length > 0) && <p className="muted text-sm">{(showSums === "short" ? short : sums).join(" · ")}</p>}
       {href && (
         <Link prefetch={false} href={href} className="row-link -mb-2 flex min-h-[44px] items-center justify-end font-semibold no-underline">
           All sleep ›

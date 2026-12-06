@@ -21,10 +21,10 @@ const walk = (child: { ageDays: number; sex: string | null; name: string }, log:
 test("Noor, 12 months, two naps and two bottles: the nap windows, bedtime after the second nap, her bottles", () => {
   const f = FAMILIES.noor;
   assert.deepEqual(walk(f, familyLog(f)), [
-    "07:00 Next nap 10:00 – 10:30, up since 06:45. In 3 h. Start winding down. | 06:45 woke · 0 of 1–2 naps · 1 feed · 0 diapers | 180 ml in 1 bottle Last at 07:00.",
+    "07:00 Next nap 10:00 – 10:30, up since 06:45. In 3 h. | 06:45 woke · 0 of 1–2 naps · 1 feed · 0 diapers | 180 ml in 1 bottle Last at 07:00.",
     "10:00 Asleep since 09:45 | 06:45 woke · 1 of 1–2 naps · 1 feed · 1 diaper | 180 ml in 1 bottle Last at 07:00.",
-    "13:00 Next nap 14:15 – 14:45, up since 11:00. In 1 h 15 min. Start winding down. | 06:45 woke · 1 of 1–2 naps · 1 feed · 2 diapers | 180 ml in 1 bottle Last at 07:00.",
-    "16:00 Bedtime 19:00 – 19:30, up since 15:45. In 3 h. Start winding down. | 06:45 woke · 2 of 1–2 naps · 1 feed · 3 diapers | 180 ml in 1 bottle Last at 07:00.",
+    "13:00 Next nap 14:15 – 14:45, up since 11:00. In 1 h 15 min. | 06:45 woke · 1 of 1–2 naps · 1 feed · 2 diapers | 180 ml in 1 bottle Last at 07:00.",
+    "16:00 Bedtime 19:00 – 19:30, up since 15:45. In 3 h. | 06:45 woke · 2 of 1–2 naps · 1 feed · 3 diapers | 180 ml in 1 bottle Last at 07:00.",
     "20:00 Asleep since 19:30 | 06:45 woke · 2 of 1–2 naps · 2 feeds · 4 diapers | 380 ml in 2 bottles Last at 18:45.",
   ]);
 });
@@ -32,10 +32,10 @@ test("Noor, 12 months, two naps and two bottles: the nap windows, bedtime after 
 test("Adam, 18 months, one nap and no bottle: no feeds cell and no Feeds card; bedtime after the nap", () => {
   const f = FAMILIES.adam;
   assert.deepEqual(walk(f, familyLog(f)), [
-    "07:00 Next nap 12:15 – 12:45, up since 07:00. In 5 h 15 min. Start winding down. | 07:00 woke · 0 of 1 naps · 0 diapers | no feed card",
-    "10:00 Next nap 12:15 – 12:45, up since 07:00. In 2 h 15 min. Start winding down. | 07:00 woke · 0 of 1 naps · 1 diaper | no feed card",
+    "07:00 Next nap 12:15 – 12:45, up since 07:00. In 5 h 15 min. | 07:00 woke · 0 of 1 naps · 0 diapers | no feed card",
+    "10:00 Next nap 12:15 – 12:45, up since 07:00. In 2 h 15 min. | 07:00 woke · 0 of 1 naps · 1 diaper | no feed card",
     "13:00 Asleep since 12:30 | 07:00 woke · 1 of 1 naps · 2 diapers | no feed card",
-    "16:00 Bedtime 19:45 – 20:15, up since 14:30. In 3 h 45 min. Start winding down. | 07:00 woke · 1 of 1 naps · 3 diapers | no feed card",
+    "16:00 Bedtime 19:45 – 20:15, up since 14:30. In 3 h 45 min. | 07:00 woke · 1 of 1 naps · 3 diapers | no feed card",
     "20:00 Asleep since 19:45 | 07:00 woke · 1 of 1 naps · 4 diapers | no feed card",
   ]);
 });
@@ -43,11 +43,11 @@ test("Adam, 18 months, one nap and no bottle: no feeds cell and no Feeds card; b
 test("Maya, 24 months, one nap: the nap as a plain count", () => {
   const f = FAMILIES.maya;
   assert.deepEqual(walk(f, familyLog(f)), [
-    "07:00 Next nap 12:45 – 13:15, up since 07:00. In 5 h 45 min. Start winding down. | 07:00 woke · 0 naps · 0 diapers | no feed card",
-    "10:00 Next nap 12:45 – 13:15, up since 07:00. In 2 h 45 min. Start winding down. | 07:00 woke · 0 naps · 1 diaper | no feed card",
+    "07:00 Next nap 12:45 – 13:15, up since 07:00. In 5 h 45 min. | 07:00 woke · 0 naps · 0 diapers | no feed card",
+    "10:00 Next nap 12:45 – 13:15, up since 07:00. In 2 h 45 min. | 07:00 woke · 0 naps · 1 diaper | no feed card",
     // The nap starts on the minute: the strip counts it from the next.
     "13:00 Asleep since 13:00 | 07:00 woke · 0 naps · 1 diaper | no feed card",
-    "16:00 Bedtime 20:15 – 20:45, up since 14:30. In 4 h 15 min. Start winding down. | 07:00 woke · 1 nap · 2 diapers | no feed card",
+    "16:00 Bedtime 20:15 – 20:45, up since 14:30. In 4 h 15 min. | 07:00 woke · 1 nap · 2 diapers | no feed card",
     "20:00 Asleep since 20:00 | 07:00 woke · 1 nap · 3 diapers | no feed card",
   ]);
 });
@@ -90,7 +90,7 @@ test("day two of a new home (one evening, one night): a nap is expected under 3 
   const p = pattern(913, log);
   assert.deepEqual([p.toddler, p.evidenceDays, p.napDays, p.expected, p.perDay], [true, 1, 0, true, 1]);
   assert.deepEqual(walk({ ageDays: 913, sex: "Boy", name: "Omar" }, log, ["07:00", "13:00"]), [
-    "07:00 Next nap 12:30 – 13:00, up since 07:00. In 5 h 30 min. Start winding down. | 07:00 woke · 0 naps | no feed card",
+    "07:00 Next nap 12:30 – 13:00, up since 07:00. In 5 h 30 min. | 07:00 woke · 0 naps | no feed card",
     "13:00 Next nap 12:30 – 13:00, up since 07:00. Now. Start winding down. | 07:00 woke · 0 naps | no feed card",
   ]);
   // From 3 years, nothing to go by means no nap.
@@ -175,9 +175,9 @@ const lana = (ageDays: number) => ({ ageDays, sex: "Girl", name: "Lana" });
 
 test("Lana's own log at 365 days: a baby's Home, as on main", () => {
   assert.deepEqual(walk(lana(365), lanaLog, ["07:00", "13:00", "16:00"]), [
-    "07:00 Next nap 08:10 – 08:40, up since 06:10. In 1 h 10 min. Start winding down. | 06:10 woke · 0 of 2 naps · 2 feeds · 0 diapers | Next feed about 10:52 2 breastfeeds",
-    "13:00 Next nap 14:50 – 15:20, up since 12:50. In 1 h 50 min. Start winding down. | 06:10 woke · 2 of 2 naps · 3 feeds · 2 diapers | Next feed about 14:05 120 ml in 1 bottle · 2 breastfeeds",
-    "16:00 Next nap 17:35 – 18:05, up since 15:35. In 1 h 35 min. Start winding down. | 06:10 woke · 3 of 2 naps · 5 feeds · 3 diapers | Next feed about 20:00 370 ml in 3 bottles · 2 breastfeeds",
+    "07:00 Next nap 08:10 – 08:40, up since 06:10. In 1 h 10 min. | 06:10 woke · 0 of 2 naps · 2 feeds · 0 diapers | Next feed about 10:52 2 breastfeeds",
+    "13:00 Next nap 14:50 – 15:20, up since 12:50. In 1 h 50 min. | 06:10 woke · 2 of 2 naps · 3 feeds · 2 diapers | Next feed about 14:05 120 ml in 1 bottle · 2 breastfeeds",
+    "16:00 Next nap 17:35 – 18:05, up since 15:35. In 1 h 35 min. | 06:10 woke · 3 of 2 naps · 5 feeds · 3 diapers | Next feed about 20:00 370 ml in 3 bottles · 2 breastfeeds",
   ]);
   assert.deepEqual(homeAt(lana(365), lanaLog, at(0, "07:00")).tips.map((t) => t.title), ["4 wet diapers in 24 h", "No diaper for 11 h 30 min"]);
 });
@@ -185,10 +185,10 @@ test("Lana's own log at 365 days: a baby's Home, as on main", () => {
 test("Lana's own log at 366 days: what changes on 6 June 2027", () => {
   assert.deepEqual(walk(lana(366), lanaLog, ["07:00", "13:00", "16:00"]), [
     // Her own rhythm, held inside a two-nap toddler's window (3 to 4 hours, less 15 minutes): later than at 365.
-    "07:00 Next nap 08:40 – 09:10, up since 06:10. In 1 h 40 min. Start winding down. | 06:10 woke · 0 of 1–2 naps · 2 feeds · 0 diapers | 2 breastfeeds Last at 06:30.",
+    "07:00 Next nap 08:40 – 09:10, up since 06:10. In 1 h 40 min. | 06:10 woke · 0 of 1–2 naps · 2 feeds · 0 diapers | 2 breastfeeds Last at 06:30.",
     // Her log shows three naps a day: the window is a two-nap toddler's, but bedtime waits for the third nap.
-    "13:00 Next nap 15:20 – 15:50, up since 12:50. In 2 h 20 min. Start winding down. | 06:10 woke · 2 of 1–2 naps · 3 feeds · 2 diapers | 120 ml in 1 bottle · 2 breastfeeds Last at 09:50.",
-    "16:00 Bedtime 18:05 – 18:35, up since 15:35. In 2 h 5 min. Start winding down. | 06:10 woke · 3 of 1–2 naps · 5 feeds · 3 diapers | 370 ml in 3 bottles · 2 breastfeeds Last at 16:00.",
+    "13:00 Next nap 15:20 – 15:50, up since 12:50. In 2 h 20 min. | 06:10 woke · 2 of 1–2 naps · 3 feeds · 2 diapers | 120 ml in 1 bottle · 2 breastfeeds Last at 09:50.",
+    "16:00 Bedtime 18:05 – 18:35, up since 15:35. In 2 h 5 min. | 06:10 woke · 3 of 1–2 naps · 5 feeds · 3 diapers | 370 ml in 3 bottles · 2 breastfeeds Last at 16:00.",
   ]);
   const before = homeAt(lana(365), lanaLog, at(0, "07:00"));
   const after = homeAt(lana(366), lanaLog, at(0, "07:00"));

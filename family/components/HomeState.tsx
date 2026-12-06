@@ -8,6 +8,7 @@ import { supabaseBrowser } from "@/lib/supabase/client";
 import { mergeOngoing, onQueueChange, readQueueFor, type QueuedOp } from "@/lib/offline";
 import { runningTimers } from "@/lib/backlog";
 import { topCard } from "@/lib/child-insights";
+import { setHomeCardKind } from "@/lib/home-card";
 import { pronouns } from "@/lib/names";
 import type { Stage } from "@/lib/stage";
 
@@ -50,6 +51,9 @@ export function HomeState({ summary, stage, timezone, clockIso, nap }: { summary
   const endedHere = serverSleep ? queue.find((x) => x.op === "end" && x.entry_id === serverSleep.id) : undefined;
   const woke = (endedHere && endedHere.op === "end" ? endedHere.ended_at : null) ?? summary.last["lana.sleep"]?.ended_at ?? null;
   const card = topCard({ stage, feedingSince: feeding?.occurred_at ?? null, asleepSince: asleep?.occurred_at ?? null, woke, nap, now });
+  // Sleep today's headline below follows this card on the phone (lib/home-card.ts).
+  useEffect(() => setHomeCardKind(card.kind), [card.kind]);
+  useEffect(() => () => setHomeCardKind(null), []);
   const p = pronouns(typeof summary.subject.profile?.sex === "string" ? summary.subject.profile.sex : null);
 
   // The card opens its section (Mido, 7 November), chosen from the state it shows: feeding,

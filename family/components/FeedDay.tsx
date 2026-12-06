@@ -13,7 +13,7 @@ import type { DayPlan } from "@/lib/day";
  * (lib/day.ts) the day says whether the card is drawn; a family that keeps the feed clock
  * gets the next feed back, and one whose milk is a drink reads "Milk today". Server-rendered.
  */
-export function FeedDay({ summary, entries, dayStartMs, dayEndMs, timezone, nowIso, today, href = null, plan = null, usual: showUsual = true, section = null }: { summary: HomeSummary; entries: EntryRow[]; dayStartMs: number; dayEndMs: number; timezone: string; nowIso: string; today: string; /** The Feeds section, linked at the foot of the card. */ href?: string | null; /** The home's plan (lib/day.ts dayPlan). Absent, or with no saved day, the card is as it always was. */ plan?: Pick<DayPlan, "feedCard" | "milk"> | null; /** Off on Home since 24 November: what is usual at her age is said on the Feeds section. */ usual?: boolean; /** On the Feeds section (SectionDay below): the pager names the day, so no title; the day's bar; the count before the sums; a line for the night. */ section?: SectionDay | null }) {
+export function FeedDay({ summary, entries, dayStartMs, dayEndMs, timezone, nowIso, today, href = null, plan = null, usual: showUsual = true, home = false, section = null }: { summary: HomeSummary; entries: EntryRow[]; dayStartMs: number; dayEndMs: number; timezone: string; nowIso: string; today: string; /** The Feeds section, linked at the foot of the card. */ href?: string | null; /** The home's plan (lib/day.ts dayPlan). Absent, or with no saved day, the card is as it always was. */ plan?: Pick<DayPlan, "feedCard" | "milk"> | null; /** Off on Home since 24 November: what is usual at her age is said on the Feeds section. */ usual?: boolean; /** On Home (Home A, 6 December): drawn only while it says what nothing above does, the next feed or a toddler's day; a feed running or due is said above it. */ home?: boolean; /** On the Feeds section (SectionDay below): the pager names the day, so no title; the day's bar; the count before the sums; a line for the night. */ section?: SectionDay | null }) {
   const todayFeeds = entries.filter((e) => e.type_id === "lana.feed" && Date.parse(e.occurred_at) >= dayStartMs && Date.parse(e.occurred_at) < dayEndMs);
   const c = feedCard({
     ageDays: summary.subject.birth_date ? ageDays(summary.subject.birth_date, today) : null,
@@ -26,10 +26,11 @@ export function FeedDay({ summary, entries, dayStartMs, dayEndMs, timezone, nowI
     now: Date.parse(nowIso),
     day: plan?.feedCard ?? null,
   });
-  if (!c.show) return null;
+  if (!c.show || (home && c.kind !== "next" && c.kind !== "day")) return null;
   const name = plan?.milk === "drink" ? "Milk today" : "Feeds today";
   if (section) {
-    const line = section.count && todayFeeds.length && c.line ? `${feedCount(todayFeeds.length)} · ${c.line}` : c.line;
+    // A day with no clock is headed by its sums: no count before "Last at 18:40.".
+    const line = section.count && c.kind !== "day" && todayFeeds.length && c.line ? `${feedCount(todayFeeds.length)} · ${c.line}` : c.line;
     return (
       <section className="card tint-feed flex flex-col gap-1" aria-label={name}>
         <p className="card-head">{c.headline}</p>

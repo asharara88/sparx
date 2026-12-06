@@ -36,8 +36,11 @@ function stripOnMain(c: StripIn): Said[] | null {
   return cells.length >= 2 ? cells : null;
 }
 
-/** feedCard as it stood on main. */
-function cardOnMain(c: CardIn): FeedCardText {
+/** feedCard's words, without the kind Home reads (6 December). */
+const words = ({ kind: _, ...w }: FeedCardText): Omit<FeedCardText, "kind"> => w;
+
+/** feedCard as it stood on main, in words. */
+function cardOnMain(c: CardIn): Omit<FeedCardText, "kind"> {
   const bottles = c.todayFeeds.filter((e) => e.payload.method === "Bottle");
   const ml = bottles.reduce((a, e) => a + (Number(e.payload.amount_ml) || 0), 0);
   const breast = c.todayFeeds.length - bottles.length;
@@ -45,6 +48,11 @@ function cardOnMain(c: CardIn): FeedCardText {
   if (!isToddler(c.ageDays)) {
     const due = c.nextDue;
     const norms = c.ageDays == null ? null : normsForAge(c.ageDays).feeds;
+    // Changed on purpose (Home A's review, 6 December): fed, with no due time, a baby's card is a
+    // day's, not "No feed logged yet". Every other case is as on main.
+    if (!c.feeding && !due && c.lastFeedAt) {
+      return { show: true, headline: parts || "None today", line: parts ? `Last at ${fmtTime(c.lastFeedAt, c.tz)}.` : `Last: ${dayWord(c.lastFeedAt, c.today, c.tz)} ${fmtTime(c.lastFeedAt, c.tz)}.`, usual: norms ? `Usual at this age: ${norms.low} to ${norms.high} feeds a day.` : null };
+    }
     return {
       show: true,
       headline: c.feeding ? "Feeding now" : due ? (Date.parse(due) <= c.now ? "Feed due now" : `Next feed about ${fmtTime(due, c.tz)}`) : "No feed logged yet",
@@ -128,14 +136,37 @@ test("feedCard without a day, with a null day, and for a baby with any day: as o
     const c: CardIn = { ageDays, feeding, nextDue, todayFeeds, lastFeedAt, today: TODAY, tz: TZ, now: NOW };
     const was = cardOnMain(c);
     const where = `day ${ageDays} ${JSON.stringify(c)}`;
-    assert.deepEqual(feedCard(c), was, where);
-    assert.equal(JSON.stringify(feedCard(c)), JSON.stringify(was), where);
-    assert.deepEqual(feedCard({ ...c, day: null }), was, where);
-    assert.deepEqual(feedCard({ ...c, day: undefined }), was, where);
-    if (!isToddler(ageDays)) for (const day of [{ show: false, clock: false }, { show: true, clock: true }, { show: false, clock: true }]) assert.deepEqual(feedCard({ ...c, day }), was, where);
+    assert.deepEqual(words(feedCard(c)), was, where);
+    assert.equal(JSON.stringify(words(feedCard(c))), JSON.stringify(was), where);
+    assert.deepEqual(words(feedCard({ ...c, day: null })), was, where);
+    assert.deepEqual(words(feedCard({ ...c, day: undefined })), was, where);
+    if (!isToddler(ageDays)) for (const day of [{ show: false, clock: false }, { show: true, clock: true }, { show: false, clock: true }]) assert.deepEqual(words(feedCard({ ...c, day })), was, where);
     n++;
   }
   assert.equal(n, (AGES.length + 1) * 2 * 3 * FEEDS.length * LASTS.length);
+});
+
+test("feedCard's kind names its headline: Home draws the card only for the next feed and a toddler's day", () => {
+  const head: Record<FeedCardText["kind"], RegExp> = { feeding: /^Feeding now$/, due: /^Feed due now$/, next: /^Next feed about \d\d:\d\d$/, none: /^No feed logged yet$/, day: /^(None today|.* (bottles?|breastfeeds?))$/ };
+  const seen = new Set<string>();
+  for (const ageDays of [null, ...AGES]) for (const feeding of [true, false]) for (const nextDue of [null, iso(at(0, "10:00")), iso(at(0, "15:10"))]) for (const todayFeeds of FEEDS) for (const lastFeedAt of LASTS) for (const day of [null, { show: true, clock: true }, { show: true, clock: false }]) {
+    const c = feedCard({ ageDays, feeding, nextDue, todayFeeds, lastFeedAt, today: TODAY, tz: TZ, now: NOW, day });
+    assert.match(c.headline, head[c.kind], `${c.kind}: ${c.headline}`);
+    seen.add(c.kind);
+  }
+  assert.deepEqual([...seen].sort(), ["day", "due", "feeding", "next", "none"]);
+});
+
+test("a baby fed today with no due time (the Feed reminder off) is a day Home draws, not \"No feed logged yet\"", () => {
+  const baby = (over: Partial<CardIn>) => feedCard({ ageDays: 120, feeding: false, nextDue: null, todayFeeds: [], lastFeedAt: null, today: TODAY, tz: TZ, now: NOW, ...over });
+  const fed = baby({ todayFeeds: [b180, { payload: { method: "Breast" } }], lastFeedAt: iso(at(0, "07:00")) });
+  assert.equal(fed.kind, "day");
+  assert.equal(fed.headline, "180 ml in 1 bottle · 1 breastfeed");
+  assert.equal(fed.line, "Last at 07:00.");
+  const yesterday = baby({ lastFeedAt: iso(at(-1, "18:40")) });
+  assert.deepEqual([yesterday.kind, yesterday.headline, yesterday.line], ["day", "None today", "Last: yesterday 18:40."]);
+  // Never fed: still none, and Home leaves it out (the Feed row says so).
+  assert.deepEqual([baby({}).kind, baby({}).headline], ["none", "No feed logged yet"]);
 });
 
 const card = (over: Partial<CardIn>) => feedCard({ ageDays: 380, feeding: false, nextDue: null, todayFeeds: [], lastFeedAt: iso(at(0, "07:00")), today: TODAY, tz: TZ, now: NOW, ...over });
@@ -160,14 +191,14 @@ test("the clock toddler's card: the next feed, as a baby's, and no usual number"
   assert.deepEqual([toddler.headline, toddler.line], [baby.headline, baby.line]);
   assert.ok(baby.usual && toddler.usual === null);
   // No due time to go by (an older database answers none for a toddler): the day's sum, never "No feed logged yet".
-  assert.deepEqual(card({ day: CLOCK, todayFeeds: [b180] }), { show: true, headline: "180 ml in 1 bottle", line: "Last at 07:00.", usual: null });
-  assert.deepEqual(card({ day: CLOCK, lastFeedAt: iso(at(-1, "18:40")) }), { show: true, headline: "None today", line: "Last: yesterday 18:40.", usual: null });
+  assert.deepEqual(card({ day: CLOCK, todayFeeds: [b180] }), { show: true, headline: "180 ml in 1 bottle", line: "Last at 07:00.", usual: null, kind: "day" });
+  assert.deepEqual(card({ day: CLOCK, lastFeedAt: iso(at(-1, "18:40")) }), { show: true, headline: "None today", line: "Last: yesterday 18:40.", usual: null, kind: "day" });
 });
 
 test("the Feeds card with a day: drawn when the day says so; a drink has no due time", () => {
   const drink = { show: true, clock: false };
   const fed = card({ day: drink, nextDue: iso(at(0, "12:00")), todayFeeds: [b180] });
-  assert.deepEqual(fed, { show: true, headline: "180 ml in 1 bottle", line: "Last at 07:00.", usual: null });
+  assert.deepEqual(fed, { show: true, headline: "180 ml in 1 bottle", line: "Last at 07:00.", usual: null, kind: "day" });
   assert.deepEqual(fed, card({ nextDue: iso(at(0, "12:00")), todayFeeds: [b180] }), "the toddler's card of before");
   for (const todayFeeds of FEEDS) for (const feeding of [true, false]) {
     const c = card({ day: drink, nextDue: iso(at(0, "12:00")), todayFeeds, feeding });

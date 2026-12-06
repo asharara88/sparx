@@ -30,7 +30,7 @@ import { runNudge, type BadgeNumbers } from "@/lib/achievements";
 import { quickContextOf } from "@/lib/assistant/quick-context";
 import { HomeState } from "@/components/HomeState";
 import { DueNotice } from "@/components/DueNotice";
-import { napPattern, nextNap } from "@/lib/child-insights";
+import { napPattern, nextNap, topCard } from "@/lib/child-insights";
 import { checkEntries } from "@/lib/entry-checks";
 import { TodayStrip } from "@/components/TodayStrip";
 import { NowMore } from "@/components/NowMore";
@@ -264,6 +264,21 @@ export default async function HomePage() {
   };
   const nap = summary && summary.ok && age != null ? nextNap(week, age, now.getTime(), hourOf, pattern) : null;
   const napWatch = !!nap && !nap.asleepSince && nap.at != null && nap.awakeMin <= (stage?.limits.awakeKnownMin ?? 12 * 60);
+  // What the state card says, worked out as HomeState does on the phone. While it speaks of sleep
+  // (asleep, the window, awake since), Sleep today below drops its headline: the same time, said
+  // once (Home A, 6 December). While a feed runs, or with nothing to say, the headline stays. On
+  // the phone the headline then follows the card itself (lib/home-card.ts), with no signal too.
+  const sleepCard: { kind: string } =
+    summary && summary.ok
+      ? topCard({
+          stage: { toddler: isToddler(age), limits: limitsFor(age) },
+          feedingSince: summary.ongoing.find((e) => e.type_id === "lana.feed")?.occurred_at ?? null,
+          asleepSince: summary.ongoing.find((e) => e.type_id === "lana.sleep")?.occurred_at ?? null,
+          woke: summary.last["lana.sleep"]?.ended_at ?? null,
+          nap: napWatch && nap?.at != null ? { at: nap.at, isBedtime: !!nap.isBedtime } : null,
+          now: now.getTime(),
+        })
+      : { kind: "nothing" };
   const checks = summary && summary.ok && can(me, "lana", "edit") ? checkEntries(week, { ageDays: age }).length : 0;
   const fridgeLow = !!milkOk && plan.milkNotices && milkOk.fridge_ml < lastBottleMl;
   // "{Name} is one. Look at her day": the day offered at 12, 18, 24 and 36 months, for 30 days,
@@ -279,7 +294,11 @@ export default async function HomePage() {
       <span className="flex-1 font-semibold">{offer.words}</span> <Icon name="forward" size={18} />
     </Link>
   ) : null;
-  const known = [vaccine?.overdue, !!tip, mamaAway && !!milkOk && plan.milkNotices, feedIsDue, checks > 0, !!offer, vaccine && !vaccine.overdue, fridgeLow, sitter, !!keep, !!morning, !!ask, effortMonths != null].filter(Boolean).length;
+  // "Feed due now" and the feed-gap tip ("Last feed 4 h ago") say one fact: whichever leads the
+  // queue is shown and counted, the other is neither (Home A, 6 December). A red tip leads, a
+  // yellow one waits behind the due line.
+  const gapSaid = feedIsDue && !!tip?.gap;
+  const known = [vaccine?.overdue, !!tip, mamaAway && !!milkOk && plan.milkNotices, feedIsDue, checks > 0, !!offer, vaccine && !vaccine.overdue, fridgeLow, sitter, !!keep, !!morning, !!ask, effortMonths != null].filter(Boolean).length - (gapSaid ? 1 : 0);
 
   // The Now slot's candidates, in rule 3's order. The slot shows the first that renders
   // anything (.now-queue); "More" beside it lists them all in a sheet (NowMore).
@@ -294,14 +313,14 @@ export default async function HomePage() {
     <div key="n1">{tip?.level === "red" ? tipNotice : null}</div>,
     <div key="n2">{mamaAway ? alerts.countdown : null}</div>,
     <div key="n3">
-      {feedDue && !feeding && (
-        <DueNotice fromMs={Date.parse(feedDue)} className="notice tint-feed" href="/baby/feed">
+      {feedDue && !feeding && !(gapSaid && tip?.level === "red") && (
+        <DueNotice fromMs={Date.parse(feedDue)} nowMs={now.getTime()} className="notice tint-feed" href="/baby/feed">
           <b>Feed due now</b>
           {lastFeedAt ? ` · last ${fmtWhen(lastFeedAt, tz, now)}` : ""}
         </DueNotice>
       )}
     </div>,
-    <div key="n4">{tip?.level === "yellow" ? tipNotice : null}</div>,
+    <div key="n4">{tip?.level === "yellow" && !gapSaid ? tipNotice : null}</div>,
     <div key="n5">{order.includes("plan") ? alerts.plan : null}</div>,
     <div key="n6">{order.includes("handover") ? alerts.handover : null}</div>,
     <div key="n7">{order.includes("thaw") ? alerts.thaw : null}</div>,
@@ -388,9 +407,9 @@ export default async function HomePage() {
       <LogMenu subjectId={summary.subject.id} types={summary.types} timezone={tz} day={today} isToday entries={week} todayEntries={recent.filter((e) => Date.parse(e.occurred_at) >= dayStart)} feedIntervalMin={stage ? feedGapFor(stage, summary.types.find((t) => t.id === "lana.feed")?.due_after_min) : 180} milkClock={plan.milkClock} solids={stage?.solids ?? false} plan={plan} />
     </div>
     <section id="today" aria-label="Today in detail" className="flex scroll-mt-4 flex-col gap-4">
-      <SleepDay entries={week} day={today} timezone={tz} nowIso={now.toISOString()} night={nightWindow(summary.subject.settings)} usualNaps={plan.usualNaps ?? stage?.naps ?? null} sums="short" since={false} href="/baby/sleep" />
-      <FeedDay summary={summary} entries={week} dayStartMs={dayStart} dayEndMs={dayEnd} timezone={tz} nowIso={now.toISOString()} today={today} href="/baby/feed" plan={plan} usual={false} />
-      {showFood && stage && <FoodDay meals={meals} dayStartMs={dayStart} dayEndMs={dayEnd} stage={stage} timezone={tz} />}
+      <SleepDay entries={week} day={today} timezone={tz} nowIso={now.toISOString()} night={nightWindow(summary.subject.settings)} usualNaps={plan.usualNaps ?? stage?.naps ?? null} sums="short" since={false} homeCard={sleepCard.kind} href="/baby/sleep" />
+      <FeedDay summary={summary} entries={week} dayStartMs={dayStart} dayEndMs={dayEnd} timezone={tz} nowIso={now.toISOString()} today={today} href="/baby/feed" plan={plan} usual={false} home />
+      {showFood && stage && <FoodDay meals={meals} dayStartMs={dayStart} dayEndMs={dayEnd} stage={stage} timezone={tz} short />}
       {showPump && <PumpDashboard pumps={pumps} milk={milkOk} target={me.household.milk_target_ml ?? 400} days={pumpDays} today={today} hourOfDay={hour} />}
     </section>
     </div>

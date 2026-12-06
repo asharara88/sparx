@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { ageOutlook, awakeWindow, daySchedule, growthSpurt, napPattern, nextNap, sleepCoach } from "./child-insights.ts";
+import { ageOutlook, awakeWindow, daySchedule, growthSpurt, napPattern, nextNap, sleepCoach, topCard, WIND_DOWN_MIN } from "./child-insights.ts";
+import { stageOf } from "./stage.ts";
 import type { EntryRow } from "./types.ts";
 
 const D = 86_400_000;
@@ -140,4 +141,22 @@ test("napPattern for a baby does not read the family's answer", () => {
       assert.equal(JSON.stringify(p), JSON.stringify(base));
     }
   }
+});
+
+test("Home's top card says \"Start winding down\" only in the last half hour before the window", () => {
+  const woke = Date.parse("2026-12-06T09:00:00Z");
+  const at = woke + 3 * 3_600_000; // 12:00, so the window opens at 11:45
+  const opens = at - 15 * 60_000;
+  const say = (minsBefore: number) => {
+    const c = topCard({ stage: stageOf(200), feedingSince: null, asleepSince: null, woke: new Date(woke).toISOString(), nap: { at, isBedtime: false }, now: opens - minsBefore * 60_000 });
+    return c.kind === "window" ? c.say : c.kind;
+  };
+  assert.equal(WIND_DOWN_MIN, 30);
+  assert.equal(say(56), "In 56 min.");
+  assert.equal(say(31), "In 31 min.");
+  assert.equal(say(30), "In 30 min. Start winding down.");
+  assert.equal(say(25), "In 25 min. Start winding down.");
+  assert.equal(say(0), "Now. Start winding down.");
+  assert.equal(say(-50), "Past the window by 20 min.");
+  assert.equal(say(120), "In 2 h.");
 });
