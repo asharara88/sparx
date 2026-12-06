@@ -261,6 +261,29 @@ Done and live:
   `scripts/day-scenario.mjs` signs a 13-month-old up and reads Home after each save, and
   `supabase/tests/toddler_days.sql` gives the four toddler test homes a saved day. CI loads
   the three seed files after the suite.
+- The Calendar, one tap from Home (December; Mido: "Colander is too complicated to find and
+  meals this weeks plan in sync"). Home's header has a round Calendar button left of the red
+  Emergency button, for anyone who may see the calendar, never on the simple screen; Calendar
+  is the first row of More's Family list. Each of the next seven days on the Calendar shows its
+  planned meals as one row, last in the day, linking "This week's plan"; meals are changed only
+  there. The rule that keeps them in sync: one store (the plan on the child's row, written only
+  by `subject_meal_plan_save`), read on every Calendar load with `home_summary` (its one new
+  call, for the full-screen family only; it read 5 of its 6 before, so no headroom is left)
+  through `calendarMeals` in `lib/food/plan.ts`, the plan screen's own days, rows, order and
+  words; only words reach the phone, and no migration was needed. Meal rows show only where the plan opens (`mealsPlace` in
+  `lib/server/meals.ts`, the rule `mealsGate` redirects by). "This week's plan" is said once,
+  on the first meal row. Opening the Calendar now runs `home_summary` as Home does: for anyone
+  who may log it closes overdue timers and writes Home's three audit rows ("opened Lana's log",
+  "added to Lana's log" twice) where it wrote one; the service worker's install fetches
+  /calendar too. **Meals PR 2, when it rebases onto this:** switch `plannedForCalendar`'s
+  `recipeRows: false` to the plan page's rule (`adviceMode() !== "off"`; the unit test "the
+  Calendar, 11" fails until it does), and call `calendarSync` in `scripts/meal-scenario.mjs`
+  after its Fill step and on the "off" server. Open, Mido's to decide: the helper does not know
+  the meals (its calendar tool reads `calendar_list` only, and its question on the Calendar is
+  "What is on tomorrow?"); and two "plans" sit on one screen over the same days: the helper's
+  weekly draft, "Next week's plan (...)" under the days, covers tomorrow to a week today, and
+  the meal rows' "This week's plan" covers today to six days on, so six days are in both. One
+  way out: the draft's title drops "plan", or the meal row's grey line says "Meal plan".
 
 Open:
 

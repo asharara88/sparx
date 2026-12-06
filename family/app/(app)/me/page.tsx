@@ -46,10 +46,11 @@ export default async function MePage() {
     {
       title: "Family",
       rows: [
+        // Calendar first (Mido, 5 December): it was the fourth row and hard to find. It is also Home's round button.
+        { href: "/calendar", icon: "calendar", label: "Calendar", tint: "cal", show: can(me, "calendar", "view") && !staff },
         { href: "/achievements", icon: "star", label: "Achievements", tint: "pump", show: can(me, "lana", "view") },
         { href: "/chat", icon: "chat", label: "Chat", tint: "guide", show: can(me, "chat", "view") && !staff },
         { href: "/members", icon: "users", label: "Members", tint: "house", show: can(me, "members", "edit") },
-        { href: "/calendar", icon: "calendar", label: "Calendar", tint: "cal", show: can(me, "calendar", "view") && !staff },
         { href: "/notes", icon: "note", label: "Notes", tint: "notes", show: can(me, "notes", "view") },
         { href: "/audit", icon: "history", label: "Audit log", tint: "plain", show: can(me, "audit", "view") },
       ],
