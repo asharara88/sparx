@@ -369,7 +369,8 @@ if (MODE === "off") {
   const proposed = s?.rows ?? [];
   await mido.p.locator(".sheet").getByRole("button", { name: "Use these", exact: true }).click();
   rows = await until(() => planRows(mido.p), (r) => r.length === 7 && r.every((x) => !/Nothing planned/.test(x)));
-  const stored = plan();
+  // The rows change at once; the save goes after the plan is read again, so wait for it to be stored.
+  const stored = await until(() => plan(), (p) => Object.keys(p).length === 7);
   const sent = saves(mido).slice(before);
   check(rows.every((x) => !/Nothing planned/.test(x)) && Object.keys(stored).length === 7 && sent.length === 1 && same(Object.keys(sent[0].args.p_days).sort(), [4, 5, 6].map(day)) && same(stored[day(0)], [{ food: "Carrot" }]) && same(stored[day(1)], [{ food: "Broccoli mash", recipe: "broccoli-mash" }]) && same(stored[day(3)], [{ food: "Mango" }]), "Use these saves the three days in one call and leaves the four that were planned as they were, the other parent's too", { rows, sent: sent.map((c) => Object.keys(c.args.p_days)) });
   check(proposed.length === 3 && proposed.every((r, i) => r.replace(/ New$/, "").endsWith(stored[day(i + 4)]?.[0]?.food ?? "?")), "what was saved is what was shown", { proposed, stored });
@@ -438,6 +439,7 @@ if (MODE === "off") {
   check(same(s?.ideas.slice(-2), ["Hard-boiled egg, mashed", "Banana with peanut butter"]) && s.ideas.length === 6, "with no reaction on record the sheet's last two ideas are the first allergens: egg, then peanut", s?.ideas);
   await mido.p.locator('.sheet [aria-label="Ideas"] .chip', { hasText: "Hard-boiled egg, mashed" }).click();
   rows = await until(() => planRows(mido.p), (r) => /egg/i.test(r[1] ?? ""));
+  await until(() => plan()[day(1)], (d) => !!d);
   check(same(plan()[day(1)], [{ food: "Hard-boiled egg, mashed", recipe: "egg-hard-boiled", allergen: "Egg" }]), "an allergen idea is stored with its allergen", plan()[day(1)]);
   await until(() => mido.p.locator("main button", { hasText: "Fill the week" }).isEnabled().catch(() => false), (x) => x);
   await mido.p.getByRole("button", { name: "Fill the week", exact: true }).click();

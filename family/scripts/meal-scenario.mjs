@@ -267,6 +267,8 @@ check(s?.title === D2 && s.chips.includes("Banana"), `a parent's tap on ${D2}'s 
 await shot(mido.p, "plan-day-sheet");
 await mido.p.locator(".sheet .chip", { hasText: "Banana" }).click();
 rows = await until(() => planRows(mido.p), (r) => r[2]?.text === `${D2} Banana`);
+// The row changes at once; the save goes after the plan is read again, so wait for it to be stored.
+await until(() => foods(d2), (f) => f === "Banana");
 const sent = mido.calls.filter((c) => c.fn === "subject_meal_plan_save").at(-1)?.args?.p_days;
 check(rows[2]?.text === `${D2} Banana` && !(await sheet(mido.p)) && foods(d2) === "Banana" && same(Object.keys(sent ?? {}), [d2]), `a parent plans ${D2} from a logged food: one tap on Banana saves that one day, and the row says so`, { row: rows[2], stored: plan()[d2], sent });
 
@@ -277,6 +279,7 @@ await mido.p.locator(".sheet").getByRole("button", { name: "Add another meal" })
 s = await until(() => sheet(mido.p), (x) => x?.title === `${D2} · another meal`, 5_000);
 await mido.p.locator(".sheet .chip", { hasText: "Lentils" }).click();
 rows = await until(() => planRows(mido.p), (r) => r.length === 8 && r[3]?.text === "Lentils");
+await until(() => foods(d2), (f) => f === "Banana, Lentils");
 check(s?.title === `${D2} · another meal` && rows[2]?.text === `${D2} Banana` && rows[3]?.text === "Lentils" && foods(d2) === "Banana, Lentils", `a parent adds a second meal to a day: ${D2} holds Banana and Lentils, on the screen and in the stored plan`, { sheet: s?.title, rows: rows.slice(2, 4), stored: plan()[d2] });
 await shot(mido.p, "plan-two-meals");
 // The Calendar reads the same plan on its next load: Carrot today, Banana and Lentils on D2.
