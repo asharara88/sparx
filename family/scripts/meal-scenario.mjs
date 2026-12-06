@@ -126,18 +126,21 @@ async function phone(as, who) {
   const ctx = await b.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, timezoneId: tz });
   await ctx.addCookies([{ name: "shot_as", value: as, domain: new URL(base).hostname, path: "/" }]);
   const calls = [];
-  // For this phone alone: calls that fail as on a network that leads nowhere.
+  // For this phone alone: calls that fail as on a network that leads nowhere, and calls that answer late (ms).
   const down = new Set();
+  const slow = new Map();
   await ctx.route("https://example.supabase.co/**", async (route) => {
     const url = new URL(route.request().url());
     // The one table the app reads from the phone here: the child's row, which a save on the plan reads first.
     if (url.pathname === "/rest/v1/care_subjects" && route.request().method() === "GET") {
       if (down.has("care_subjects")) return route.abort("failed");
       calls.push({ fn: "care_subjects", args: Object.fromEntries(url.searchParams) });
+      // Late enough, the phone has given up on it by now: the answer goes nowhere.
+      if (slow.has("care_subjects")) await new Promise((r) => setTimeout(r, slow.get("care_subjects")));
       try {
-        return route.fulfill({ status: 200, contentType: "application/json", body: select(as, "care_subjects", url.searchParams) });
+        return await route.fulfill({ status: 200, contentType: "application/json", body: select(as, "care_subjects", url.searchParams) });
       } catch (e) {
-        return route.fulfill({ status: 400, contentType: "application/json", body: JSON.stringify({ message: String(e.stderr ?? e) }) });
+        return route.fulfill({ status: 400, contentType: "application/json", body: JSON.stringify({ message: String(e.stderr ?? e) }) }).catch(() => {});
       }
     }
     const m = url.pathname.match(/^\/rest\/v1\/rpc\/(\w+)$/);
@@ -152,7 +155,7 @@ async function phone(as, who) {
   });
   const p = await ctx.newPage();
   p.on("pageerror", (e) => errs.push(`${who}, ${new URL(p.url()).pathname}: ${e.message}`));
-  return { p, ctx, calls, down };
+  return { p, ctx, calls, down, slow };
 }
 const go = (p, route) => p.goto(base + route, { waitUntil: "networkidle", timeout: 60_000 });
 const shot = (p, name) => p.screenshot({ path: `${out}/${String(++n).padStart(2, "0")}-${name}.png`, fullPage: true });
@@ -420,7 +423,8 @@ for (const [left, row, what] of [["Lentils", `${D2} Lentils`, `a parent clears B
   const [d3, D3] = [day(3), label(3)];
   const saves = () => mido.calls.filter((c) => c.fn === "subject_meal_plan_save").length;
   const reads = () => mido.calls.filter((c) => c.fn === "care_subjects").length;
-  const notice = (p) => p.locator('main p.notice[role="alert"]').innerText().then(words).catch(() => "");
+  // Read as it is now, without waiting for one to come.
+  const notice = (p) => p.evaluate(() => document.querySelector('main p.notice[role="alert"]')?.innerText.replace(/\s+/g, " ").trim() ?? "");
   await go(mido.p, "/baby/meals/plan");
   rows = await planRows(mido.p);
   // The other parent plans the day on her own phone, after this page was opened.
@@ -433,7 +437,9 @@ for (const [left, row, what] of [["Lentils", `${D2} Lentils`, `a parent clears B
   let now = await until(() => planRows(mido.p), (r) => r[3]?.text.startsWith(`${D3} Avocado`));
   check(rows[3]?.text === `${D3} Nothing planned` && said === "That day changed. Pick again." && now[3]?.text.startsWith(`${D3} Avocado`) && foods(d3) === "Avocado" && saves() === was && reads() === read + 1, `a day the other parent planned after the page opened: a tap on Banana reads the plan first, sends nothing, keeps her Avocado, shows it on the row and says the day changed`, { before: rows[3], row: now[3], said, stored: plan()[d3], saves: saves() - was, reads: reads() - read });
   await shot(mido.p, "plan-day-changed");
-  // Read again, the day saves as any other: over what the screen now shows.
+  // Read again, the day saves as any other: over what the screen now shows. Only the day saved
+  // is checked: the other parent planning another day meanwhile does not stop it.
+  rpc(DANA, "subject_meal_plan_save", { p_subject_id: LANA, p_days: { [day(4)]: [{ food: "Lentils" }] } });
   [was, read] = [saves(), reads()];
   await planRow(mido.p, 3).click();
   await opened(mido.p);
@@ -441,7 +447,7 @@ for (const [left, row, what] of [["Lentils", `${D2} Lentils`, `a parent clears B
   now = await until(() => planRows(mido.p), (r) => r[3]?.text === `${D3} Banana`);
   const stored = await until(() => foods(d3), (f) => f === "Banana");
   said = await notice(mido.p);
-  check(now[3]?.text === `${D3} Banana` && stored === "Banana" && said === "" && saves() === was + 1 && reads() === read + 1, `then a tap on Banana in ${D3}'s sheet saves, as the day stood on the screen, and the notice is gone`, { row: now[3], stored: plan()[d3], said });
+  check(now[3]?.text === `${D3} Banana` && stored === "Banana" && foods(day(4)) === "Lentils" && said === "" && saves() === was + 1 && reads() === read + 1, `then a tap on Banana in ${D3}'s sheet saves, as the day stood on the screen, though the other parent planned the next day meanwhile; the notice is gone`, { row: now[3], stored: plan()[d3], next: plan()[day(4)], said });
   // No signal for the reading: nothing is sent, the row goes back, and the screen says so.
   mido.down.add("care_subjects");
   was = saves();
@@ -452,6 +458,21 @@ for (const [left, row, what] of [["Lentils", `${D2} Lentils`, `a parent clears B
   now = await until(() => planRows(mido.p), (r) => r[3]?.text === `${D3} Banana`);
   check(said === "Could not save the plan. Try again." && now[3]?.text === `${D3} Banana` && foods(d3) === "Banana" && saves() === was, "when the plan cannot be read first, nothing is sent, the row goes back and the screen says it could not save", { said, row: now[3], stored: plan()[d3] });
   mido.down.delete("care_subjects");
+  // A reading that has not answered in 10 seconds is given up: nothing is sent, and the screen says so.
+  mido.slow.set("care_subjects", 12_000);
+  was = saves();
+  await planRow(mido.p, 3).click();
+  await opened(mido.p);
+  const tapped = Date.now();
+  await mido.p.locator(".sheet .chip", { hasText: "Lentils" }).click();
+  said = await until(() => notice(mido.p), (x) => x === "Could not save the plan. Try again.", 15_000);
+  const after = Date.now() - tapped;
+  now = await until(() => planRows(mido.p), (r) => r[3]?.text === `${D3} Banana`);
+  check(said === "Could not save the plan. Try again." && after >= 9_000 && after < 12_000 && now[3]?.text === `${D3} Banana` && foods(d3) === "Banana" && saves() === was, "a reading that does not answer is given up after 10 seconds: nothing is sent, the row goes back and the screen says it could not save", { said, ms: after, row: now[3], stored: plan()[d3] });
+  mido.slow.delete("care_subjects");
+  // The late answer arrives with nobody waiting for it, and changes nothing.
+  await new Promise((r) => setTimeout(r, 4_000));
+  check(foods(d3) === "Banana" && saves() === was && (await notice(mido.p)) === "Could not save the plan. Try again.", "and the late answer changes nothing", { stored: plan()[d3] });
 }
 
 check(errs.length === 0, "no page error", errs);

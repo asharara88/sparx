@@ -383,6 +383,10 @@ test("a save from the plan screen, checked: a day the other parent changed since
   // Spaces at either end are the database's to trim, not a change; a day that has passed is empty.
   assert.deepEqual(changedDays(same, TODAY, 1, false, { [on(1)]: [{ food: " Pear " }] }), {});
   assert.deepEqual(changedDays(same, TODAY, 1, false, { [on(-1)]: [{ food: "Pear" }] }), { [on(-1)]: [] });
+  // A baby's day with meal words from before her birth date was put right: this phone shows it in the order it sent it, the database reads it back with the worded meal first. Not a change.
+  const sent = [{ food: "Oats" }, { food: "Rice", which: "Dinner" as const }];
+  assert.deepEqual(rowMeals(planWeek(read({ [on(1)]: sent }), TODAY, 2, false)[1]), [{ food: "Rice", which: "Dinner" }, { food: "Oats" }], "read back with the worded meal first");
+  assert.deepEqual(changedDays(read({ [on(1)]: sent }), TODAY, 2, false, { [on(1)]: rowMeals(planWeek({ v: 1, days: { [on(1)]: sent } }, TODAY, 2, false)[1]) }), {});
 });
 
 test("a save from the plan screen, checked: whatever a day holds, a page that drew it, or a save built on it, finds it unchanged", () => {
@@ -390,7 +394,8 @@ test("a save from the plan screen, checked: whatever a day holds, a page that dr
   for (let k = 0; k < 400; k++) {
     const toddler = k % 2 === 1;
     const perDay = 1 + (k % 3);
-    const stored = Array.from({ length: k % 5 }, (_, i) => meals[(k + i * 3) % meals.length]).map((m) => (toddler ? m : { ...m, which: undefined })).map((m) => JSON.parse(JSON.stringify(m)) as PlanMeal);
+    // A baby's day may hold meal words too: planned while her birth date read 12 months or more, before it was put right.
+    const stored = Array.from({ length: k % 5 }, (_, i) => meals[(k + i * 3) % meals.length]).map((m) => (toddler || k % 4 === 0 ? m : { ...m, which: undefined })).map((m) => JSON.parse(JSON.stringify(m)) as PlanMeal);
     const plan = read({ [on(1)]: stored }, true);
     const day = planWeek(plan, TODAY, perDay, toddler)[1];
     assert.deepEqual(changedDays(plan, TODAY, perDay, toddler, { [on(1)]: rowMeals(day) }), {}, `${k}: the page that drew it: ${JSON.stringify(stored)}`);

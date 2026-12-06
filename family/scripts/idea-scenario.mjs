@@ -347,22 +347,25 @@ if (MODE === "off") {
   await go(mido.p, "/baby/meals/plan");
 
   // ---- 4. Fill the week: read again first, looked at, then saved in one call, only into the empty rows.
-  // First the other parent plans one of the proposed days while the sheet is open: Use these
-  // reads the plan first, saves nothing, and the plan shows her meal.
-  {
+  // First the other parent changes the week while the sheet is open, twice: a day it does not
+  // fill (the meals were chosen around it), then one it fills. Each time Use these reads the plan
+  // first, saves nothing, and the plan shows her meal.
+  for (const [n, what] of [[2, "a day it does not fill"], [5, "a day it fills"]]) {
     await until(() => mido.p.locator("main button", { hasText: "Fill the week" }).isEnabled().catch(() => false), (x) => x);
     const was = saves(mido).length;
+    const kept = plan()[day(n)] ?? null;
     await mido.p.getByRole("button", { name: "Fill the week", exact: true }).click();
     const open = await filled(mido.p);
-    rpc(DANA, "subject_meal_plan_save", { p_subject_id: LANA, p_days: { [day(5)]: [{ food: "Pear" }] } });
+    rpc(DANA, "subject_meal_plan_save", { p_subject_id: LANA, p_days: { [day(n)]: [{ food: "Pear" }] } });
     await mido.p.locator(".sheet").getByRole("button", { name: "Use these", exact: true }).click();
-    const said = await until(() => mido.p.locator('main p.notice[role="alert"]').innerText().then(words).catch(() => ""), (x) => x === "The week changed. Look again.");
-    rows = await until(() => planRows(mido.p), (r) => r[5]?.startsWith(`${label(5)} Pear`));
+    // Read as it is now, without waiting for one to come.
+    const said = await until(() => mido.p.evaluate(() => document.querySelector('main p.notice[role="alert"]')?.innerText.replace(/\s+/g, " ").trim() ?? ""), (x) => x === "The week changed. Look again.");
+    rows = await until(() => planRows(mido.p), (r) => r[n]?.startsWith(`${label(n)} Pear`));
     const held = plan();
-    check(open?.rows.length > 0 && said === "The week changed. Look again." && rows[5]?.startsWith(`${label(5)} Pear`) && saves(mido).length === was && same(held[day(5)], [{ food: "Pear" }]) && [3, 4, 6].every((n) => held[day(n)] === undefined) && !(await sheet(mido.p)), "the other parent plans a proposed day while Fill the week is open: Use these reads the plan first, saves none of its meals, keeps her Pear, shows it on the row and says the week changed", { proposed: open?.rows, said, rows, sent: saves(mido).length - was, stored: held });
-    await shot(mido.p, "fill-week-changed");
-    // Her Pear goes again, and the plan opens afresh for what follows.
-    rpc(DANA, "subject_meal_plan_save", { p_subject_id: LANA, p_days: { [day(5)]: null } });
+    check(!!open && open.rows.some((r) => r.startsWith(label(5))) && !open.rows.some((r) => r.startsWith(label(2))) && said === "The week changed. Look again." && rows[n]?.startsWith(`${label(n)} Pear`) && saves(mido).length === was && same(held[day(n)], [{ food: "Pear" }]) && [3, 4, 5, 6].filter((x) => x !== n).every((x) => held[day(x)] === undefined) && !(await sheet(mido.p)), `the other parent plans ${what} while Fill the week is open: Use these reads the plan first, saves none of its meals, keeps her Pear, shows it on the row and says the week changed`, { proposed: open?.rows, said, rows, sent: saves(mido).length - was, stored: held });
+    if (n === 5) await shot(mido.p, "fill-week-changed");
+    // The day goes back to what it held, and the plan opens afresh for what follows.
+    rpc(DANA, "subject_meal_plan_save", { p_subject_id: LANA, p_days: { [day(n)]: kept } });
     await go(mido.p, "/baby/meals/plan");
   }
   // The other parent plans Monday on her own phone, after this page was opened.

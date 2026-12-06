@@ -199,16 +199,19 @@ const sameMeal = (a: PlanMeal, b: PlanMeal) =>
  * `plan` holds them now (in row order): what the other parent changed since a page drew them.
  * `seen` is each day's meals as the page showed them (`rowMeals`), laid out with the same
  * `today`, `perDay` and `toddler`, and `plan` is read with the same `recipeRows`, so a row the
- * page did not show is not compared. A day outside the week reads as empty. Empty when every
- * day is as it was seen: only then may a save built from the page's days be sent, since it
- * replaces them whole.
+ * page did not show is not compared. A day outside the week reads as empty. Both are put in the
+ * order `readPlan` reads a day back in (Breakfast, Lunch, Dinner, then the rest, each as
+ * stored): a day this phone just saved is shown in the order it was sent, and a baby's day can
+ * hold meal words from before a birth date was put right. Empty when every day is as it was
+ * seen: only then may a save built from the page's days be sent, since it replaces them whole.
  */
 export function changedDays(plan: MealPlan, today: string, perDay: number, toddler: boolean, seen: Record<string, PlanMeal[]>): Record<string, PlanMeal[]> {
   const week = new Map(planWeek(plan, today, perDay, toddler).map((d) => [d.date, rowMeals(d)]));
   const changed: Record<string, PlanMeal[]> = {};
   for (const [date, was] of Object.entries(seen)) {
     const now = week.get(date) ?? [];
-    if (now.length !== was.length || now.some((m, i) => !sameMeal(m, was[i]))) changed[date] = now;
+    const [a, b] = [now, was].map((day) => [...day].sort((x, y) => rank(x) - rank(y)));
+    if (a.length !== b.length || a.some((m, i) => !sameMeal(m, b[i]))) changed[date] = now;
   }
   return changed;
 }
