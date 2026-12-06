@@ -51,12 +51,23 @@ export function CustodyToggle({
   const name = childName(me);
   const label = custody?.name ? `With ${custody.member_id === me.member.id ? "me" : custody.name}` : `Who has ${name}?`;
   const shown = inline ? label.charAt(0).toLowerCase() + label.slice(1) : label;
-  if (!allowed) return <span className={inline ? "" : "chip"}>{shown}</span>;
+  if (!allowed) return <span className={inline ? "min-w-0 truncate" : "chip"}>{shown}</span>;
 
   return (
-    <div className={inline ? "relative inline-block" : "relative"}>
-      <button className={inline ? "-my-3 whitespace-nowrap py-3 font-semibold" : "chip"} aria-expanded={open} onClick={() => setOpen((o) => !o)}>
-        {shown} ▾
+    <div className={inline ? "relative block w-full min-w-0" : "relative"}>
+      {/* Inline, the words give way first ("who has Lan… ▾") and the ▾ stays: beside Home's two
+          round buttons the column is about 100 px at 320 px wide, and large text would spill. The
+          button is as wide as the column, so the words are cut only when the column is too narrow
+          for them (a button as wide as its own words cut them every time); 0.8em is the " ▾" (0.74em
+          measured) with a little to spare. */}
+      <button className={inline ? "-my-3 block w-full whitespace-nowrap py-3 text-left font-semibold" : "chip"} aria-expanded={open} onClick={() => setOpen((o) => !o)}>
+        {inline ? (
+          <>
+            <span className="inline-block max-w-[calc(100%-0.8em)] truncate align-bottom">{shown}</span> ▾
+          </>
+        ) : (
+          <>{shown} ▾</>
+        )}
       </button>
       {open && (
         <div className={`${inline ? "fixed inset-x-5 top-[calc(env(safe-area-inset-top)+5.5rem)] z-40" : "absolute right-0 z-10 mt-2 w-64"} rounded-2xl border border-[var(--line)] bg-[var(--card)] p-2 shadow-lg`}>

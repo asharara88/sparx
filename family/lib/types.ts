@@ -337,6 +337,9 @@ export interface CalendarData {
   days: CalendarDay[];
 }
 
+/** A day's planned meals as the Calendar draws them: words only (`calendarMeals`), never the stored plan. */
+export type CalendarMeal = { date: string; meals: string[] };
+
 // ---- trends (care_daily_stats)
 export interface DayStats {
   day: string;

@@ -1,7 +1,8 @@
 // The meal loop, end to end (docs/DESIGN.md, "Feeding"): a parent plans the week, whoever feeds
 // her logs from the plan, and her foods say what the log holds. In Lana's demo home, as Mido (a
-// parent) and Luda (a carer who may log): "This week's plan", Meals and "Lana's foods". Every
-// check prints a line; the script exits 1 if one fails.
+// parent) and Luda (a carer who may log): "This week's plan", Meals and "Lana's foods". The
+// Calendar says the same week (`calendarSync`): after a parent plans a day, as the carer, and
+// after a parent clears one. Every check prints a line; the script exits 1 if one fails.
 //
 // Screenshot mode (root CLAUDE.md, "The app") against a production build, where taps work, on a
 // throwaway copy of the demo database (the stub, the migrations, 01_test_household.sql and
@@ -16,9 +17,13 @@
 import { execFileSync } from "node:child_process";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
+import { dirname, join } from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
 const require = createRequire(import.meta.url); // Playwright: preinstalled in cloud sessions (NODE_PATH); on a laptop, npm i --no-save playwright
 const { chromium } = require("playwright");
+// The plan's own rules, read from the app's source (Node strips the types; lib/food holds no "@/" import).
+const P = await import(pathToFileURL(join(dirname(fileURLToPath(import.meta.url)), "..", "lib/food/plan.ts")).href);
 
 const DB = process.env.SCENARIO_DB ?? "family_meal";
 const base = process.env.SCENARIO_URL ?? "http://localhost:3000";
@@ -51,6 +56,8 @@ const food = (m) => String(m.payload.food ?? "");
 /** The stored plan's days: { "YYYY-MM-DD": [{ food, ... }] }. */
 const plan = () => JSON.parse(psql(`select coalesce(settings->'meal_plan'->'days', '{}')::text from public.care_subjects where id = '${LANA}';`).trim());
 const foods = (day) => (plan()[day] ?? []).map((m) => m.food).join(", ");
+/** Her row's settings as stored, the plan among them: what lib/food/plan.ts reads. */
+const settings = () => JSON.parse(psql(`select coalesce(settings, '{}'::jsonb)::text from public.care_subjects where id = '${LANA}';`).trim());
 
 // ---- The copy must be the demo home as demo_data.sql leaves it: the scenario leans on her log.
 let home;
@@ -66,7 +73,8 @@ if (!home) {
 const [today, tz] = home.split(" ");
 // Her age is pinned in this copy at 181 days, under 7 months, so the plan has one row a day
 // (lib/food/plan.ts `planRows`) whatever day the copy is made; demo_data.sql leaves her birth date fixed.
-psql(`update public.care_subjects set birth_date = date '${today}' - 181 where id = '${LANA}';`);
+const AGE = 181;
+psql(`update public.care_subjects set birth_date = date '${today}' - ${AGE} where id = '${LANA}';`);
 const logged = meals();
 const eggs = logged.filter((m) => food(m) === "Egg");
 if (!(eggs.length === 1 && eggs[0].payload.reaction === "Rash" && !eggs[0].today) || !logged.some((m) => food(m) === "Carrot" && !m.today) || logged.some((m) => food(m) === "Carrot" && (m.today || m.payload.reaction !== "None")) || !["Banana", "Lentils"].every((f) => logged.some((m) => food(m) === f)) || logged.some((m) => food(m) === "Pear")) {
@@ -164,6 +172,56 @@ const closeSheet = async (p) => {
   await p.locator('.sheet[role="dialog"]').getByRole("button", { name: "Close" }).click();
   await until(() => sheet(p), (s) => !s, 5_000);
 };
+/**
+ * The Calendar keeps to the plan (DESIGN.md, "The Calendar, one tap from Home"). On /calendar,
+ * each of the next seven days with a planned meal has one row, last in its day: that day's meals
+ * as lib/food/plan.ts `calendarMeals` says them from the stored plan (a baby here: her food), in
+ * the plan screen's order, "This week's plan" under the first row only, and a link to it; the page
+ * holds those words and never the stored plan. A tap on the first row opens the plan, and the two
+ * are compared both ways, day by day: each day has as many meals on the plan as on the Calendar
+ * (none where the Calendar has no row), the same ones in the same order. So a meal the plan shows
+ * and the Calendar drops fails here too. Where the plan does not open for this person, the
+ * Calendar has no meal row. `want`: the meals a step expects on a day, by date (null: no row).
+ */
+async function calendarSync(p, who, name, want = {}) {
+  await go(p, "/calendar");
+  const cal = await p.locator("main li[data-meals]").evaluateAll((ls) =>
+    ls.map((l) => ({
+      date: l.getAttribute("data-meals"),
+      meals: [...l.querySelectorAll("[data-meal]")].map((m) => m.innerText.replace(/\s+/g, " ").trim()),
+      under: l.querySelector("a span.muted")?.innerText.trim() ?? null,
+      href: l.querySelector("a")?.getAttribute("href") ?? null,
+      last: !l.nextElementSibling || l.nextElementSibling.classList.contains("agenda-day"),
+    })),
+  );
+  const leak = (await p.content()).includes("meal_plan");
+  await shot(p, name);
+  // Read as the plan screen reads it (recipe rows as app/(app)/baby/meals/plan/page.tsx reads them).
+  const expected = P.calendarMeals(settings(), today, { recipeRows: false, ageDays: AGE, toddler: false });
+  const asked = Object.entries(want).every(([date, meals]) => same(cal.find((d) => d.date === date)?.meals ?? null, meals));
+  check(same(cal.map(({ date, meals }) => ({ date, meals })), expected) && asked && cal.every((d, i) => d.under === (i === 0 ? "This week's plan" : null) && d.href === "/baby/meals/plan" && d.last) && !leak, `${who}: the Calendar has one row for each day with a planned meal, last in the day, in the plan's words and order, "This week's plan" said once, and never the stored plan`, { calendar: cal, expected, want, leak });
+  if (cal.length > 0) await Promise.all([p.waitForURL((u) => u.pathname === "/baby/meals/plan", { timeout: 30_000 }), p.locator("main li[data-meals] a").first().click()]);
+  else await go(p, "/baby/meals/plan");
+  if (new URL(p.url()).pathname !== "/baby/meals/plan") {
+    check(cal.length === 0, `${who}: the plan does not open here, and the Calendar has no meal row`, cal);
+    return cal;
+  }
+  await p.locator("h1", { hasText: "This week's plan" }).waitFor({ timeout: 30_000 });
+  await p.waitForLoadState("networkidle");
+  // The plan screen's rows, cut into its days as it lays them out (one row a day here, and one more per meal added).
+  const week = P.planWeek(P.readPlan(settings(), today, { recipeRows: false }), today, P.planRows(AGE), false);
+  const shown = (await planRows(p)).map((r) => r.text);
+  let at = 0;
+  const byDay = Object.fromEntries(week.map((d) => [d.date, shown.slice(at, (at += d.rows.length))]));
+  // Both ways, every day of the plan's week: its filled rows are the Calendar's meals for that day,
+  // as many and in order ("Nothing planned" is an empty row). One way only, a recipe row the plan
+  // shows and the Calendar drops would pass.
+  const onPlan = (date) => (byDay[date] ?? []).filter((t) => !t.includes("Nothing planned"));
+  const onCal = (date) => cal.find((d) => d.date === date)?.meals ?? [];
+  const agree = week.every((d) => onPlan(d.date).length === onCal(d.date).length && onPlan(d.date).every((t, i) => t.includes(onCal(d.date)[i])));
+  check(shown.length === at && cal.every((d) => week.some((w) => w.date === d.date)) && agree, `${who}: a tap on the Calendar's row opens This week's plan, and each day has the same meals on both, as many and in the same order`, { calendar: cal, plan: byDay });
+  return cal;
+}
 
 const mido = await phone(MIDO, "Mido");
 const luda = await phone(LUDA, "Luda");
@@ -190,6 +248,8 @@ await mido.p.locator(".sheet .chip", { hasText: "Lentils" }).click();
 rows = await until(() => planRows(mido.p), (r) => r.length === 8 && r[3]?.text === "Lentils");
 check(s?.title === `${D2} · another meal` && rows[2]?.text === `${D2} Banana` && rows[3]?.text === "Lentils" && foods(d2) === "Banana, Lentils", `a parent adds a second meal to a day: ${D2} holds Banana and Lentils, on the screen and in the stored plan`, { sheet: s?.title, rows: rows.slice(2, 4), stored: plan()[d2] });
 await shot(mido.p, "plan-two-meals");
+// The Calendar reads the same plan on its next load: Carrot today, Banana and Lentils on D2.
+await calendarSync(mido.p, `Mido, after planning ${D2}`, "calendar-planned", { [d0]: ["Carrot"], [d2]: ["Banana", "Lentils"] });
 
 // ---- 3. Meals: Log it saves the planned meal in one tap; Undo takes it back.
 await go(mido.p, "/baby/meals");
@@ -250,6 +310,8 @@ await luda.p.getByRole("button", { name: "Log Carrot", exact: true }).click();
 rows = await until(() => planRows(luda.p), (r) => r[0]?.text === "Today Carrot logged");
 carrot = meals().filter((m) => m.today && food(m) === "Carrot");
 check(rows[0]?.text === "Today Carrot logged" && carrot.length === 1 && carrot[0].by === "Luda", "she still logs from it: her ＋ saves Carrot under her name", { row: rows[0], by: carrot.map((m) => m.by) });
+// Her Calendar reads the same rows as the parent's: the plan is planned meals, logged or not.
+await calendarSync(luda.p, "Luda, a carer", "calendar-carer", { [d0]: ["Carrot"], [d2]: ["Banana", "Lentils"] });
 
 // ---- 6. A food typed by hand that is not in her log: nothing is saved by one tap.
 await go(mido.p, "/baby/meals/plan");
@@ -306,6 +368,18 @@ await go(mido.p, "/baby/meals/foods");
 const reactions = await mido.p.locator("main nav[aria-label=Reactions] a").evaluateAll((as) => as.map((a) => ({ text: a.innerText.replace(/\s+/g, " ").trim(), href: a.getAttribute("href") })));
 check((await mido.p.locator("h1").first().innerText()).trim() === "Lana's foods" && same(reactions[0], { text: "Rash after egg Today", href: `/baby/entry/${egg?.id}` }) && reactions.length === 3, "and it is listed on Lana's foods: Reactions leads with Rash after egg, Today, which opens that meal", reactions);
 await shot(mido.p, "foods");
+
+// ---- 9. A parent clears a day on the plan: the Calendar follows on its next load.
+for (const [left, row, what] of [["Lentils", `${D2} Lentils`, `a parent clears Banana from ${D2}: Lentils is left, on the screen and in the stored plan`], ["", `${D2} Nothing planned`, `and clears Lentils: ${D2} is empty, on the screen and in the stored plan`]]) {
+  await go(mido.p, "/baby/meals/plan");
+  await planRow(mido.p, 2).click();
+  await opened(mido.p);
+  await mido.p.locator('.sheet[role="dialog"]').getByRole("button", { name: "Clear", exact: true }).click();
+  rows = await until(() => planRows(mido.p), (r) => r[2]?.text === row);
+  const stored = await until(() => foods(d2), (f) => f === left);
+  check(rows[2]?.text === row && stored === left, what, { row: rows[2], stored: plan()[d2] });
+  await calendarSync(mido.p, `Mido, after clearing ${left ? "Banana from " : ""}${D2}`, left ? "calendar-cleared-meal" : "calendar-cleared-day", { [d2]: left ? [left] : null });
+}
 
 check(errs.length === 0, "no page error", errs);
 

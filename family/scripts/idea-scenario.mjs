@@ -186,6 +186,16 @@ async function guideIdeas(p) {
   return (await p.locator('nav[aria-label="Ideas"] a').allInnerTexts()).map(words);
 }
 
+/** The Calendar's meal rows (one a day, last in the day), as date -> the meals in words. */
+async function calendarMeals(p) {
+  await go(p, "/calendar");
+  const rows = await p.locator("main li[data-meals]").evaluateAll((ls) => ls.map((l) => [l.getAttribute("data-meals"), [...l.querySelectorAll("[data-meal]")].map((m) => m.innerText.replace(/\s+/g, " ").trim())]));
+  return Object.fromEntries(rows);
+}
+/** What the Calendar must say of the stored week for a viewer who reads rows planned from an idea (`ideas`) or not: the plan screen's own rule. One row a day at her age. */
+const calendarWant = (ideas) => Object.fromEntries(Object.entries(plan()).sort().map(([d, ms]) => [d, ms.filter((m) => ideas || !m.recipe).map((m) => m.food)]).filter(([, ms]) => ms.length > 0));
+const sameDays = (a, b) => same(Object.entries(a).sort(), Object.entries(b).sort());
+
 const mido = await phone(MIDO, "Mido");
 const luda = await phone(LUDA, "Luda");
 
@@ -201,6 +211,11 @@ if (MODE === "off") {
       await go(ph.p, route);
       check(at(ph.p) === "/baby/meals" && !/mash|Food guide/i.test(await text(ph.p)), `switch off, ${who}: ${route} goes back to Meals`, at(ph.p));
     }
+  }
+  // The Calendar reads the plan by the plan screen's own rule: the row planned from an idea is not on it either.
+  for (const [ph, who] of [[mido, "a parent"], [luda, "a carer"]]) {
+    const cal = await calendarMeals(ph.p);
+    check(sameDays(cal, { [day(0)]: ["Carrot"], [day(2)]: ["Avocado"] }) && !/Broccoli/.test(await text(ph.p)), `switch off, ${who}: the Calendar leaves out the row planned from an idea, as the plan does, and keeps the others`, cal);
   }
   await go(mido.p, "/baby/meals/plan");
   await planRow(mido.p, 3).click();
@@ -343,6 +358,10 @@ if (MODE === "off") {
   const gone = await until(() => mido.p.locator("main button", { hasText: "Fill the week" }).count(), (c) => c === 0);
   check(gone === 0, "with every row filled, Fill the week is gone");
   await shot(mido.p, "plan-filled");
+  // The Calendar says the week as the plan does, for the same person: a parent reads the meals planned from an idea.
+  let cal = await calendarMeals(mido.p);
+  check(Object.keys(cal).length === 7 && sameDays(cal, calendarWant(true)) && same(cal[day(1)], ["Broccoli mash"]), "after Fill the week, a parent's Calendar has the seven days as the plan stores them, the meals planned from an idea among them", { calendar: cal, want: calendarWant(true) });
+  await shot(mido.p, "calendar-parent");
 
   // ---- 5. The guide: her age, her log, the ideas that are offered, and what waits.
   await go(mido.p, "/baby/meals/guide");
@@ -371,6 +390,8 @@ if (MODE === "off") {
   page = await text(luda.p);
   check(rows[1] === `${label(1)} Nothing planned` && !/Broccoli|Fill the week|Food guide|To buy|Only parents/.test(page) && /A parent sets the plan\./.test(page), "a carer's plan: a row planned from an idea reads Nothing planned, with no button, no doors and no idea's name", { rows, page });
   await shot(luda.p, "carer-plan");
+  cal = await calendarMeals(luda.p);
+  check(sameDays(cal, calendarWant(false)) && cal[day(1)] === undefined && same(cal[day(0)], ["Carrot"]) && !/Broccoli mash/.test(await text(luda.p)), "a carer's Calendar leaves out the meals planned from an idea, as her plan does, and keeps the rest", { calendar: cal, want: calendarWant(false) });
   for (const route of ["/baby/meals/guide", "/baby/meals/guide/broccoli-mash", "/baby/meals/plan/buy"]) {
     await go(luda.p, route);
     check(at(luda.p) === "/baby/meals" && !/mash|Food guide/i.test(await text(luda.p)), `a carer: ${route} goes back to Meals`, at(luda.p));

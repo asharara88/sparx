@@ -211,6 +211,22 @@ export function plannedWords(meal: PlanMeal, toddler: boolean): string {
 }
 
 /**
+ * The plan's next seven days as the Calendar says them: each day with a meal, its meals in
+ * words, in the plan screen's row order (`planWeek` with her `planRows`, as the plan page
+ * builds it), and nothing else. Same reading rule as the plan screen: `recipeRows` false drops
+ * a recipe's row, so the Calendar shows what the plan shows.
+ */
+export function calendarMeals(
+  settings: unknown,
+  today: string,
+  opts: { recipeRows: boolean; ageDays: number | null; toddler: boolean },
+): { date: string; meals: string[] }[] {
+  return planWeek(readPlan(settings, today, { recipeRows: opts.recipeRows }), today, planRows(opts.ageDays), opts.toddler)
+    .map((d) => ({ date: d.date, meals: d.rows.flatMap((r) => (r.meal ? [plannedWords(r.meal, opts.toddler)] : [])) }))
+    .filter((d) => d.meals.length > 0);
+}
+
+/**
  * Which of a day's planned meals are logged, one answer a row (false for an empty row). A
  * planned meal is logged by a meal of that day with the same food (`foodKey`), and where both
  * carry a meal word the same word; or by a meal with no food and the same meal word, so
