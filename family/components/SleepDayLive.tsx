@@ -19,11 +19,11 @@ function useClock(clockIso: string): number {
   return now;
 }
 
-export function SleepSince({ sinceIso, clockIso, prefix }: { sinceIso: string; clockIso: string; prefix: string }) {
+export function SleepSince({ sinceIso, clockIso, prefix, plain = false }: { sinceIso: string; clockIso: string; prefix: string; /** In the type around it (the Sleep section's card head), not small and muted. */ plain?: boolean }) {
   const now = useClock(clockIso);
   const min = Math.max(0, Math.round((now - Date.parse(sinceIso)) / 60_000));
   return (
-    <span className="muted text-sm tabular-nums">
+    <span className={plain ? "tabular-nums" : "muted text-sm tabular-nums"}>
       {prefix}
       {fmtDuration(min)}
     </span>

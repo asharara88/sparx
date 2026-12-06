@@ -175,13 +175,18 @@ const planRows = (p) => p.locator("main ul.card > li").evaluateAll((ls) => ls.ma
 const planRow = (p, i) => p.locator("main ul.card > li").nth(i).locator("button:not(.round-go)");
 /** That day's meals on Meals, newest first ("07:40 Avocado A few spoons · Dana"). */
 const mealRows = async (p) => (await p.locator("main ul.card > li").allInnerTexts()).map(words);
-/** The block over the pager on Meals: its label ("Planned today"), the planned food with its pill, and its buttons (the "saved" line and its Undo left out). */
+/** What Meals offers today: the label over the pager ("Planned today"), the planned food with its pill, and the
+ *  buttons held above the tab bar (6 December; the "saved" line and its Undo left out). */
 const block = (p) =>
-  p.locator("main [data-block]").first().evaluate((el) => ({
-    label: el.querySelector("h2")?.textContent.trim() ?? null,
-    food: el.querySelector("h2 + p")?.innerText.replace(/\s+/g, " ").trim() ?? null,
-    buttons: [...el.querySelectorAll("button")].filter((x) => !x.closest("[role=status]")).map((x) => x.innerText.trim()),
-  }));
+  p.locator("main").evaluate((el) => {
+    const h = [...el.querySelectorAll("h2")].find((x) => x.textContent.trim() === "Planned today");
+    const bar = el.querySelector(".bottom-action");
+    return {
+      label: h?.textContent.trim() ?? null,
+      food: h?.nextElementSibling?.tagName === "P" ? h.nextElementSibling.innerText.replace(/\s+/g, " ").trim() : null,
+      buttons: bar ? [...bar.querySelectorAll("button")].filter((x) => !x.closest("[role=status]")).map((x) => x.innerText.trim()) : [],
+    };
+  });
 const PLANNED = (food) => ({ label: "Planned today", food, buttons: ["Log it", "Something else"] });
 const NOTHING = { label: null, food: null, buttons: ["Log a meal"] };
 const said = async (p) => ((await p.locator("[role=status]").count()) ? words(await p.locator("[role=status]").first().innerText()) : "");
