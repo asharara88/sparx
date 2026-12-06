@@ -1,7 +1,7 @@
 import Link from "next/link";
 import type { EntryRow } from "@/lib/types";
 import { sleepDay } from "@/lib/sleep-day";
-import { fmtTime, zonedMidnight } from "@/lib/time";
+import { fmtDuration, fmtTime, zonedMidnight } from "@/lib/time";
 import { SleepBar, SleepSince } from "@/components/SleepDayLive";
 import { SleepHeadline } from "@/components/SleepHeadline";
 import { napsLine } from "@/lib/stage";
@@ -13,7 +13,7 @@ import { napsLine } from "@/lib/stage";
  * and one line of sums. The times of each nap are in the list below, not here.
  * Server-rendered; the duration and the bar's "now" tick on the phone.
  */
-export function SleepDay({ entries, day, timezone, nowIso, night, usualNaps = null, sums: showSums = true, since: showSince = true, homeCard = null, href = null, section = null }: { entries: EntryRow[]; day: string; timezone: string; nowIso?: string; night: { from: string; to: string }; /** Naps usual at this age (lib/stage): "2 of 2–3 naps". */ usualNaps?: [number, number] | null; /** "short" on Home: when she woke ("up at 06:10"); the strip above counts the naps (Home A, 6 December). */ sums?: boolean | "short"; /** On Home: the kind of her state card above, as the server drew it. The headline is drawn only while that card says nothing of sleep (a feed runs, or nothing is known), and follows the card on the phone (SleepHeadline). */ homeCard?: string | null; /** Off on Home, where her state card above already runs the clock. */ since?: boolean; /** The Sleep section, linked at the foot of the card. */ href?: string | null; /** On the Sleep section (24 November): the pager names the day, so no title and no running clock beside it; the day's feeds as thin marks on the bar; a line for the night before. */ section?: { night: string | null } | null }) {
+export function SleepDay({ entries, day, timezone, nowIso, night, usualNaps = null, sums: showSums = true, since: showSince = true, homeCard = null, href = null, section = null }: { entries: EntryRow[]; day: string; timezone: string; nowIso?: string; night: { from: string; to: string }; /** Naps usual at this age (lib/stage): "2 of 2–3 naps". */ usualNaps?: [number, number] | null; /** "short" on Home: when she woke ("up at 06:10"); the strip above counts the naps (Home A, 6 December). */ sums?: boolean | "short"; /** On Home: the kind of her state card above, as the server drew it. The headline is drawn only while that card says nothing of sleep (a feed runs, or nothing is known), and follows the card on the phone (SleepHeadline). */ homeCard?: string | null; /** Off on Home, where her state card above already runs the clock. */ since?: boolean; /** The Sleep section, linked at the foot of the card. */ href?: string | null; /** On the Sleep section (24 November): the pager names the day, so no title; while she sleeps the running time on the head (6 December: the bar below holds Woke up now, not the clock); the day's feeds as thin marks on the bar; one line, the naps and the night that ended that morning. */ section?: { /** The night that ended that morning, in minutes; null with none logged. */ nightMin: number | null } | null }) {
   const start = zonedMidnight(day, timezone).getTime();
   const end = start + 24 * 3600 * 1000;
   const now = nowIso ? Math.min(Date.parse(nowIso), end) : end;
@@ -55,18 +55,32 @@ export function SleepDay({ entries, day, timezone, nowIso, night, usualNaps = nu
   const label = `Sleep from midnight: ${s.segments.map((g) => `${g.kind} ${at(g.from)} to ${g.open ? "now" : at(g.to)}`).join(", ") || "none yet"}`;
   if (section) {
     const feeds = entries.filter((e) => e.type_id === "lana.feed").map((e) => Date.parse(e.occurred_at)).filter((t) => t >= start && t < end);
+    // One line of figures (6 December): the naps as a plain count and the night that ended that
+    // morning. What is usual is on the week's fold; when she got up ends the bar's night; the
+    // longest stretch is on Trends. A family that says no nap reads "no nap", never "yet".
+    const line = [
+      napsLine(s.naps, usualNaps && usualNaps[0] === 0 ? usualNaps : null, isToday),
+      section.nightMin ? `${isToday ? "last night" : "the night before"} ${fmtDuration(section.nightMin)}` : null,
+    ].filter(Boolean);
     return (
       <section className="card tint-sleep flex flex-col gap-1" aria-label={isToday ? "Sleep today" : "Sleep that day"}>
-        <p className="card-head tabular-nums">{headline}</p>
+        {/* Asleep, the head runs the clock: the bar below the screen holds Woke up now, not the time. */}
+        <p className="card-head tabular-nums">
+          {headline}
+          {isToday && s.state.kind === "asleep" && since && (
+            <>
+              {" · "}
+              <SleepSince sinceIso={since.iso} clockIso={clockIso} prefix="" plain />
+            </>
+          )}
+        </p>
         <SleepBar segments={s.segments} dayStartMs={start} clockIso={clockIso} live={isToday} label={`${label}. Feeds at: ${feeds.map(at).join(", ") || "none"}`} marks={feeds} />
         <div className="-mt-1 flex justify-between text-[13px] opacity-80">
           <span>midnight</span>
           <span>noon</span>
           <span>midnight</span>
         </div>
-        {/* A day before today is headed "Up at 06:10": the line under it does not say so again. */}
-        <p className="text-sm">{(isToday ? sums : sums.filter((x) => x !== upAt)).join(" · ")}</p>
-        {section.night && <p className="text-sm opacity-80">{section.night}</p>}
+        <p className="text-sm">{line.join(" · ")}</p>
       </section>
     );
   }

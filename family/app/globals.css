@@ -863,7 +863,8 @@ a.day-cell:active { background: var(--card-2); }
   z-index: 20;
   margin-top: 4px;
 }
-.bottom-action > .btn { box-shadow: 0 6px 24px rgb(0 0 0 / 0.18); }
+/* A pair (Breast | Bottle, the running feed | Done, Asleep now | Earlier) lifts as one button does. */
+.bottom-action > .btn, .bottom-action > [role="group"] > .btn { box-shadow: 0 6px 24px rgb(0 0 0 / 0.18); }
 /* On a short screen it rests at the bottom by the thumb, not mid-screen with empty space under
    it (Milk, the nanny's Today): the screen's column fills the height and the action takes the
    space left above it. */

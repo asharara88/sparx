@@ -156,7 +156,9 @@ A group that is one thing to a person but is built of several counts as one bloc
 wrapper is marked `data-block`: the simple Home's four big tiles (bottle, diaper, sleep,
 note) are its log, as Home's log card is, and the screen read 8 blocks against a budget of 6
 until they were marked (25 November; it reads 5, with Ask outside the mark as a block of its
-own, and nothing on that screen changed). Mark sparingly, and say here what was marked.
+own, and nothing on that screen changed). Meals' "Planned today" and its food are one too
+(6 December: they were one block with their buttons until the buttons went to the bar).
+Mark sparingly, and say here what was marked.
 
 The phone checks must all read zero: *wide* (anything past the screen's edge), *sideways*
 (a strip that scrolls sideways), *tables*, *wrapped labels* (a chip, pill, tab, button or
@@ -589,8 +591,8 @@ are one place, as Feeds and Sleep are.
   draws no switch either.
 - **Milk** is the screen below, unchanged. Each half keeps its own title ("Milk", "Meals"),
   as Feeds and Sleep do; the tab's word is the place, the title is the half.
-- **Meals** has the Feeds section's frame, top to bottom: the switch; on today, the one block
-  that logs (the next bullet); the day pager (today and the six days before, a swipe);
+- **Meals** has the Feeds section's frame, top to bottom: the switch; on today, what is
+  planned (the next bullet); the day pager (today and the six days before, a swipe);
   today's card (how many meals, with what is usual at her age under 12 months; the week's new
   foods; "Allergens this week: egg", since seven days are all the card reads; the last
   reaction, "Rash after egg, Monday", or "today"), which is Home's Food card without its
@@ -598,27 +600,32 @@ are one place, as Feeds and Sleep are.
   "A few spoons · first time · Dana"; with no food the meal word, else "Meal"), a reaction as
   an amber pill on the right, where it is never cut, and a tap opens one to fix or delete;
   and last **the doors**, one white list: "{Name}'s foods" and "This week's plan", with how
-  much of the week is planned as its hint ("4 of 7 days"). The doors took the place of **The
+  much of the week is planned as its hint ("4 of 7 days"); on today, under the doors, the bar
+  that logs, held above the tab bar (the next bullet). The doors took the place of **The
   week** fold (3 December): the pager already gives each day, and what was eaten is on her
   foods, for good. The food-first row is Meals' alone (`mealFirst` on `EntryList`): the
   child's Today tab draws its day with the same list and keeps "Meal" over the detail. A day
-  before today is for reading and fixing: no block, and no card (the card's lists are the
+  before today is for reading and fixing: no plan, no bar, and no card (the card's lists are the
   week's as it stands now, not that day's), only its meals, or "None logged that day."
-- **The planned block** (Mido, 1 December: "refine and polish the meal section ... and feature
-  to plan"). One block (marked `data-block`): the small label "Planned today", the first meal
-  planned for today that is not logged yet, in plain words ("Carrot"; from 12 months "Dinner ·
-  Pasta and meatballs"), and under them two buttons, **Log it** and **Something else**. The
-  food is words, not a row that opens: a card has two buttons at most (rule 8), and the plan
-  is one block down. Log it saves in one tap only a food already logged under this name with
-  no reaction on record, written as it was last logged: not a first time, no reaction, no
+- **The planned meal** (Mido, 1 December: "refine and polish the meal section ... and feature
+  to plan"; its buttons went to the bar on 6 December with Feeds' and Sleep's, "Meals:
+  follows"). At the top, the small label "Planned today" over the first meal planned for
+  today that is not logged yet, in plain words ("Carrot"; from 12 months "Dinner · Pasta and
+  meatballs"), one block to the audit (marked `data-block`); held above the tab bar, the last
+  thing on the page, two buttons, **Log it** and **Something else**. The bar is the last thing
+  whatever is planned, so "Carrot saved." and its Undo stay put when the words at the top
+  change under them. The food is words, not a row that opens: two buttons at most (rule 8),
+  and the plan is one door down. Log it saves in one tap only a food already logged under this
+  name with no reaction on record, written as it was last logged: not a first time, no reaction, no
   amount (`prefill` in `lib/food/plan.ts`). Anything else opens Home's meal sheet with the
   food filled in, and the person saves what they see: nothing is saved that nobody saw. A
   food with a reaction on record wears the amber pill "Rash on record" beside its name, for
   good: a later meal with no reaction does not bring the one tap back. Something else opens
-  the sheet empty. With nothing planned, or all of it logged, the block is the one button it
-  was, **Log a meal**; someone who may not add reads the planned words alone, with no button
-  and no pill (her log is read only for someone who may log). The buttons are `LanaNow`'s
-  (`section="meal"`, `planned`), so the save, Undo and the no-signal queue are Home's own.
+  the sheet empty. With nothing planned, or all of it logged, the words leave and the bar is
+  the one button it was, **Log a meal**; someone who may not add reads the planned words
+  alone, with no bar and no pill (her log is read only for someone who may log). The buttons
+  are `LanaNow`'s (`section="meal"`, `planned`), so the save, Undo and the no-signal queue
+  are Home's own.
   The meal sheet opened on Meals has up to six chips of the week's foods over the box (a
   repeat needs no keyboard, and the box takes focus by itself only when there are none);
   Home's Meal sheet is the same form without them.
@@ -830,29 +837,33 @@ Feeds; otherwise Sleep), "All sleep ›" and "All feeds ›" under Sleep today a
 
 **Both are one day at a time** (24 November, "The day, swiped": the second and third screens
 redrawn with Huckleberry and Sprouty in mind), in one frame, so the two work as one place.
-Feeds, top to bottom:
+Since 6 December ("Log at the thumb", below) the screen reads the day from the top, as a day
+before today does, and the logging is held at the bottom. Feeds, top to bottom:
 
 1. **Feeds | Sleep**, a segmented control of two links: one tap across to the other section,
    on the day this one shows.
-2. **Now**, on today only: Breast and Bottle side by side for the parent who breastfeeds
-   (one word each: "Log a bottle" broke in two at 320 px), Log a bottle alone for everyone
-   else. Both open
-   Home's feed sheet over this screen, already on the right half; nobody leaves the section to
-   log (until now each button went to another page). While a feed runs they give way to a
-   pink card: "Feeding, left", since when, the running time, and one dark **Done feeding**;
-   tapping the words opens the sheet (to switch sides). It is `LanaNow` with `section="feed"`,
-   so the taps, Undo and Recent are Home's own.
-3. **The day pager**: "Today" over "Tue 24 Nov" between two arrows. A swipe across the screen
+2. **The day pager**: "Today" over "Tue 24 Nov" between two arrows. A swipe across the screen
    does what the arrows do. Today and the six days before; `?day=2026-11-23` names a day
    (`lib/day-nav.ts`), anything else is today.
-4. **The day's card**: on today the next feed ("Next feed about 16:25", exactly as before); on
+3. **The day's card**: on today the next feed ("Next feed about 16:25", exactly as before); on
    an earlier day the count ("7 feeds"). Then the **day bar** from midnight to midnight, the
    feeds as strong pink marks over the sleep drawn faint, so "fed after the nap" can be seen;
-   then what went in ("4 feeds · 250 ml in 2 bottles · 2 breastfeeds") and the night that
-   ended that morning ("Last night: 3 feeds").
-5. **That day's feeds**, nothing else; tapping one opens the edit sheet. A feed still running
+   then what went in ("250 ml in 2 bottles · 2 breastfeeds"). The count leads that line only
+   on a day of both kinds ("4 feeds · 250 ml in 2 bottles · 2 breastfeeds"): "3 feeds · 3
+   breastfeeds" said one number twice. While a feed runs the bar below says so, and the card's
+   head does not say "Feeding now" again (someone who may not log, with no bar, still reads it).
+4. **That day's feeds**, nothing else; tapping one opens the edit sheet. A feed still running
    says "now" on the right.
-6. **The week** against what is usual at her age, folded.
+5. **The week** against what is usual at her age, folded.
+6. **Now**, on today only, held just above the tab bar (`.bottom-action`): Breast | Bottle
+   side by side for the parent who breastfeeds (one word each: "Log a bottle" broke in two at
+   320 px), Log a bottle alone for everyone else. Both open Home's feed sheet over this
+   screen, already on the right half; nobody leaves the section to log. While a feed runs the
+   pair is the feed and **Done**: "• Left · 12 min", which opens the sheet (to switch sides),
+   and a dark ■ Done ("Done feeding" broke in two at 320 px with large text). A feed the list
+   does not show, begun before midnight or still waiting for a signal on this phone, reads
+   "Left · since 23:50" instead. "Saved" and its Undo show just above the pair. It is
+   `LanaNow` with `section="feed"`, so the taps, Undo and Recent are Home's own.
 
 What left the screen: the six folds of "Earlier this week" (each earlier day is a swipe away,
 as a whole screen), the "Last night" card (one line on the day's card), "Usual at this age"
@@ -869,24 +880,28 @@ sideways, so the audit's check reads zero, and the arrows do the same job; while
 is open the browser's own sideways "back" is switched off (`DaySwipe`), or Chrome would leave
 the app on the first swipe.
 
-From 12 months the Feeds section's fold has no "usually" hint, and the night's line shows only
-when a night feed was logged.
+From 12 months the Feeds section's fold has no "usually" hint.
 
-**Sleep** has the same frame: Feeds | Sleep, now (on today only), the day pager, the day's
-card, that day's sleeps, the week folded. What is its own:
+**Sleep** has the same frame: Feeds | Sleep, the day pager, the day's card, that day's
+sleeps, the week folded, and now held above the tab bar (on today only). What is its own:
 
-- **One timer.** Now is the big round button and, under "or it already happened", the three
-  latest clock times and **Other** (which opens the twelve and the box to type one). It is
-  Home's Sleep sheet drawn on the screen (`LanaNow` with `section="sleep"`), so it says and
-  does what Home's does: "Asleep now", "Woke up now" over "asleep 26 min", "Back to sleep"
-  after a night wake, "Up for the day" at night, "Still asleep" or when she woke for a sleep
-  from earlier, the warning when it lands on one already logged, Undo. Until now this screen
-  had a second timer (`QuickSleep`) with other words ("since 14:04" on the button, the time
-  behind a small "earlier?" chip).
+- **One timer, two places to start it.** The bar is a pair: **Asleep now** ("Back to sleep"
+  after a night wake) | **Earlier**; while she sleeps, **Woke up now** | **Earlier**. Now is
+  one tap, as on Home's Sleep row. Earlier opens Home's own Sleep sheet without its big round
+  button: the clock times already open, as on Home, and the box to type one, "Up for the day"
+  at night while she sleeps, "Still asleep" or when she woke, the warning
+  when it lands on one already logged, Undo. It is all `LanaNow` with `section="sleep"`: the
+  188 px round button is Home's Sleep sheet's alone. (24 November to 6 December the section
+  drew that whole sheet on the screen; before that it had a second timer, `QuickSleep`, with
+  other words.) Each pair in the bar sits side by side where both fit on one line and one over
+  the other where they do not (320 px in large text), as Meals' pair: a label never runs under
+  its neighbour and the screen never scrolls sideways.
 - **The day's card** is `SleepDay` without its title row: what she is doing or, on an earlier
-  day, when she got up; the bar with the day's feeds as thin pink marks; the sums; and the
-  night that ended that morning as one line ("Last night: 9 h 50 min · longest 5 h 5 min",
-  with the wake-ups when there were any).
+  day, when she got up, and while she sleeps the running time on the same head ("Nap since
+  13:26 · 1 h 4 min": the bar holds Woke up now, not the clock); the bar with the day's feeds
+  as thin pink marks; and one line of figures, the naps and the night that ended that morning
+  ("3 naps · last night 9 h 50 min"; on an earlier day "the night before"). What is usual is on
+  the week's fold, when she got up ends the bar's night, and the longest stretch is on Trends.
 
 What left the screen: the six folds of "Earlier this week", the "Last night" card (one line),
 the "Sleep today" label with "awake 17 min" beside it (the pager names the day, the headline
@@ -895,6 +910,24 @@ says "Up from a nap at 14:12"), "since 14:04" on the button (said once, on the c
 30 → 26 numbers, 107 → 85 words, 1.9 → 1.4 screens, 44 → 14 things to tap; asleep 10 → 7,
 32 → 26, 113 → 85, 1.9 → 1.4, 45 → 14; a family carer with large text 10 → 7, 30 → 26,
 107 → 85, 2.0 → 1.5. Phone checks pass. The same bend as Feeds: the swipe.
+
+**Log at the thumb** (Mido's pick from the design pass, 6 December: Feeds C and Sleep C with
+A's trims, and Meals follows). The logging of all three moved from under the switch to the
+bar above the tab bar, and the screens read the day from the top. What left: Breast | Bottle
+and the pink running card at the top of Feeds (the bar holds both; "since" is on the list's
+first row), the 188 px round button, "or it already happened" and the chips on Sleep (in
+Home's sheet, which Earlier opens), "asleep 37 min" under the button (on the card's head), and
+A's figures: "3 feeds" before "3 breastfeeds", the night's feeds, "of 2–3" naps, "up at" and
+"longest". The rules it bends, named: Sleep's "One timer" on the screen (24 November), the
+frame's order (Now second, under the switch), and the one bottom button (a pair). What it
+costs: the round button leaves the screen; a sleep from earlier takes one tap more (Earlier,
+a time, when she woke); on a short day the helper's button rests on the end of the week
+fold's hint, since the bar takes its old place. As Dana, before → after (blocks, numbers,
+words, screens): Feeds, Lana asleep 7, 13 → 11, 57 → 50, 1.1 → 1.0; a feed running 7, 15 →
+12, 68 → 56, 1.3 → 1.1; awake 7, 15 → 13, 65 → 58, 1.2 → 1.1. Sleep, asleep 7, 29 → 21,
+98 → 76, 1.6 → 1.2; awake 7, 28 → 21, 88 → 74, 1.5 → 1.2, and 15 → 12 things to tap. Meals
+7 → 8 blocks (the planned words and the bar are two places now), 7 numbers, 50 words. Luda
+reads the same. Phone checks pass at 390 and 320 px.
 
 ### Week by week (`/baby/weeks`)
 
@@ -1400,9 +1433,9 @@ Use these; extend one before adding a new one, and add any new one here.
 | Page header | `PageHeader` | The top of every screen | Title alone on its line; subtitle and any action on the line under it. The back arrow goes back to the screen the person came from in the app (`BackLink`, `lib/nav-history.ts`); `back` is only where it goes when the screen was opened from outside (a push, a link, a reload). A title says what the row that opened it says ("Doctor", "Vaccines"). |
 | List row | `.row` in a white `ul` | Any set of like things | First line what and when, second line muted detail, number on the right. |
 | Sheet | `Sheet` (`.sheet`) | Logging, editing, choosing | Opens from a tile, a row or the bottom button; Escape or a tap outside closes it; Save at the bottom says what is missing. |
-| Bottom button | `.bottom-action` around a `.btn-lg` | The screen's one main action | Last thing on the page; held just above the tab bar while the page scrolls; on a short screen it rests at the bottom by the thumb, not mid-screen (13 November: Milk, the nanny's Today). |
+| Bottom button | `.bottom-action` around a `.btn-lg`, or a pair of them | The screen's one main action; on Feeds, Sleep and Meals the logging (6 December): Breast \| Bottle, the running feed \| Done, Asleep now \| Earlier, Log it \| Something else | Last thing on the page; held just above the tab bar while the page scrolls; on a short screen it rests at the bottom by the thumb, not mid-screen (13 November: Milk, the nanny's Today). "Saved" and Undo show just above it; its sheets open over the screen. |
 | Log row | `.log-row` in `LanaNow` | The four things logged most; on This week's plan, today's meal that waits | Icon, name, how long ago and one detail; a round `.round-go` on the right, sized in rem so large text grows it; the row opens its sheet. Solid ▶ and the dark ■ (`.round-go-stop`) act at once; a soft ＋ (`.round-go-open`) opens the sheet. On the plan a solid ＋ saves the planned meal in one tap. Tint = the feature. |
-| Big timer | `.big-timer` | Start or end something now, in a timer sheet and the Sleep section | One per sheet, 188 px round, tinted; clock times for "it already happened" under a `.divider-label`. There is one Sleep timer (`LanaNow`'s): Home draws it in the sheet, the Sleep section on the screen. |
+| Big timer | `.big-timer` | Start or end something now, in a timer sheet | One per sheet, 188 px round, tinted; clock times for "it already happened" under a `.divider-label`. There is one Sleep timer (`LanaNow`'s), in Home's Sleep sheet; the Sleep section starts and stops it from its bar, and its Earlier opens the sheet without the round button. |
 | Segmented control | `.segmented` | Two ways of the same entry (Breast / Bottle); two sections that are one place (`SectionSwitch`: Feeds / Sleep; `FeedingSwitch`: Milk / Meals) | Two or three words; the chosen one raised. Made of links when it changes the page. |
 | Pager | `Pager` (`DayPager` for days), `DaySwipe`, `lib/day-nav.ts`, `stretchNav` in `lib/leaps.ts` | One of a row of screens: the day a section shows, the stretch Week by week shows, the day on the child's Today tab, the chart Trends shows | A name over a smaller line between two arrows; a swipe does the same; the arrow at either end is faint and does nothing (the child's Today tab has no first day). Which one is in the address (`?day=`, `?stretch=`, `?d=`, `?chart=`); the one the screen opens on has none. A step replaces the address, so the header's Back leaves the screen in one tap. |
 | Day bar | `DayBar` (draws with `SleepBar`) | One day from midnight to midnight on a section | Sleep and feeds on one bar; `lead` says which the screen is about and draws the other faint. No numbers on it: the times are in the list. Not on Home. |

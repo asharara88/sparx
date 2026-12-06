@@ -25,14 +25,14 @@ export const dynamic = "force-dynamic";
 
 /**
  * Feeds, one day at a time (DESIGN.md, "The Sleep and Feeds sections"; redrawn 24 November).
- * Under the title, Feeds | Sleep crosses to the other section. Then, on today, the two
- * buttons that open Home's feed sheet over this screen, or the feed that is running with its
- * stop. Then the day: a pager ("Today, Tue 24 Nov", arrows, a swipe), the day's card (when the
- * next is due on today, the day's bar with the feeds over the sleep, what went in, the night
- * before) and that day's feeds to fix or delete. Last, the week against what is usual at her
- * age. A day before today has no buttons: it is for reading and fixing.
- * From 12 months there is no usual number of feeds (lib/norms): no "usually" hint, the night
- * only when a night feed was logged, and the week only when feeds were logged. With a saved
+ * Under the title, Feeds | Sleep crosses to the other section. Then the day: a pager ("Today,
+ * Tue 24 Nov", arrows, a swipe), the day's card (when the next is due on today, the day's bar
+ * with the feeds over the sleep, what went in, the count only on a day with both kinds) and
+ * that day's feeds to fix or delete; then the week against what is usual at her age. Last, on
+ * today, held above the tab bar (6 December): Breast | Bottle, which open Home's feed sheet
+ * over this screen, or the running feed ("Left · 12 min", which opens the sheet) | Done. A
+ * day before today has no buttons: it is for reading and fixing.
+ * From 12 months there is no usual number of feeds (lib/norms): no "usually" hint, and the week only when feeds were logged. With a saved
  * day (lib/day.ts) today's card follows it: the next feed again for a family that keeps the
  * clock, "Milk today" where milk is a drink.
  */
@@ -65,8 +65,6 @@ export default async function FeedPage({ searchParams }: { searchParams: Promise
   const feeds = entries.filter((e) => e.type_id === feedType.id);
   const stats = ((statsData as { days?: DayStats[] } | null)?.days ?? []) as DayStats[];
   const days = stats.filter((d) => d.day < today);
-  // The night that ended on the morning of the day shown.
-  const nightBefore = stats.find((d) => d.day === addDays(nav.day, -1));
   const usual = summary.subject.birth_date ? normsForAge(ageDays(summary.subject.birth_date, today)).feeds : null;
   const toddler = stageFor(summary.subject.birth_date, Date.now(), tz).toddler;
   // From 12 months a kind the family does not log reads as nothing, not as a row of zeros (R8).
@@ -83,11 +81,11 @@ export default async function FeedPage({ searchParams }: { searchParams: Promise
   const [dayFrom, dayTo] = [Date.parse(range.from), Date.parse(range.to)];
   const dayFeeds = feeds.filter((e) => Date.parse(e.occurred_at) >= dayFrom && Date.parse(e.occurred_at) < dayTo).sort((x, y) => Date.parse(y.occurred_at) - Date.parse(x.occurred_at));
   const nowIso = new Date(now).toISOString();
-  const nightFeeds = nightBefore && (nightBefore.night_feeds > 0 || (nightBefore.night_sleep_min > 0 && !toddler)) ? nightBefore.night_feeds : null;
   const sectionDay: SectionDay = {
     bar: <DayBar entries={all} day={nav.day} timezone={tz} nowIso={nowIso} night={nightWindow(summary.subject.settings)} lead="feeds" />,
     count: !toddler,
-    night: nightFeeds == null ? null : `${nav.isToday ? "Last night" : "The night before"}: ${nightFeeds} ${nightFeeds === 1 ? "feed" : "feeds"}`,
+    // The bar below says a running feed; someone who may not log still reads "Feeding now".
+    quiet: canAdd && nav.isToday,
   };
   // The milk the bottle sheet starts on, by Home's rule (lib/milk-take.ts, X10).
   const milkStash = milkData as MilkData | RpcError | null;
@@ -99,9 +97,6 @@ export default async function FeedPage({ searchParams }: { searchParams: Promise
     <div className="flex flex-col gap-4">
       <PageHeader back="/" title="Feeds" />
       <SectionSwitch current="feed" day={nav.day} today={today} />
-      {canAdd && nav.isToday && (
-        <LanaNow section="feed" subject={summary.subject} types={summary.types} ongoing={summary.ongoing} recent={entries} timezone={tz} clockIso={nowIso} defaultMilk={firstMilk} lastFeedMethod={(summary.last["lana.feed"]?.payload?.method as string | undefined) ?? null} />
-      )}
       <DayPager base="/baby/feed" nav={nav} today={today} />
       {nav.isToday ? (
         <FeedDay summary={summary} entries={entries} dayStartMs={dayFrom} dayEndMs={dayTo} timezone={tz} nowIso={nowIso} today={today} plan={{ feedCard, milk }} section={sectionDay} />
@@ -132,6 +127,10 @@ export default async function FeedPage({ searchParams }: { searchParams: Promise
             })}
           </ul>
         </Fold>
+      )}
+      {/* Logging, held above the tab bar (6 December): the last thing on the page. */}
+      {canAdd && nav.isToday && (
+        <LanaNow section="feed" subject={summary.subject} types={summary.types} ongoing={summary.ongoing} recent={entries} timezone={tz} clockIso={nowIso} defaultMilk={firstMilk} lastFeedMethod={(summary.last["lana.feed"]?.payload?.method as string | undefined) ?? null} />
       )}
     </div>
   );

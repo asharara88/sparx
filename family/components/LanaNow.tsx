@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation";
 import type { EntryRow, EntryType, OngoingEntry, Subject } from "@/lib/types";
 import { useMe } from "@/lib/me-context";
 import { can } from "@/lib/types";
-import { fmtDuration, fmtTime, minutesBetween } from "@/lib/time";
+import { fmtDuration, fmtTime, minutesBetween, ymdInZone } from "@/lib/time";
 import { supabaseBrowser } from "@/lib/supabase/client";
 import { endOrQueue, mergeOngoing, mergeRecent, newClientId, onQueueChange, QUEUED_ID_PREFIX, readQueueFor, releaseConfirmed, sendOrQueue, type QueuedOp, type RecentEntry } from "@/lib/offline";
 import { EntrySheet } from "./EntrySheet";
@@ -84,11 +84,13 @@ export function LanaNow({
   lastPumpAt?: string | null;
   /** Home's "Tell me" bar, at the bottom of the log card. */
   tell?: React.ReactNode;
-  /** On a section (24 November), in place of Home's rows. "feed": the two buttons, or the feed
-   *  that is running. "sleep": the Sleep timer itself, on the screen. "meal" (30 November, the
-   *  Meals screen): one button. "plan" (2 December, "This week's plan"): the screen's own rows
-   *  (`plan`). The sheet, the taps, Undo and Recent are Home's own, so logging
-   *  there works as it does on Home and nobody leaves the section to log. */
+  /** On a section (24 November), in place of Home's rows. "feed", "sleep" and "meal" are a bar
+   *  held above the tab bar (`.bottom-action`, 6 December, "Log at the thumb"): "feed" the two
+   *  buttons, or the running feed and Done; "sleep" Asleep now (Woke up now) and Earlier, which
+   *  opens the Sleep sheet without its big button; "meal" (30 November, the Meals screen) Log a
+   *  meal, or Log it and Something else. "plan" (2 December, "This week's plan"): the screen's
+   *  own rows (`plan`). The sheet, the taps, Undo and Recent are Home's own, so logging there
+   *  works as it does on Home and nobody leaves the section to log. */
   section?: "feed" | "sleep" | "meal" | "plan" | null;
   /** On Meals (`section="meal"`), the planned meal that waits (lib/food/plan.ts `prefill`): **Log it**
    *  stands in place of **Log a meal**, and **Something else** beside it when `other`. Log it saves
@@ -451,12 +453,19 @@ export function LanaNow({
   const feedSide = state.kind === "feeding" && (state.side === "Left" || state.side === "Right") ? state.side : null;
 
   // The Sleep timer's whole body: the big now button, then "or it already happened" with the
-  // clock times. Home draws it in the Sleep sheet; the Sleep section draws it on the screen
-  // (24 November: the section had its own timer with other words; now there is one).
-  const sleepBody = (onScreen: boolean) => (
+  // clock times. Home draws it in the Sleep sheet. The Sleep section holds Now in the bar above
+  // the tab bar (6 December), so its "Earlier" opens the same sheet without the big button
+  // (`big` false): "Up for the day" at night, then the times.
+  const upForDay = !!sleepEntry && isNight && !isEarlier(when);
+  const sleepBody = (onScreen: boolean, big = true) => (
     <>
+      {!big && upForDay && sleepEntry && (
+        <button type="button" className="btn" disabled={off} onClick={() => run("Up for the day.", () => end(sleepEntry))}>
+          <Icon name="sun" size={18} /> Up for the day
+        </button>
+      )}
       {/* Now: one big button. Earlier: the time she fell asleep (or woke), then when she woke. */}
-      {!isEarlier(when) && (
+      {big && !isEarlier(when) && (
         <div className="flex flex-col items-center gap-2 py-1">
           <button type="button" className="big-timer tint-sleep" disabled={off} onClick={() => (sleepEntry ? wake(sleepEntry) : startSleep())}>
             <Icon name={sleepEntry ? "sun" : "zzz"} size={30} />
@@ -470,7 +479,7 @@ export function LanaNow({
           )}
         </div>
       )}
-      <p className="divider-label">{isEarlier(when) ? "It already happened" : "or it already happened"}</p>
+      <p className="divider-label">{isEarlier(when) || !(big || upForDay) ? "It already happened" : "or it already happened"}</p>
       <WhenChips label={sleepEntry ? "Woke up" : "Fell asleep"} value={when} onChange={(w) => { setWhen(w); setClash(null); }} onValid={(ok) => setWhenBad(!ok)} timezone={timezone} disabled={busy} defaultOpen nowChip="whenEarlier" short={onScreen} />
       {isEarlier(when) &&
         (sleepEntry ? (
@@ -521,8 +530,15 @@ export function LanaNow({
     </>
   );
 
+  // Feeds, Sleep and Meals hold their logging in a bar above the tab bar (6 December, "Log at the
+  // thumb"): the screen reads the day from the top, and the action sits where the thumb is.
+  // "Saved" and Undo show just above the buttons. The sheets open over the screen as on Home.
+  const held = section === "feed" || section === "sleep" || section === "meal";
+  // A running feed the day's list does not show (begun before midnight, or still on this phone)
+  // says when it began on the bar; otherwise the list's row says it, and the bar the running time.
+  const feedListed = !!feedEntry && !feedEntry.id.startsWith(QUEUED_ID_PREFIX) && ymdInZone(new Date(feedEntry.occurred_at), timezone) === ymdInZone(now, timezone);
   return (
-    <section className="flex flex-col gap-3" aria-live="polite">
+    <section className={held ? "bottom-action flex flex-col gap-2" : "flex flex-col gap-3"} aria-live="polite">
       {msg && (
         <div role="status" className="notice notice-ok flex items-center gap-3 text-sm">
           {tick != null && <SavedTick key={tick} />}
@@ -540,26 +556,47 @@ export function LanaNow({
           sleep timer, the dark ■ stops a timer); a soft ＋ opens the row's sheet. Full-width
           rows, so the line under each name fits instead of being cut to "2 h 41 min ago · 13…". */}
       {section === "feed" && feedEntry && (
-        <div className="card tint-feed flex flex-col gap-3" role="group" aria-label="Feeding now">
-          <button type="button" className="now-open" onClick={() => openSheet("feed")} disabled={!canAdd} aria-label={`${feedSub} · ${elapsed(feedEntry.occurred_at)}, since ${fmtTime(feedEntry.occurred_at, timezone)}. Open the feed sheet`}>
-            <span className="flex items-baseline justify-between gap-2">
-              <span className="text-[0.95rem] font-bold">
-                <span className="live-dot" aria-hidden="true" />
-                Feeding{feedSide ? `, ${feedSide.toLowerCase()}` : ""}
-              </span>
-              <span className="text-[0.95rem] opacity-80">since {fmtTime(feedEntry.occurred_at, timezone)}</span>
+        // While a feed runs: the side and the running time (or since when, when the list does not
+        // show it), which opens the sheet to switch sides, and Done ("Done feeding" broke in two at
+        // 320 px in large text). Side by side where both fit on one line, one over the other where
+        // they do not ("Right · since 23:50" at 320 px in large text), as Meals' pair: never a label
+        // under its neighbour.
+        <div className="flex flex-wrap gap-2" role="group" aria-label="Feeding now">
+          <button type="button" className="btn btn-lg tint-feed flex-[2_1_auto] whitespace-nowrap" onClick={() => openSheet("feed")} disabled={!canAdd} aria-label={`${feedSub} · ${feedListed ? elapsed(feedEntry.occurred_at) : `since ${fmtTime(feedEntry.occurred_at, timezone)}`}. Open the feed sheet`}>
+            {/* The button's own gap spaces the dot: its margin would double it. */}
+            <span className="live-dot" style={{ marginInlineEnd: 0 }} aria-hidden="true" />
+            <span className="tabular-nums">
+              {feedSide ?? "Feeding"} · {feedListed ? elapsed(feedEntry.occurred_at) : `since ${fmtTime(feedEntry.occurred_at, timezone)}`}
             </span>
-            <span className="font-[family-name:var(--font-display)] text-[2.4rem] font-semibold leading-[1.05] tabular-nums">{elapsed(feedEntry.occurred_at)}</span>
           </button>
-          <button type="button" className="btn btn-lg btn-stop" onClick={() => finishFeed(feedEntry)} disabled={!canAdd}>
+          <button type="button" className="btn btn-lg btn-stop flex-[1_1_auto] whitespace-nowrap" onClick={() => finishFeed(feedEntry)} disabled={!canAdd}>
             <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true">
               <rect x="6.5" y="6.5" width="11" height="11" rx="2" fill="currentColor" />
             </svg>
-            Done feeding
+            Done
           </button>
         </div>
       )}
-      {section === "sleep" && <div className="flex flex-col gap-3">{sleepBody(true)}</div>}
+      {section === "sleep" && (
+        // Now in one tap, as Home's Sleep row; Earlier opens Home's Sleep sheet without its big
+        // button (a sleep from earlier, "Up for the day" at night). The card above runs the clock.
+        // Side by side where both fit, one over the other where they do not ("Woke up now" at
+        // 320 px in large text), as Meals' pair: the screen never scrolls sideways.
+        <div className="flex flex-wrap gap-2" role="group" aria-label="Log a sleep">
+          {sleepEntry ? (
+            <button type="button" className="btn btn-lg btn-stop flex-[2_1_auto] whitespace-nowrap" disabled={busy || !canAdd} onClick={() => wake(sleepEntry)}>
+              <Icon name="sun" size={20} /> Woke up now
+            </button>
+          ) : (
+            <button type="button" className="btn btn-lg tint-sleep flex-[2_1_auto] whitespace-nowrap" disabled={busy || !canAdd} onClick={() => startSleep()}>
+              <Icon name="zzz" size={20} /> {nightWake ? "Back to sleep" : "Asleep now"}
+            </button>
+          )}
+          <button type="button" className="btn btn-lg flex-[1_1_auto] whitespace-nowrap" disabled={!canAdd} onClick={() => openSheet("sleep")}>
+            Earlier
+          </button>
+        </div>
+      )}
       {section === "meal" && mealType && !planned && (
         <button type="button" className="btn btn-primary btn-lg" disabled={!canAdd} onClick={() => openSheet("meal")}>
           Log a meal
@@ -766,7 +803,7 @@ export function LanaNow({
       )}
       {sheet === "sleep" && (
         <BaseSheet title="Sleep" onClose={closeSheet}>
-          {sleepBody(false)}
+          {sleepBody(false, section !== "sleep")}
           <RecentList title="Recent sleeps" items={recentOf(sleepType?.id)} timezone={timezone} describe={sleepWords} onOpen={(e) => { closeSheet(); setEditing(e); }} />
         </BaseSheet>
       )}

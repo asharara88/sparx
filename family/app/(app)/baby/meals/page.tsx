@@ -25,13 +25,13 @@ const UNREAD: FoodLog = { foods: [], allergens: [], reactions: [], meals: 0, com
  * 1 December: "refine and polish the meal section ... and feature to plan").
  * The frame is the Feeds section's. Under the title, Milk | Meals crosses to the stash (only
  * where milk has a place: a home whose day says no milk is stored has Meals alone). Then, on
- * today, one block: the first meal a parent planned for today that is not logged yet, in plain
- * words under "Planned today", with Log it and Something else (LanaNow's, so the save, Undo and
- * the no-signal queue are Home's own); with nothing planned, or all of it logged, the one
- * button, Log a meal. Someone who may not add reads the planned words and has no button. Then
- * the day: the pager, today's card (how many, the week's new foods and allergens, the last
- * reaction) and that day's meals, each led by its food, to fix or delete. Last, the doors: her
- * foods and the week's plan.
+ * today, the first meal a parent planned for today that is not logged yet, in plain words
+ * under "Planned today". Then the day: the pager, today's card (how many, the week's new foods and allergens, the last
+ * reaction) and that day's meals, each led by its food, to fix or delete; the doors: her foods
+ * and the week's plan. Last, held above the tab bar (6 December, as on Feeds and Sleep): Log it
+ * and Something else for the planned meal, or the one button, Log a meal (LanaNow's, so the
+ * save, Undo and the no-signal queue are Home's own). Someone who may not add reads the planned
+ * words and has no button.
  * A day before today is its meals alone: the card's lists are the week's as it stands now.
  * Who gets in is lib/server/meals.ts `mealsGate`, shared with the screens behind the doors: a
  * child who does not eat yet has no Meals and the address goes to Milk; so does a home with
@@ -69,24 +69,17 @@ export default async function MealsPage({ searchParams }: { searchParams: Promis
     <div className="flex flex-col gap-4">
       <PageHeader title="Meals" large />
       {milk && <FeedingSwitch current="meals" />}
-      {/* One block to a person: the planned words and their two buttons (or the one button). The
-          log keeps its place in it whatever is planned, so "Carrot saved." and its Undo are still
-          there when the block changes under them. */}
-      {nav.isToday && mealType && (canAdd || next) && (
-        <div data-block className="flex flex-col gap-2">
-          {next && (
-            <div key="planned" className="flex flex-col gap-1 px-1">
-              <h2 className="section-title px-0">Planned today</h2>
-              <p className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                <span className="min-w-0 text-lg font-semibold">{plannedWords(next, stage.toddler)}</span>
-                {/* On record means ever: also after the food was logged again with no reaction. Log it then opens the sheet. */}
-                {onRecord && <span className="pill pill-warn">{reactionWord(onRecord.reaction)} on record</span>}
-              </p>
-            </div>
-          )}
-          {canAdd && (
-            <LanaNow key="log" section="meal" planned={next ? { ...prefill(next, log ?? UNREAD, recipe, holdIt), other: true } : undefined} subject={summary.subject} types={summary.types} ongoing={summary.ongoing} recent={entries} timezone={tz} clockIso={new Date(now).toISOString()} defaultMilk={null} lastFeedMethod={null} />
-          )}
+      {/* What is planned for today, in words, at the top: the day's next meal, one block (its label
+          and its food). Logging it is held above the tab bar (6 December, "Log at the thumb", as on
+          Feeds and Sleep). */}
+      {nav.isToday && mealType && next && (
+        <div key="planned" data-block className="flex flex-col gap-1 px-1">
+          <h2 className="section-title px-0">Planned today</h2>
+          <p className="flex flex-wrap items-center gap-x-2 gap-y-1">
+            <span className="min-w-0 text-lg font-semibold">{plannedWords(next, stage.toddler)}</span>
+            {/* On record means ever: also after the food was logged again with no reaction. Log it then opens the sheet. */}
+            {onRecord && <span className="pill pill-warn">{reactionWord(onRecord.reaction)} on record</span>}
+          </p>
         </div>
       )}
       <DayPager base="/baby/meals" nav={nav} today={today} />
@@ -98,6 +91,11 @@ export default async function MealsPage({ searchParams }: { searchParams: Promis
         !nav.isToday && <p className="muted px-1 text-sm">None logged that day.</p>
       )}
       {mealType && <MealDoors name={summary.subject.name} planned={Array.from({ length: PLAN_DAYS }, (_, i) => addDays(today, i)).filter((d) => plan.days[d]?.length).length} />}
+      {/* The last thing on the page whatever is planned, so "Carrot saved." and its Undo stay when
+          the planned words above change under them: Log it | Something else, or Log a meal. */}
+      {nav.isToday && mealType && canAdd && (
+        <LanaNow key="log" section="meal" planned={next ? { ...prefill(next, log ?? UNREAD, recipe, holdIt), other: true } : undefined} subject={summary.subject} types={summary.types} ongoing={summary.ongoing} recent={entries} timezone={tz} clockIso={new Date(now).toISOString()} defaultMilk={null} lastFeedMethod={null} />
+      )}
     </div>
   );
 }

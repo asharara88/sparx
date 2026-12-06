@@ -23,13 +23,13 @@ export const dynamic = "force-dynamic";
 
 /**
  * Sleep, one day at a time (DESIGN.md, "The Sleep and Feeds sections"; redrawn 24 November,
- * the same frame as Feeds). Under the title, Feeds | Sleep crosses to the other section. Then,
- * on today, the Sleep timer: the big round button and "or it already happened" with the
- * latest times, which is Home's own timer drawn on the screen (until now this screen had a
- * second one, with other words). Then the day: the pager, the day's card (what she is doing
- * or when she got up, the bar with the feeds as thin marks, the sums, the night before) and
- * that day's sleeps to fix or delete. Last, the week's naps and nights against what is usual.
- * A day before today has no timer: it is for reading and fixing.
+ * the same frame as Feeds). Under the title, Feeds | Sleep crosses to the other section. Then
+ * the day: the pager, the day's card (what she is doing, with the running time while she
+ * sleeps, or when she got up; the bar with the feeds as thin marks; "3 naps · last night
+ * 9 h 50 min") and that day's sleeps to fix or delete; then the week's naps and nights against
+ * what is usual. Last, on today, held above the tab bar (6 December): Asleep now (or Woke up
+ * now) | Earlier, which opens Home's Sleep sheet without its big button. A day before today
+ * has no buttons: it is for reading and fixing.
  * From 12 months, once a parent has said how many naps a day ("{Name}'s day", lib/day.ts),
  * the usual naps are that answer and not the age's.
  */
@@ -72,20 +72,16 @@ export default async function SleepPage({ searchParams }: { searchParams: Promis
   // A sleep belongs to the day it began on, as the lists here always had it.
   const daySleeps = sleeps.filter((e) => Date.parse(e.occurred_at) >= dayFrom && Date.parse(e.occurred_at) < dayTo).sort((x, y) => Date.parse(y.occurred_at) - Date.parse(x.occurred_at));
   const nowIso = new Date(now).toISOString();
-  const night =
-    nightBefore && nightBefore.night_sleep_min > 0
-      ? `${nav.isToday ? "Last night" : "The night before"}: ${fmtDuration(nightBefore.night_sleep_min)} · longest ${fmtDuration(nightBefore.longest_stretch_min)}${nightBefore.night_wakes > 0 ? ` · ${nightBefore.night_wakes} ${nightBefore.night_wakes === 1 ? "wake-up" : "wake-ups"}` : ""}`
-      : null;
+  // The night that ended that morning, as its length alone: the card's one line says it after the naps
+  // ("3 naps · last night 9 h 50 min"). The longest stretch is on Trends (6 December).
+  const nightMin = nightBefore && nightBefore.night_sleep_min > 0 ? nightBefore.night_sleep_min : null;
 
   return (
     <div className="flex flex-col gap-4">
       <PageHeader back="/" title="Sleep" />
       <SectionSwitch current="sleep" day={nav.day} today={today} />
-      {can(me, "lana", "add") && nav.isToday && (
-        <LanaNow section="sleep" subject={summary.subject} types={summary.types} ongoing={summary.ongoing} recent={entries} timezone={tz} clockIso={nowIso} defaultMilk={null} lastFeedMethod={null} />
-      )}
       <DayPager base="/baby/sleep" nav={nav} today={today} />
-      <SleepDay entries={entries} day={nav.day} timezone={tz} nowIso={nav.isToday ? nowIso : undefined} night={nightWindow(summary.subject.settings)} usualNaps={usualNaps} section={{ night }} />
+      <SleepDay entries={entries} day={nav.day} timezone={tz} nowIso={nav.isToday ? nowIso : undefined} night={nightWindow(summary.subject.settings)} usualNaps={usualNaps} section={{ nightMin }} />
       {daySleeps.length > 0 ? (
         <EntryList entries={daySleeps} types={summary.types} timezone={tz} canEdit={can(me, "lana", "edit")} canDelete={can(me, "lana", "delete")} running={summary.ongoing.map((e) => e.id)} />
       ) : (
@@ -105,6 +101,10 @@ export default async function SleepPage({ searchParams }: { searchParams: Promis
             ))}
           </ul>
         </Fold>
+      )}
+      {/* Now, held above the tab bar (6 December): Asleep now or Woke up now, and Earlier. */}
+      {can(me, "lana", "add") && nav.isToday && (
+        <LanaNow section="sleep" subject={summary.subject} types={summary.types} ongoing={summary.ongoing} recent={entries} timezone={tz} clockIso={nowIso} defaultMilk={null} lastFeedMethod={null} />
       )}
     </div>
   );
