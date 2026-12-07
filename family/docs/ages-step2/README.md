@@ -29,7 +29,8 @@ and Story from the month a family joined.
 - **The Meals work took migration 7075 and touches `MealForm`** (3 December: her foods, the
   week's plan and Log it; `DESIGN.md`, "Feeding"). Its migration is
   `20261010007075_meal_plan.sql` (`subject_meal_plan_save`, one function, no table), so 7100 is
-  still PR B's. It edits `MealForm` in `LanaNow.tsx` in one place only: the food chips over the
+  still PR B's; so it is after `20261010007095_meal_plan_read.sql` (6 December: the plan's
+  save refuses a day changed since it was read). It edits `MealForm` in `LanaNow.tsx` in one place only: the food chips over the
   box, and the rule that the box takes focus by itself only when there are no chips. Its spec
   (section 1, "When a meal has no food"; it stayed in the building session's scratch folder)
   expects these four fallbacks, so either order of landing works; whoever lands second adds

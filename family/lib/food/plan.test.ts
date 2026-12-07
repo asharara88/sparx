@@ -5,7 +5,7 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { calendarMeals, changedDays, ideaDays, ideaOnto, logsRow, MEAL_WORDS, mayAdd, nextPlanned, PLAN_BABY_ROWS_MAX, PLAN_MEALS_MAX, planDone, planDoneDay, plannedNew, plannedWords, planRows, planWeek, prefill, readPlan, rowMeals, withMeal, type MealPlan, type PlanMeal, type PlanRecipe } from "./plan.ts";
+import { calendarMeals, changedDays, ideaDays, ideaOnto, logsRow, MEAL_WORDS, mayAdd, nextPlanned, PLAN_BABY_ROWS_MAX, PLAN_MEALS_MAX, planDone, planDoneDay, plannedNew, plannedWords, planRows, planWeek, prefill, readOf, readPlan, rowMeals, withMeal, type MealPlan, type PlanMeal, type PlanRecipe } from "./plan.ts";
 import { foodLog, type LogMeal } from "./log.ts";
 import { eatsNow, type MealRow } from "../food-day.ts";
 import { ageInDays, isToddler, stageFor, stageOf } from "../stage.ts";
@@ -387,6 +387,31 @@ test("a save from the plan screen, checked: a day the other parent changed since
   const sent = [{ food: "Oats" }, { food: "Rice", which: "Dinner" as const }];
   assert.deepEqual(rowMeals(planWeek(read({ [on(1)]: sent }), TODAY, 2, false)[1]), [{ food: "Rice", which: "Dinner" }, { food: "Oats" }], "read back with the worded meal first");
   assert.deepEqual(changedDays(read({ [on(1)]: sent }), TODAY, 2, false, { [on(1)]: rowMeals(planWeek({ v: 1, days: { [on(1)]: sent } }, TODAY, 2, false)[1]) }), {});
+});
+
+test("what a save says it read: each day as the child's row held it, untouched, and null for a day that held nothing", () => {
+  // As stored: a day the phone shows tidied (a recipe row hidden, meals in another order, a past
+  // day, a key with spaces) goes back exactly as the reading held it, for the database compares it so.
+  const days = {
+    [on(0)]: [{ food: "Carrot" }],
+    [on(1)]: [{ food: "Oats" }, { food: "Rice", which: "Dinner" }],
+    [on(2)]: [{ food: "Pear" }, { food: "Test mash", recipe: "test-mash" }],
+    [on(-1)]: [{ food: "Porridge" }],
+    [on(4)]: [],
+    [on(5)]: null,
+  };
+  const settings = { night_from: "19:00", meal_plan: { v: 1, days, saved_at: "2026-12-06T10:00:00Z" } };
+  assert.deepEqual(readOf(settings, [on(0), on(1), on(2), on(-1)]), { [on(0)]: days[on(0)], [on(1)]: days[on(1)], [on(2)]: days[on(2)], [on(-1)]: days[on(-1)] });
+  assert.equal(readOf(settings, [on(1)])[on(1)], days[on(1)], "the very value read, not a copy made from it");
+  assert.deepEqual(readOf(settings, [on(3), on(4), on(5)]), { [on(3)]: null, [on(4)]: [], [on(5)]: null }, "a day with no key is null; an empty list and a null are sent as they are");
+  assert.deepEqual(readOf(settings, new Set([on(0), on(0)])), { [on(0)]: days[on(0)] }, "each day once");
+  assert.deepEqual(readOf(settings, []), {});
+  // Anything malformed above the days reads as no plan: every day null, and nothing throws.
+  for (const bad of [null, undefined, "plan", 5, [], { meal_plan: null }, { meal_plan: [] }, { meal_plan: { v: 1 } }, { meal_plan: { v: 1, days: [] } }, { meal_plan: { v: 1, days: "x" } }]) {
+    assert.deepEqual(readOf(bad, [on(0), on(1)]), { [on(0)]: null, [on(1)]: null }, JSON.stringify(bad) ?? "undefined");
+  }
+  // A key only the prototype has is not a day.
+  assert.deepEqual(readOf({ meal_plan: { v: 1, days: {} } }, ["toString"]), { toString: null });
 });
 
 test("a save from the plan screen, checked: whatever a day holds, a page that drew it, or a save built on it, finds it unchanged", () => {

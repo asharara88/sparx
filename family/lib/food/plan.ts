@@ -216,6 +216,22 @@ export function changedDays(plan: MealPlan, today: string, perDay: number, toddl
   return changed;
 }
 
+/**
+ * The days a save says it read (subject_meal_plan_save's `p_read`, migration 7095): each date
+ * of `dates` as the child's `settings` held it in the phone's reading, untouched, or null for a
+ * day that held nothing. Untouched, because the database compares it with what it stores as it is
+ * stored: a day the phone tidied for its screen (`readPlan` drops what it cannot show) would read
+ * as changed. Anything malformed above the days reads as no plan: every day null.
+ */
+export function readOf(settings: unknown, dates: Iterable<string>): Record<string, unknown> {
+  const plan = settings && typeof settings === "object" && !Array.isArray(settings) ? (settings as Record<string, unknown>).meal_plan : null;
+  const days = plan && typeof plan === "object" && !Array.isArray(plan) ? (plan as Record<string, unknown>).days : null;
+  const stored = days && typeof days === "object" && !Array.isArray(days) ? (days as Record<string, unknown>) : {};
+  const read: Record<string, unknown> = {};
+  for (const date of dates) read[date] = Object.hasOwn(stored, date) ? stored[date] : null;
+  return read;
+}
+
 /** One meal proposed for an empty row (lib/food/guide.ts `fillWeek`): the day and row it would fill, and why ("new" to her log, an allergen "kept" in, or a food again). */
 export type Proposal = { date: string; row: number; meal: PlanMeal; tag: "new" | "kept" | null };
 

@@ -182,6 +182,9 @@ Done and live:
   day says no milk is stored has the tab too, opening on Meals (`feedingTab` in `lib/day.ts`).
   Since 3 December: "{Name}'s foods" (her log, as facts) and "This week's plan" (by a parent, by
   hand, on the child's row: `subject_meal_plan_save`, `…7075`), with Log it on Meals.
+  Since 6 December (`…7095`) a save says the days it read and the database refuses one that
+  changed since, with the row locked, so two parents never save over each other unseen; the
+  phone still reads the plan first, and both say "That day changed. Pick again."
   Since 4 December, **built and switched off**: the food guide by her age and her log, 23 meal
   ideas with how each is made, "Fill the week" (meals proposed for the empty rows, by rules, looked
   at before they are saved) and "To buy this week". No database change. It shows only when
@@ -342,7 +345,7 @@ do on its own.
 |---|---|
 | GitHub | Works. Branches, pull requests, merges, check statuses. |
 | Supabase GitHub integration | Works. This is how migrations reach the live database. |
-| Supabase connector (direct SQL) | Works again since 21 October (reconnected to the organisation that owns `home`): read-only checks of the live schema and data. Migrations still travel through the GitHub integration, never by hand. |
+| Supabase connector (direct SQL) | Read-only checks of the live schema and data when it works. It failed on 5 and 6 December (HTTP 404, then a sign-in that a running session does not pick up): reconnect it, then start a new session. Migrations still travel through the GitHub integration, never by hand. |
 | Vercel connector | Lists the team's projects, deployments, logs and the names of environment variables. Changing an environment variable is still done by a person in the dashboard. |
 | Browser control | Not available. Sessions run in a cloud container with no connection to anyone's browser. |
 
