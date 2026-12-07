@@ -77,7 +77,7 @@ export default function Welcome() {
 
         <Feature tint="guide" kicker="The helper" title="Just say it" flip visual={<Chat />}>
           <p>Type or speak the way you would to a person: &ldquo;120 ml bottle 20 min ago&rdquo;, &ldquo;wet diaper&rdquo;, &ldquo;she woke up at 6:40&rdquo;. The everyday ones are saved at once, with Undo.</p>
-          <p>Ask &ldquo;how did she sleep last night?&rdquo; or &ldquo;who&apos;s home on Thursday?&rdquo;. Every answer links to the entry it came from. In English, Arabic or Russian.</p>
+          <p>Ask &ldquo;how did she sleep last night?&rdquo; or &ldquo;who&apos;s home on Thursday?&rdquo;. Every answer links to the entry it came from. In multiple languages.</p>
         </Feature>
 
         <Feature
