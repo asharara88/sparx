@@ -1418,16 +1418,22 @@ before → after:
 ### The landing page (`/welcome`)
 
 What someone who is not in a home sees at elnunu.com (signed out, `/` goes there; deeper links
-still go to sign-in). It is the one page that is not a phone screen of the app: it explains,
-so it may scroll and run long, but it keeps the app's voice and tokens. One column on a phone,
-copy beside a phone picture from 840 px. Each feature block is: a tinted label, a title that
-says the benefit, at most two short paragraphs, one real screen. Two buttons only, the same
-two everywhere: "Start your family's home" and "Sign in".
+still go to sign-in). Since 7 December (Mido: "forget the design rules, they're limiting") it is
+exempt from this document and from the app's tokens: it has its own look in
+`app/welcome/welcome.css` (midnight, cream, coral and mint; Bricolage Grotesque headings; its
+own dark variant), scoped under `.welcome` so none of it reaches the app. Only the mark and the
+name are shared. Hero with three phones, a strip of facts, the features as a grid of cards (the
+four small ones swipe sideways on a phone), how it works with the three roles, what it keeps as
+the baby grows, privacy, and a closing band. Two buttons only, the same two everywhere: "Start
+your family's home" and "Sign in". Motion is CSS only and off under reduced motion;
+`components/Reveal` fades a block in as it scrolls into view.
 
-The pictures are real screens taken in screenshot mode on a made-up family (Mia, Sara, Omar),
-never the live family. Retake them when a screen they show changes: rename the demo family in
-a copy of the database, shift the demo day so it ends mid-afternoon, and match the server and
-browser clocks (`scripts/fake-clock.cjs`, Playwright's `clock.install`).
+The phone pictures are real screens taken in screenshot mode on a made-up family (Mia, Sara,
+Omar), never the live family. Retake them when a screen they show changes: rename the demo
+family in a copy of the database, shift the demo day so it ends mid-afternoon, and match the
+server and browser clocks (`scripts/fake-clock.cjs`, Playwright's `clock.install`). The
+backdrop (`hero-art.webp`) and the three role pictures (`role-*.webp`) are generated
+illustrations. The page still adds no health text (`docs/HEALTH_CLAIMS.md`).
 
 ## The parts to build with
 
