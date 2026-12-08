@@ -53,18 +53,18 @@ dark and night themes carry the same names.
 
 | Role | Token | Value | Use |
 |---|---|---|---|
-| Blush | `--bg` | `#FFF4F6` | The page. Warm, never grey. |
-| Plum | `--fg` | `#4B203F` | Text and titles. |
-| Rose | `--accent` | `#C2476A` | Primary buttons, the active tab, links. Rose does the work. |
-| Rose soft | `--accent-soft` | `#FBE1E8` | Tinted chips and notices. |
-| Apricot | `--apricot` | `#F29B78` | Decoration only. Never a button, never body text. |
-| Cocoa and ivory | `--brand`, `--mark-bg`, `--mark-fg` | `#6C381B`, `#F9EEE0` | The logo only. The app's screens keep the colours above. |
+| Ivory | `--bg` | `#F9EEE0` | The page. Warm, never grey. |
+| Dark cocoa | `--fg` | `#2F170A` | Text and titles. |
+| Cocoa | `--accent` | `#6C381B` | Primary buttons, the active tab, links. The logo's brown does the work. |
+| Cocoa soft | `--accent-soft` | `#F1DCC6` | Tinted chips and notices. |
+| Caramel | `--apricot` | `#C98A4E` | Decoration only. Never a button, never body text. |
 | Amber | `--warn` | `#9A5B00` | Needs a look. |
 | Brick | `--danger` | `#B8322F` | Stop, delete, call. |
 | Feature tints | `--feed`, `--sleep`, `--diaper`, `--meds`, `--milk`, `--pump`, `--house`, `--cal`, `--notes`, `--guide` | pastel, each with its own dark `-fg` | One per feature, so a card says what it is before it is read. How to use them: `DESIGN.md`. |
 
-Dark theme: deep plum ground (`#2A1526`), ivory text, a lighter rose accent. The night
-theme (3 am, and the hours the family sets) goes darker still, with apricot as the accent.
+Dark theme: dark cocoa ground (`#1C0E06`), ivory text, caramel as the accent. The night
+theme (3 am, and the hours the family sets) goes darker still. The app moved from blush, plum
+and rose to these colours on 8 December 2026, with the logo; the feature tints did not change.
 
 ## Type
 

@@ -13,7 +13,7 @@ const { chromium } = require("playwright");
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const art = JSON.parse(readFileSync(join(root, "lib/brand/art.json"), "utf8"));
 const { cocoa, ivory, bear, word } = art;
-const PAGE = "#fff4f6"; // the app's page colour: what a launch screen hands over to
+const PAGE = "#f9eee0"; // the app's page colour: what a launch screen hands over to
 
 const bearSvg = (fill, attrs = "") => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${bear.viewBox}" ${attrs}><path d="${bear.d}" fill="${fill}" fill-rule="evenodd"/></svg>`;
 const wordSvg = (fill, attrs = "") => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${word.viewBox}" ${attrs}><path d="${word.d}" fill="${fill}" fill-rule="evenodd"/></svg>`;

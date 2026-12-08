@@ -77,8 +77,8 @@ export default function Welcome() {
             </div>
             <div className="w-phones">
               <Phone className="w-phone-left" src="/welcome/day.webp" alt="Mia's day: sleep, breastfeeds, bottles and diapers in four tiles, and today's sleep on one bar" />
-              <Phone className="w-phone-right" src="/welcome/sleep.webp" alt="Sleep: one big button to say she woke up, and today's naps on a bar from midnight to midnight" />
-              <Phone className="w-phone-mid" src="/welcome/home.webp" alt="Home: Mia asleep for 26 minutes, today's wake-up, naps, feeds and diapers, and the four log buttons" priority />
+              <Phone className="w-phone-right" src="/welcome/sleep.webp" alt="Sleep: one big button to say she woke up, with a feed and a diaper button under it" />
+              <Phone className="w-phone-mid" src="/welcome/home.webp" alt="Home: Mia asleep for half an hour, today's naps, feeds and diapers, and the four log buttons" priority />
             </div>
           </div>
         </section>
@@ -113,7 +113,7 @@ export default function Welcome() {
                   <p>Tap to start a feed or a nap, tap again to stop. Forgot to press it? Say when it happened instead.</p>
                   <p>No signal in the nursery? It saves on the phone and sends itself later.</p>
                 </div>
-                <Peek src="/welcome/sleep.webp" alt="Sleep: one big button to say she woke up, today's naps on a bar, and last night's sleep" />
+                <Peek src="/welcome/sleep.webp" alt="Sleep: one big button to say she woke up, with a feed and a diaper button under it" />
               </Reveal>
 
               <Reveal className="w-card w-card-b w-card-dark" delay={80}>
@@ -146,7 +146,7 @@ export default function Welcome() {
                   <span className="w-tag">At 3 am</span>
                   <h3>One hand, in the dark.</h3>
                   <p>A dark, gentle screen and big buttons where your thumb already is. A simple mode with large text for grandparents.</p>
-                  <Peek src="/welcome/home-dark.webp" alt="Home in the night theme: dark, large text and the same four log buttons" />
+                  <Peek src="/welcome/home-dark.webp" alt="Home in the night theme: dark, with the same four log buttons" />
                 </Reveal>
               </div>
             </div>

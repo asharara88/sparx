@@ -99,7 +99,7 @@ Done and live:
   feeds, diapers), one alert (the guide's top tip among the candidates) and the log rows.
   Below the rows: sleep today, feeds today, food once she eats, pumping while it goes on.
   `/baby/dashboard` sends to `/#today`; Milk's Pumping row goes there too.
-- Branding as elnunu, plum and ivory, self-hosted fonts, icons and manifest.
+- Branding as elnunu: the teddy bear logo, cocoa and ivory across the app and the landing page since 8 December (`docs/BRAND.md`), self-hosted fonts, icons and manifest.
 - The full Lovable history, 5 June to 20 October, imported as real entries
   (migration `…3200` at the time; the data is in the project and its nightly
   backups, the file is now a stub). The family's earlier playground app can be closed.

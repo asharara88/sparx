@@ -36,7 +36,7 @@ From top to bottom, always in this order:
    the meals (30 November; the tab was "Milk", and was gone where no milk is stored). It opens
    on Milk, or on Meals where the child's day says no milk is stored (`feedingTab` in
    `lib/day.ts`), and both screens light it. Nothing else is fixed to the
-   screen but **the helper's button** (Mido, 12 November): round, plum, above the tab bar on the
+   screen but **the helper's button** (Mido, 12 November): round, dark cocoa, above the tab bar on the
    right, on every screen but Home (its "Tell me" is in the log card), the helper's own screen,
    the family chat and More (its helper rows come first). It opens the helper in a sheet over the
    screen; it steps aside while a sheet is open or the keyboard is up, and moves up clear of a
@@ -306,7 +306,7 @@ bottom bar as a grid of tiles.
    a bedtime window it is the plain "Awake for", never "if she napped since".
 3. **Today strip**: up to three counts in one white bar, one number over one word (3 naps ›
    · 4 feeds › · 3 diapers). "naps ›" opens the Sleep section and "feeds ›" the Feeds section:
-   they are links and are drawn as links (rose, with the arrow); diapers is plain. Until 24
+   they are links and are drawn as links (cocoa, with the arrow); diapers is plain. Until 24
    November the bar scrolled to the day's cards and the way to the two sections was below the
    first screen. The last of each is on the rows, so the strip gives the day's totals instead.
    When she woke is on the Sleep today card below; what is usual at her age ("of 3–4") is on
@@ -354,7 +354,7 @@ bottom bar as a grid of tiles.
    running feed's line is "Feeding, left": the card above has the running time (6 December;
    it read "Feeding, left · 12 min", the third place the feed was said). The
    button's look says what a tap does (24 November: one solid ▶ used to start sleep at once
-   and open a sheet for a feed): **solid rose ▶** starts the Sleep timer at once, the **dark
+   and open a sheet for a feed): **solid cocoa ▶** starts the Sleep timer at once, the **dark
    ■** stops a running timer at once, a **soft ＋** opens the row's sheet (Feed, Diaper, the
    fourth row). The Sleep row's line says so in words, "Asleep? Tap to start" and "Awake? Tap
    to stop"; someone who may not log reads "Last sleep 15 min" or "since 13:10" there

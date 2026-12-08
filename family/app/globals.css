@@ -12,18 +12,19 @@
    Ask screen's own very dark mode. Everything else reads these variables.
    ========================================================================== */
 :root {
-  /* elnunu: blush ground, rose does the work, plum reads, apricot is decoration. Every colour is a token. */
-  --bg: #fff4f6;
-  --fg: #4b203f;
-  --muted: #8a6a7e;
-  --card: #ffffff;
-  --card-2: #fbecf0;
-  --line: #f3dde4;
-  --accent: #c2476a;
-  --accent-soft: #fbe1e8;
-  --accent-fg: #ffffff;
-  --apricot: #f29b78;
-  --apricot-soft: #fde8dc;
+  /* elnunu, in the logo's colours since 8 December 2026: ivory ground, cocoa does the work, dark
+     cocoa reads, caramel is decoration. Every colour is a token. */
+  --bg: #f9eee0;
+  --fg: #2f170a;
+  --muted: #7a5d4a;
+  --card: #fffdf9;
+  --card-2: #f3e4d2;
+  --line: #ead8c4;
+  --accent: #6c381b;
+  --accent-soft: #f1dcc6;
+  --accent-fg: #fffaf3;
+  --apricot: #c98a4e;
+  --apricot-soft: #f6e3cc;
   --brand: #6c381b; --mark-bg: #6c381b; --mark-fg: #f9eee0;
   --night: #5a3f8a;
   --night-soft: #e6def7;
@@ -33,12 +34,12 @@
   --warn-soft: #fff0d6;
   --danger: #b8322f;
   --danger-soft: #fbe3e1;
-  --info-soft: #fbe1e8;
-  --shadow: 0 1px 2px rgba(75, 32, 63, 0.05), 0 6px 18px -8px rgba(194, 71, 106, 0.18);
-  /* One tint per feature, so a card says what it is before it is read: feed pink, sleep
+  --info-soft: #f1dcc6;
+  --shadow: 0 1px 2px rgba(47, 23, 10, 0.05), 0 6px 18px -8px rgba(108, 56, 27, 0.2);
+  /* One tint per feature, so a card says what it is before it is read: feed dusty rose, sleep
      lilac, nappy sky, medicine butter, milk mint, pumping peach, the house sage, calendar
      periwinkle, notes sand, the guide lavender. Each has its own dark text. */
-  --feed: #ffe1e7; --feed-fg: #8a2447;
+  --feed: #f7dcd7; --feed-fg: #7d2f2c;
   --sleep: #e6def7; --sleep-fg: #46307a;
   --diaper: #d8edf9; --diaper-fg: #1d5574;
   --meds: #fff0c2; --meds-fg: #6e4300;
@@ -49,9 +50,9 @@
   --cal: #dde8ff; --cal-fg: #2b4a8a;
   --notes: #f6ecd9; --notes-fg: #6b4a1a;
   --guide: #ece4f5; --guide-fg: #4f3a70;
-  /* The helper's round button and a log row's stop: plum by day; a dark disc with a light ring
+  /* The helper's round button and a log row's stop: dark cocoa by day; a dark disc with a light ring
      in the dark themes (--fg would turn them into bright ivory discs). */
-  --fab-bg: #4b203f; --fab-fg: #fff4f6; --fab-ring: transparent;
+  --fab-bg: #2f170a; --fab-fg: #f9eee0; --fab-ring: transparent;
   --radius: 18px;
   --radius-sm: 12px;
   --tabbar-h: 64px;
@@ -61,17 +62,17 @@
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="night"]) {
-    --bg: #2a1526;
-    --fg: #fff4ea;
-    --muted: #c3a7b8;
-    --card: #371f32;
-    --card-2: #42283c;
-    --line: #513346;
-    --accent: #f08aa6;
-    --accent-soft: #4f2d3a;
-    --accent-fg: #2a1526;
-    --apricot: #f29b78;
-    --apricot-soft: #4f2d3a;
+    --bg: #1c0e06;
+    --fg: #f9eee0;
+    --muted: #c9b29c;
+    --card: #2a160b;
+    --card-2: #351d10;
+    --line: #4a2c1a;
+    --accent: #e2b27a;
+    --accent-soft: #45291a;
+    --accent-fg: #1c0e06;
+    --apricot: #e2b27a;
+    --apricot-soft: #45291a;
     --brand: #f9eee0; --mark-bg: #f9eee0; --mark-fg: #6c381b;
     --night: #cdbdf0;
     --night-soft: #3a2d55;
@@ -81,9 +82,9 @@
     --warn-soft: #3f2e16;
     --danger: #ff8a85;
     --danger-soft: #4a2127;
-    --info-soft: #4f2d3a;
+    --info-soft: #45291a;
     --shadow: 0 1px 2px rgba(0, 0, 0, 0.4), 0 6px 20px rgba(0, 0, 0, 0.35);
-    --feed: #4d2436; --feed-fg: #ffd3dd;
+    --feed: #47241f; --feed-fg: #f5d0ca;
     --sleep: #3a2d55; --sleep-fg: #dcd0f7;
     --diaper: #213a4a; --diaper-fg: #c6e3f5;
     --meds: #4a3a14; --meds-fg: #ffe4a3;
@@ -94,22 +95,22 @@
     --cal: #24324d; --cal-fg: #c5d4f5;
     --notes: #3d3324; --notes-fg: #f1e3c2;
     --guide: #372c48; --guide-fg: #d9ccf0;
-    --fab-bg: #4f2d3a; --fab-fg: #f08aa6; --fab-ring: color-mix(in srgb, #f08aa6 55%, transparent);
+    --fab-bg: #45291a; --fab-fg: #e2b27a; --fab-ring: color-mix(in srgb, #e2b27a 55%, transparent);
     color-scheme: dark;
   }
 }
 html[data-theme="night"] {
-  --bg: #120810;
-  --fg: #f1e6e0;
-  --muted: #9d8594;
-  --card: #1c0f19;
-  --card-2: #241522;
-  --line: #301c2c;
-  --accent: #f2a98c;
-  --accent-soft: #3a2030;
-  --accent-fg: #120810;
-  --apricot: #f2a98c;
-  --apricot-soft: #3a2030;
+  --bg: #0e0704;
+  --fg: #eadccb;
+  --muted: #9a8574;
+  --card: #170c06;
+  --card-2: #1f120a;
+  --line: #2c1a10;
+  --accent: #d9a878;
+  --accent-soft: #2e1b10;
+  --accent-fg: #0e0704;
+  --apricot: #d9a878;
+  --apricot-soft: #2e1b10;
   --brand: #eadccb; --mark-bg: #eadccb; --mark-fg: #5a2e15;
   --night: #b9c6a8;
   --night-soft: #262b22;
@@ -119,9 +120,9 @@ html[data-theme="night"] {
   --warn-soft: #2a2010;
   --danger: #f08a85;
   --danger-soft: #2e1416;
-  --info-soft: #3a2030;
+  --info-soft: #2e1b10;
   --shadow: none;
-  --feed: #2a1420; --feed-fg: #f1c9d4;
+  --feed: #2a1512; --feed-fg: #ecc8c2;
   --sleep: #221a33; --sleep-fg: #d0c4ea;
   --diaper: #14232c; --diaper-fg: #b9d6e8;
   --meds: #2a2110; --meds-fg: #efd79b;
@@ -132,7 +133,7 @@ html[data-theme="night"] {
   --cal: #161f30; --cal-fg: #b8c7e8;
   --notes: #241e15; --notes-fg: #e3d5b5;
   --guide: #211a2b; --guide-fg: #cdbfe3;
-  --fab-bg: #3a2030; --fab-fg: #f2a98c; --fab-ring: color-mix(in srgb, #f2a98c 55%, transparent);
+  --fab-bg: #2e1b10; --fab-fg: #d9a878; --fab-ring: color-mix(in srgb, #d9a878 55%, transparent);
   color-scheme: dark;
 }
 
@@ -522,7 +523,7 @@ h2.section-title { letter-spacing: 0.06em; }
   display: flex;
   align-items: flex-end;
   justify-content: center;
-  background: rgba(43, 16, 36, 0.45);
+  background: rgba(28, 14, 6, 0.45);
 }
 .sheet {
   width: 100%;
@@ -1038,7 +1039,7 @@ main:has(.bottom-action) > div > .flex-col:has(> .bottom-action) { flex: 1 0 aut
 /* A long press on a tab or a button is a press, not a link preview or a text selection. */
 .tab, .btn, .chip, .round-go, .log-row, .icon-btn { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
 
-/* The helper from any screen (components/HelperFab): round, plum, above the tab bar on the
+/* The helper from any screen (components/HelperFab): round, dark cocoa, above the tab bar on the
    right, clear of the rose ＋ in the middle. Away while a sheet is open or the keyboard is up;
    moved up clear of a screen's bottom button (--fab-lift, set by the component); the page
    leaves room under its last row for it. */
