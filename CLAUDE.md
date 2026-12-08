@@ -113,12 +113,18 @@ says how) and, if the budget must rise, raise it there with the reason.
   (danakoubar@gmail.com) are admins and have signed in. Wafa, Luda and Lilly still have
   placeholder accounts that never signed in: they join through invite links from the
   Members screen (migration 5300), not through passwords.
-- Google sign-in is built (`components/GoogleButton.tsx`) but the Google provider was
-  still off in Supabase at the time of writing; the button says so in plain words until
-  it is on. Never enable Supabase's "OAuth Server" for this: that is a different feature.
-- Open on Mido's side: the Google provider switch; Supabase "Confirm email" is OFF (checked
-  6 November: accounts are confirmed the moment they are made), so linking by e-mail is not
-  yet protected; the "often" cron needs Vercel Pro; the assistant eval has never run
+- Google sign-in is built (`components/GoogleButton.tsx`); the button says in plain words
+  when the provider is off in Supabase. It was off on 24 October; on 7 December live had one
+  Google identity, so it has been on since: a person checks. Never enable Supabase's "OAuth
+  Server" for this: that is a different feature.
+- Open on Mido's side: Supabase "Confirm email" is OFF (checked 6 November: accounts are
+  confirmed the moment they are made). Since migration 7097 joining a home is by invite link
+  only and an e-mail on a member row links nothing. What is left to a stranger is registering
+  someone's address first, with a password, and sharing that account once the real person
+  signs in. So the order of the switches is custom SMTP, then "Confirm email" ON, then the
+  Google provider, all before other families join; leave Google off until then. ON narrows
+  this and does not close it: `family/docs/HANDOVER.md`, "Confirm e-mail", says what is left.
+  Also open: the "often" cron needs Vercel Pro; the assistant eval has never run
   against the live app; Codex automatic reviews still on; no monthly spend limit known on
   the Anthropic key. The helper suggests memories from chats (migration 5600, on by default
   at Mido's ask; one small model call per chat read; `ASSISTANT_REMEMBER=0` on Vercel turns

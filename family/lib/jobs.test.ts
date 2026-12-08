@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { allWell, missingFor, runJob } from "./jobs.ts";
+import { allWell, JOBS, missingFor, runJob, runJobs, type JobOutcome } from "./jobs.ts";
 
 const service = { SUPABASE_SERVICE_ROLE_KEY: "k" };
 const pushes = {
@@ -72,4 +72,121 @@ test("allWell: one failed job marks the run; a job not configured does not", asy
   });
   assert.equal(allWell([ok, skipped]), true);
   assert.equal(allWell([ok, skipped, failed]), false);
+});
+
+test("runJobs: the backup runs first and the pushes last, each recorded before the next starts", async () => {
+  assert.deepEqual([...JOBS], ["backup", "cleanups", "timers", "pushes"]);
+  const log: string[] = [];
+  const job = (name: string) => async () => {
+    log.push(`run ${name}`);
+    return { report: {} };
+  };
+  const { outcomes } = await runJobs(
+    pushes,
+    { backup: job("backup"), pushes: job("pushes"), cleanups: job("cleanups"), timers: job("timers") },
+    async (o: JobOutcome) => {
+      log.push(`record ${o.job}`);
+      return null;
+    },
+  );
+  assert.deepEqual(log, [
+    "run backup",
+    "record backup",
+    "run cleanups",
+    "record cleanups",
+    "run timers",
+    "record timers",
+    "run pushes",
+    "record pushes",
+  ]);
+  assert.deepEqual(
+    outcomes.map((o) => o.job),
+    ["backup", "cleanups", "timers", "pushes"],
+  );
+});
+
+test("runJobs: pushes that never finish (the run reaching its time limit) leave the backup, the cleanups and the timers done and recorded", async () => {
+  const recorded: JobOutcome[] = [];
+  const ran: string[] = [];
+  // The pushes hang: the platform stops the function there. They are last, so nothing is left to run.
+  void runJobs(
+    pushes,
+    {
+      backup: async () => {
+        ran.push("backup");
+        return { report: { homes: 1 } };
+      },
+      pushes: () => new Promise(() => {}),
+      cleanups: async () => {
+        ran.push("cleanups");
+        return { report: {} };
+      },
+      timers: async () => {
+        ran.push("timers");
+        return { report: {} };
+      },
+    },
+    async (o: JobOutcome) => {
+      recorded.push(o);
+      return null;
+    },
+  );
+  await new Promise((r) => setTimeout(r, 20));
+  assert.deepEqual(ran, ["backup", "cleanups", "timers"]);
+  assert.deepEqual(
+    recorded.map((o) => [o.job, o.status]),
+    [
+      ["backup", "ok"],
+      ["cleanups", "ok"],
+      ["timers", "ok"],
+    ],
+  );
+});
+
+test("runJobs: a backup that left homes for lack of time is a failed job with its report, and the others still run", async () => {
+  const ran: string[] = [];
+  const job = (name: string) => async () => {
+    ran.push(name);
+    return { report: {} };
+  };
+  const { outcomes } = await runJobs(pushes, {
+    backup: async () => {
+      ran.push("backup");
+      return { report: { homes: 2, left: 3 }, error: "2 of 5 homes backed up" };
+    },
+    pushes: job("pushes"),
+    cleanups: job("cleanups"),
+    timers: job("timers"),
+  });
+  assert.deepEqual(ran, ["backup", "cleanups", "timers", "pushes"]);
+  assert.deepEqual(
+    outcomes.map((o) => [o.job, o.status]),
+    [
+      ["backup", "failed"],
+      ["cleanups", "ok"],
+      ["timers", "ok"],
+      ["pushes", "ok"],
+    ],
+  );
+  assert.deepEqual(outcomes[0].report, { homes: 2, left: 3 });
+  assert.equal(allWell(outcomes), false);
+});
+
+test("runJobs: a record that cannot be kept is reported and does not stop the next job", async () => {
+  const ran: string[] = [];
+  const job = (name: string) => async () => {
+    ran.push(name);
+    return { report: {} };
+  };
+  const { unrecorded, outcomes } = await runJobs(
+    pushes,
+    { backup: job("backup"), pushes: job("pushes"), cleanups: job("cleanups"), timers: job("timers") },
+    async (o: JobOutcome) => {
+      if (o.job === "backup") throw new Error("database down");
+      return o.job === "pushes" ? "pushes: refused" : null;
+    },
+  );
+  assert.deepEqual(ran, ["backup", "cleanups", "timers", "pushes"]);
+  assert.deepEqual(unrecorded, ["backup: database down", "pushes: refused"]);
+  assert.equal(allWell(outcomes), true);
 });

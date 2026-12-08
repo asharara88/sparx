@@ -1,18 +1,19 @@
 import { NextResponse } from "next/server";
 import type { Me, RpcError } from "@/lib/types";
-import { CASES, grade } from "@/lib/assistant/evals";
+import { CASES, evalMembers, grade, type EvalMemberRow } from "@/lib/assistant/evals";
 import { toLocalInput } from "@/lib/time";
 import { askAssistant } from "@/lib/assistant/run";
 import { cronAuthorized, memberClient, serviceClient } from "@/lib/server/member";
+import { platformHomeId } from "@/lib/server/platform";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 300;
 
 /**
  * POST { from?, n?, ids? } with the cron secret: runs eval cases as the members
- * they name (a short-lived JWT per member, so RLS applies exactly as in the
- * app) and grades each answer. Costs real model calls; run it on purpose, from
- * scripts/assistant-eval.mjs. Never on the schedule.
+ * they name, in the first home only (a short-lived JWT per member row, so RLS
+ * applies exactly as in the app) and grades each answer. Costs real model calls;
+ * run it on purpose, from scripts/assistant-eval.mjs. Never on the schedule.
  */
 export async function POST(req: Request) {
   if (!cronAuthorized(req)) return NextResponse.json({ ok: false, error: "not_allowed" }, { status: 401 });
@@ -33,8 +34,11 @@ export async function POST(req: Request) {
   } catch (e) {
     return NextResponse.json({ ok: false, error: "not_configured", message: e instanceof Error ? e.message : "no service key" }, { status: 503 });
   }
-  const { data: members } = await service.from("members").select("display_name,user_id").eq("is_active", true);
-  const userOf = new Map(((members as { display_name: string; user_id: string | null }[] | null) ?? []).map((m) => [m.display_name, m.user_id]));
+  // The cases name the first home's family: never another home's member of the same name.
+  const platform = await platformHomeId(service);
+  if (!platform) return NextResponse.json({ ok: false, error: "no_first_home", message: "The database did not name the first home." }, { status: 503 });
+  const { data: members } = await service.from("members").select("id,display_name,user_id,household_id,is_active").eq("household_id", platform).eq("is_active", true);
+  const userOf = evalMembers((members as EvalMemberRow[] | null) ?? [], platform);
   const clients = new Map<string, { supabase: Awaited<ReturnType<typeof memberClient>>; me: Me }>();
 
   const results = [];
@@ -43,9 +47,9 @@ export async function POST(req: Request) {
     try {
       let cl = clients.get(c.member);
       if (!cl) {
-        const uid = userOf.get(c.member);
-        if (!uid) throw new Error(`no signed-up member named ${c.member}`);
-        const supabase = await memberClient(uid);
+        const who = userOf.get(c.member);
+        if (!who) throw new Error(`no signed-up member of the first home named ${c.member}`);
+        const supabase = await memberClient(who.userId, who.memberId);
         const { data: meData } = await supabase.rpc("me");
         const me = meData as Me | RpcError | null;
         if (!me || !me.ok) throw new Error(`could not load ${c.member}`);

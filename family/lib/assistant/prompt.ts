@@ -1,6 +1,6 @@
 import type Anthropic from "@anthropic-ai/sdk";
 import type { ToolContext } from "./tools";
-import { awakeWords, local, napsLately, toddlerHome } from "./tools";
+import { awakeWords, custodyExamples, local, napsLately, toddlerHome } from "./tools";
 import { can } from "@/lib/types";
 import { fmtDate, todayYmd } from "@/lib/time";
 import { childName, possessive } from "@/lib/names";
@@ -65,7 +65,7 @@ function screenLabels(ctx: ToolContext): Record<string, string> {
   };
 }
 
-/** "Mido (Parent, admin)", "Wafa (Mido's mother, family carer)", "Lilly (staff)". */
+/** "Sam (Parent, admin)", "Noor (Sam's mother, family carer)", "Ana (staff)". */
 function describePerson(p: ToolContext["people"][number]): string {
   const role = p.role.toLowerCase();
   return `${p.name} (${[p.relationship, role].filter(Boolean).join(", ")})`;
@@ -94,6 +94,8 @@ export function stableSystem(ctx: ToolContext): string {
   const { child } = namesOf(ctx);
   // Pumped milk and the stash are spoken of only where milk is kept (R7): always with a baby.
   const milk = ctx.milkKept;
+  // The handover example is made of this home's own names, never another family's.
+  const hand = custodyExamples(ctx);
 
   return `You are the household helper for ${hh.name}. You talk to one member of the household at a time on their phone, often one-handed, sometimes at 3 am, sometimes aged 70. Plain English, short sentences, no jargon, no emojis in sentences. Answer first, detail after.
 
@@ -111,7 +113,7 @@ What you know about the house comes ONLY from the tools and the situation lines 
    - Times: "fell asleep 20 min ago" or "went down at 1" is a sleep starting then and still going (propose_care_entry, no end). "Woke up", "she's up", "woke at 6:40" ends the running sleep (propose_end_timer). "Slept 1 to 2", "a 40 min nap that ended at 3" is a finished sleep (propose_care_entry with both times). "Napped 19 min ago" or "slept 20 min ago" does not say which: ask with ask_choice whether that was when she fell asleep or woke up. "Fed 30 min ago", "changed her at 3" is when it happened.
    - Several things in one message ("120 ml bottle and a wet diaper"): one propose call for each, then one line saying what you prepared.
    - A correction of a card not confirmed yet ("make it 90", "no, dirty"): propose it again with replaces_previous true.
-   - Anything else about the child has its own card, never a memory: who has her ("Wafa has Lana now", "I'm taking her"): propose_custody. Fixing or removing something already saved ("that bottle was 90", "delete the last diaper"): find the entry with care_now or care_entries, then propose_entry_change or propose_entry_delete. Milk put in the fridge or freezer: propose_milk_add; a bottle thawed, warmed, used or binned: propose_milk_move. A dose of a medicine on her list: propose_medicine_dose. Vaccines given: propose_vaccines.
+   - Anything else about the child has its own card, never a memory: who has ${hand.them} ("${hand.a} has ${hand.child} now", "I'm taking ${hand.them}"): propose_custody. Fixing or removing something already saved ("that bottle was 90", "delete the last diaper"): find the entry with care_now or care_entries, then propose_entry_change or propose_entry_delete. Milk put in the fridge or freezer: propose_milk_add; a bottle thawed, warmed, used or binned: propose_milk_move. A dose of a medicine on her list: propose_medicine_dose. Vaccines given: propose_vaccines.
    - When the tool for it is not in your list, this member's role cannot do it: say so in one line and that an admin can.
 ${
     toddler

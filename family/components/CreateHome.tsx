@@ -9,10 +9,10 @@ import { SignOutButton } from "./SignOutButton";
 
 /**
  * A signed-in account that is in no home yet. Most people here were meant to join a
- * family already on elnunu (a mother signing in with her Gmail while her row carried
- * another address), so joining comes first: ask for an invite link, or for this e-mail
- * to be put on the Members screen, then "Check again". Starting a new home is the
- * deliberate second step, behind one more tap, so two taps never make two homes.
+ * family already on elnunu, so joining comes first: ask for an invite link, the only way
+ * into a home (an e-mail on the Members screen links no account; migration 7097).
+ * Starting a new home is the deliberate second step, behind one more tap, so two taps
+ * never make two homes.
  * One form, six fields, the child first: household_create does the rest and me()
  * answers for the new home from the next render. With `another`, the same fields for a
  * member making a second home from More (Your homes): the page gives the title and the way
@@ -26,7 +26,6 @@ import { SignOutButton } from "./SignOutButton";
 export function CreateHome({ email, name, another = false }: { email: string | null; name?: string; another?: boolean }) {
   const router = useRouter();
   const [starting, setStarting] = useState(another);
-  const [checking, setChecking] = useState(false);
   const guess = email ? email.split("@")[0].replace(/[._-]+/g, " ").replace(/\b\w/g, (c) => c.toUpperCase()) : "";
   const [yourName, setYourName] = useState(name?.trim() || guess);
   const [homeName, setHomeName] = useState("");
@@ -109,26 +108,13 @@ export function CreateHome({ email, name, another = false }: { email: string | n
         <div className="card flex flex-col gap-4">
           <div>
             <h1 className="text-2xl font-bold">Not in a home yet</h1>
-            <p className="muted mt-1">You are signed in as {email ?? "you"}, but no home has you on its list yet.</p>
+            <p className="muted mt-1">Signed in as {email ?? "you"}.</p>
           </div>
           <div className="flex flex-col gap-2">
             <h2 className="text-lg font-semibold">Joining a family already on elnunu?</h2>
             <p>
               Ask them for your invite link: on their Members screen, your name, then <b>Send an invite link</b>. Open it on this phone and you are in.
             </p>
-            <p className="muted">Or ask them to put {email ? <b>{email}</b> : "this e-mail"} on your name there, then tap below.</p>
-            <button
-              type="button"
-              className="btn btn-primary min-h-[56px] text-lg"
-              disabled={checking}
-              onClick={() => {
-                setChecking(true);
-                router.refresh();
-                setTimeout(() => setChecking(false), 1500);
-              }}
-            >
-              {checking ? "Looking…" : "Check again"}
-            </button>
           </div>
           <div className="flex flex-col gap-2 border-t pt-4" style={{ borderColor: "var(--line)" }}>
             <h2 className="text-lg font-semibold">The first in your family here?</h2>
@@ -226,7 +212,7 @@ export function CreateHome({ email, name, another = false }: { email: string | n
         <div>
           <h1 className="text-2xl font-bold">Start your home</h1>
           <p className="muted mt-1">
-            You are its admin: you add the rest of the family on the Members screen and send them their invite links. If someone already added your e-mail to their home, you land there instead.
+            You are its admin: you add the rest of the family on the Members screen and send them their invite links.
           </p>
         </div>
         {fields}

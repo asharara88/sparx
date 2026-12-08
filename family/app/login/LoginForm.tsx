@@ -21,8 +21,8 @@ function friendly(message: string): string {
 
 /**
  * Sign in with Google (one tap, no password), or with e-mail and password. First time:
- * "Create account" with the e-mail an admin put on the household list, or any e-mail at all when opened from an invite link
- * (`joining`: the link makes the account that member, lib/join.ts). "Forgot password" and
+ * "Create account" with any e-mail: then start a home, or open an invite link, the only way into
+ * someone else's (`joining`: opened from one, the link makes the account that member, lib/join.ts). "Forgot password" and
  * "e-mail me a link" use the same one-time link mechanism and land on /auth/callback, which
  * goes back to the invite the device was on; a password sign-in goes to `next` directly.
  * `beforeRedirect` runs (and is awaited) before anything that sends the browser away:
@@ -95,7 +95,7 @@ export function LoginForm({ initialMode = "signin", next = "/", joining = false,
   const title = mode === "signin" ? "Sign in" : mode === "signup" ? "Create your account" : mode === "forgot" ? "Forgot password" : "E-mail me a link";
   const hint =
     mode === "signin" ? "Your e-mail and password." :
-    mode === "signup" ? (joining ? "Any e-mail you like, and a password. Then you are in." : "Choose a password. Then create your home, or land in the one that listed your e-mail.") :
+    mode === "signup" ? (joining ? "Any e-mail you like, and a password. Then you are in." : "Choose a password. Then start your home, or open your invite link.") :
     mode === "forgot" ? "We will e-mail you a link to choose a new password." :
     "No password needed: we send a one-time link to your e-mail.";
 

@@ -7,7 +7,8 @@
 \set QUIET on
 \o /dev/null
 
--- Give the five members an auth account each (the trigger links by e-mail).
+-- Give the five members an auth account each, linked to their rows as scripts/setup-household.mjs
+-- links them (an e-mail alone links nothing since migration 7097).
 update public.members set email = 'dana@test.local'  where id = '00000000-0000-4000-8000-000000000002' and email is null;
 update public.members set email = 'wafa@test.local'  where id = '00000000-0000-4000-8000-000000000003' and email is null;
 update public.members set email = 'luda@test.local'  where id = '00000000-0000-4000-8000-000000000004' and email is null;
@@ -15,13 +16,15 @@ update public.members set email = 'lilly@test.local' where id = '00000000-0000-4
 insert into auth.users (id, email)
 select m.id, m.email from public.members m where m.email is not null and m.user_id is null
 on conflict (email) do nothing;
+update public.members m set user_id = m.id
+ where m.email is not null and m.user_id is null and exists (select 1 from auth.users u where u.id = m.id);
 
 -- helper: act as a member (session-level, like a request with their JWT)
 create or replace function pg_temp.act_as(p_member uuid) returns void language plpgsql as $$
 declare v_user uuid;
 begin
   select user_id into v_user from public.members where id = p_member;
-  if v_user is null then raise exception 'member % has no auth user (trigger did not link)', p_member; end if;
+  if v_user is null then raise exception 'member % has no auth user (not linked)', p_member; end if;
   perform set_config('request.jwt.claims', jsonb_build_object('sub', v_user, 'role', 'authenticated')::text, false);
 end $$;
 create or replace function pg_temp.assert(p_ok boolean, p_msg text) returns void language plpgsql as $$
@@ -38,7 +41,7 @@ exception when others then
   return true;
 end $$;
 
-select pg_temp.assert((select count(*) from public.members where user_id is not null) = 5, 'all five members linked to auth users by e-mail');
+select pg_temp.assert((select count(*) from public.members where user_id is not null) = 5, 'all five members linked to their auth users');
 
 \set mido  '''00000000-0000-4000-8000-000000000001'''
 \set dana  '''00000000-0000-4000-8000-000000000002'''
@@ -601,6 +604,7 @@ select pg_temp.assert((public.member_save(null, 'Sitter Sam', 'sam@test.local', 
 select pg_temp.assert((public.memory_remove((select (x->>'id')::uuid from jsonb_array_elements((public.memory_list())->'items') x limit 1)))->>'ok' = 'true', 'an admin can remove any memory');
 reset role;
 insert into auth.users (id, email) select m.id, m.email from public.members m where m.email = 'sam@test.local' and m.user_id is null on conflict (email) do nothing;
+update public.members set user_id = id where email = 'sam@test.local' and user_id is null;
 select pg_temp.act_as((select id from public.members where email = 'sam@test.local'));
 set role authenticated;
 select pg_temp.assert((public.me())#>>'{role,id}' = 'sitter', 'Sam signs in as the babysitter');
@@ -1016,8 +1020,10 @@ do $$ begin
   raise exception 'ASSERT FAILED: a home''s admin cleared the helper''s limits from the client';
 exception when insufficient_privilege then raise notice 'ok  - a home''s admin cannot change the limits from the client';
 end $$;
-update public.household set notes = 'Shoes off at the door.' where id = private.current_household_id();
-select pg_temp.assert((select notes from public.household where id = private.current_household_id()) = 'Shoes off at the door.', 'the rest of the home''s row is still the admin''s to edit');
+select pg_temp.assert(pg_temp.fails($q$update public.household set notes = 'Shoes off at the door.' where id = private.current_household_id()$q$),
+  'nor any other column by a direct write: the home changes only through its functions (migration 7097)');
+select pg_temp.assert((public.household_save('Maya''s home', 'Shoes off at the door.', null))->>'ok' = 'true', 'the rest of the home''s row is still the admin''s to edit, with household_save');
+select pg_temp.assert((select notes from public.household where id = private.current_household_id()) = 'Shoes off at the door.', 'and the note is saved');
 reset role;
 select pg_temp.assert(pg_get_userbyid((select proowner from pg_proc where proname = 'assistant_reserve')) = 'app_rls', 'the booking runs as app_rls');
 select pg_temp.assert(not has_table_privilege('authenticated', 'public.agent_calls', 'select') and not has_table_privilege('authenticated', 'public.agent_calls', 'insert'),
@@ -1268,17 +1274,32 @@ reset role;
 -- The safe sleep skill is for a baby: it stops at 12 months.
 select pg_temp.assert((select age_to_days from public.assistant_skills where id = 'safe_sleep') = 365, 'the safe sleep skill stops at 12 months');
 
--- An e-mail an admin listed joins that home at the first sign-in (making one of their own is a later, deliberate step: migration 4300, below).
+-- An e-mail an admin listed is a note, not a way in (migration 7097: with "Confirm email" off,
+-- whoever signed up first with the address became that member). The invite link is the way in.
 select pg_temp.act_as(:mido);
 set role authenticated;
 select pg_temp.assert((public.member_save(null, 'Cousin', 'cousin@test.local', 'family_carer', null, null, true, null))->>'ok' = 'true', 'Mido lists a cousin by e-mail');
 reset role;
 insert into auth.users (id, email) values ('00000000-0000-4000-8000-00000000c002', 'cousin@test.local') on conflict do nothing;
+select pg_temp.assert((select user_id from public.members where email = 'cousin@test.local') is null, 'an account made, confirmed, with the listed e-mail is not linked to the row');
 select set_config('request.jwt.claims', '{"sub":"00000000-0000-4000-8000-00000000c002","role":"authenticated"}', false);
 set role authenticated;
-select pg_temp.assert((public.me())->'household'->>'id' <> :khan_home and (public.me())->'member'->>'display_name' = 'Cousin', 'the cousin lands in Mido''s home as the listed member');
+select pg_temp.assert((public.me())->>'error' = 'no_member' and public.link_current_user() is null, 'nor when it signs in: it is in no home');
+select pg_temp.assert((public.me())->>'message' ~ 'invite link' and (public.me())->>'message' !~ 'e-mail', 'and is told to ask for an invite link, not to have its e-mail added');
 reset role;
--- Migration 5700: an e-mail on the list joins only once that e-mail is confirmed.
+select pg_temp.assert((select user_id from public.members where email = 'cousin@test.local') is null, 'the listed row stays free');
+select pg_temp.act_as(:mido);
+set role authenticated;
+select (public.member_invite_create((select id from public.members where email = 'cousin@test.local')))->>'token' as cousin_token \gset
+select pg_temp.assert((public.member_save((select id from public.members where email = 'cousin@test.local'), 'Cousin', 'cousin@test.local', 'family_carer', null, null, true, null))->>'ok' = 'true'
+  and (select user_id from public.members where email = 'cousin@test.local') is null, 'saving the row again with that account''s e-mail links nothing either');
+reset role;
+select set_config('request.jwt.claims', '{"sub":"00000000-0000-4000-8000-00000000c002","role":"authenticated"}', false);
+set role authenticated;
+select pg_temp.assert((public.member_invite_accept(:'cousin_token'))->>'ok' = 'true', 'the cousin opens the invite link');
+select pg_temp.assert((public.me())->'household'->>'id' <> :khan_home and (public.me())->'member'->>'display_name' = 'Cousin', 'and lands in Mido''s home as the listed member');
+reset role;
+-- Migration 5700 waited for a confirmed e-mail; since 7097 no e-mail joins, confirmed or not.
 select pg_temp.act_as(:mido);
 set role authenticated;
 select pg_temp.assert((public.member_save(null, 'Neighbour', 'neighbour@test.local', 'family_carer', null, null, true, null))->>'ok' = 'true', 'Mido lists a neighbour by e-mail');
@@ -1293,8 +1314,9 @@ select pg_temp.assert((select user_id from public.members where email = 'neighbo
 update auth.users set email_confirmed_at = now() where id = '00000000-0000-4000-8000-00000000c00a';
 select set_config('request.jwt.claims', '{"sub":"00000000-0000-4000-8000-00000000c00a","role":"authenticated"}', false);
 set role authenticated;
-select pg_temp.assert((public.me())->'member'->>'display_name' = 'Neighbour', 'once confirmed, the first sign-in joins the listed member');
+select pg_temp.assert((public.me())->>'error' = 'no_member', 'and once confirmed, its sign-in still joins nothing');
 reset role;
+select pg_temp.assert((select user_id from public.members where email = 'neighbour@test.local') is null, 'the row is still free for its invite link');
 delete from public.members where email = 'neighbour@test.local';
 delete from auth.users where id = '00000000-0000-4000-8000-00000000c00a';
 update public.care_entries set deleted_at = now() where note in ('khan test', 'cross-home test');
@@ -1358,7 +1380,7 @@ select pg_temp.assert(
   (select count(*) from pg_proc p join pg_namespace n on n.oid = p.pronamespace
     where n.nspname = 'private' and p.prosecdef and pg_get_userbyid(p.proowner) <> 'app_rls'
       and p.proname not in ('current_household_id', 'only_household_id', 'home_for_new_rows', 'platform_home', 'shared_locked', 'photo_in_my_home',
-                            'audit_write', 'auth_user_id_by_email', 'handle_auth_user_created', 'care_custody_fill_module', 'care_entries_fill_module', 'seed_home',
+                            'audit_write', 'handle_auth_user_created', 'care_custody_fill_module', 'care_entries_fill_module', 'seed_home',
                             'preview_member_id', 'timers_close_forgotten', 'timers_close_overdue', 'user_signed_in', 'agent_calls_total_today')) = 0,
   'and so does every data-reading helper in private');
 select pg_temp.assert(has_schema_privilege('app_rls', 'public', 'CREATE') and has_schema_privilege('app_rls', 'private', 'CREATE'), 'app_rls may own functions in both schemas (the transfer needs CREATE)');
@@ -1456,11 +1478,21 @@ select pg_temp.act_as(:haitham);
 set role authenticated;
 select pg_temp.assert((public.member_save(null, 'Mido', :'mido_email', 'family_carer', null, 'Zayd''s uncle', true, null))->>'ok' = 'true', 'Haitham lists Mido''s e-mail in the Khans'' home');
 select pg_temp.assert((public.member_save(null, 'Dana', 'dana@test.local', 'family_carer', null, 'Zayd''s aunt', true, null))->>'ok' = 'true', 'and Dana''s');
+-- The e-mails link nothing (migration 7097): each gets an invite link.
+select (public.member_invite_create((select id from public.members where email = :'mido_email' and household_id = :khan_home)))->>'token' as mido_khan_token \gset
+select (public.member_invite_create((select id from public.members where email = 'dana@test.local' and household_id = :khan_home)))->>'token' as dana_khan_token \gset
 reset role;
 select pg_temp.assert((select count(*) from public.members where email = :'mido_email') = 2, 'Mido has a row in each home');
+select pg_temp.assert((select user_id from public.members where email = :'mido_email' and household_id = :khan_home) is null, 'the Khans'' row has no account until its link is opened');
 select pg_temp.act_as(:mido);
 set role authenticated;
-select pg_temp.assert((public.me())->'household'->>'name' = 'Our home', 'Mido still runs as his own home');
+select pg_temp.assert((public.me())->'household'->>'name' = 'Our home' and (public.me())->>'homes' = '1', 'Mido still runs as his own home, in one home only');
+select pg_temp.assert((public.member_invite_accept(:'mido_khan_token'))->>'ok' = 'true', 'he opens the Khans'' link');
+select pg_temp.assert((public.home_switch(:'our_home'))->>'ok' = 'true', 'and goes back to his own home');
+reset role;
+select pg_temp.act_as(:mido);
+set role authenticated;
+select pg_temp.assert((public.me())->'household'->>'name' = 'Our home', 'Mido runs as his own home');
 select pg_temp.assert(jsonb_array_length(public.my_homes()) = 2 and (public.me())->>'homes' = '2', 'and is told he is in two');
 select pg_temp.assert((select count(*) from jsonb_array_elements(public.my_homes()) h where (h->>'current')::boolean and h->>'name' = 'Our home') = 1, 'with the current one marked');
 select pg_temp.assert((public.home_switch(gen_random_uuid()))->>'error' = 'not_member', 'a home he is not in cannot be chosen');
@@ -1515,7 +1547,12 @@ set role authenticated;
 select pg_temp.assert((public.me())->'household'->>'name' = 'Our home', 'a header that is not an id names no home, so his chosen home applies');
 reset role;
 select set_config('request.headers', '', false);
--- The first sign-in after being listed links the new row too, without moving the account.
+-- Listed in a second home, Dana is not in it until she opens its link; then her chosen home is hers to pick.
+select pg_temp.act_as(:dana);
+set role authenticated;
+select pg_temp.assert((public.me())->'household'->>'name' = 'Our home' and (public.me())->>'homes' = '1', 'Dana''s listed e-mail in the Khans gives her nothing there');
+select pg_temp.assert((public.member_invite_accept(:'dana_khan_token'))->>'ok' = 'true' and (public.home_switch(:'our_home'))->>'ok' = 'true', 'she opens its link, then goes back home');
+reset role;
 select pg_temp.act_as(:dana);
 set role authenticated;
 select pg_temp.assert((public.me())->'household'->>'name' = 'Our home' and (public.me())->>'homes' = '2', 'Dana''s row in the Khans carries her account; she stays at home');
@@ -3734,5 +3771,370 @@ select pg_temp.assert((select timezone = :'rn_tz' from public.household where id
   and not exists (select 1 from public.permissions p join perm7090 f using (role_id, module_id, action) where p.allowed is distinct from f.allowed)
   and not exists (select 1 from public.care_entries where note = 'round test' and deleted_at is null), 'the home''s clock, the permissions and the log are put back');
 
-\echo 'All Step 1 to 6 database checks passed (view-as, adoptions, finishing, perf, chat, vaccines, end_if, milk, parity, smart care, coach, skills, week, helper skills, entry checks, memory, sprouty, timers, preview guards, signed out, end once, many homes, definer scope, home ops, homes per account, home on screen, invite links, helper cards, diaper, family words, milk past its time, after the first birthday, the child''s facts, the answer follows the member, the family''s day, the meal plan).'
+-- Before other families join (migration 7097). Each hole as a read-only check found it, refused now.
+reset role;
+select set_config('request.headers', '', false);
+\set tess  '''00000000-0000-4000-8000-0000000e7001'''
+\set s_one '''00000000-0000-4000-8000-0000000e7002'''
+\set s_two '''00000000-0000-4000-8000-0000000e7003'''
+select count(*) as audit_7097 from public.audit_log \gset
+-- 1. The first home is a stored id. A new family's admin used to move their home's created_at back
+--    with one PATCH and so become "the first home", editing what every home shares.
+select pg_temp.assert(private.platform_home() = :'our_home' and (select household_id from private.platform) = :'our_home', 'the first home is stored, and it is Our home');
+select pg_temp.assert(not has_table_privilege('authenticated', 'public.household', 'update') and not has_table_privilege('authenticated', 'public.household', 'insert')
+  and not has_table_privilege('authenticated', 'public.household', 'delete') and has_table_privilege('authenticated', 'public.household', 'select')
+  and not has_table_privilege('anon', 'public.household', 'select'), 'members only read the household table; anon not even that');
+select pg_temp.assert(not has_table_privilege('authenticated', 'private.platform', 'select') and not has_table_privilege('app_rls', 'private.platform', 'update')
+  and not has_table_privilege('service_role', 'private.platform', 'update'), 'the stored id is out of reach of members, app_rls and the server');
+insert into auth.users (id, email) values (:tess, 'tess@test.local'), (:s_one, 's.one@test.local'), (:s_two, 's.two@test.local');
+select set_config('request.jwt.claims', jsonb_build_object('sub', :tess, 'role', 'authenticated')::text, false);
+set role authenticated;
+select (public.household_create('First try', 'Europe/London', 'Kid', current_date - 30, 'Boy', 'Tess'))->>'household_id' as try_home \gset
+select pg_temp.assert(pg_temp.fails($q$update public.household set created_at = '2000-01-01' where id = private.current_household_id()$q$), 'a new home''s admin cannot move its created_at back');
+select pg_temp.assert(pg_temp.fails($q$update public.household set name = 'x' where id = private.current_household_id()$q$)
+  and pg_temp.fails($q$insert into public.household (name) values ('Another')$q$)
+  and pg_temp.fails($q$delete from public.household where id = private.current_household_id()$q$), 'nor write the row, add one or delete one directly');
+select pg_temp.assert((public.me())->>'platform' = 'false', 'her home is not the first');
+select pg_temp.assert((public.role_save('probe_role', 'Probe', 'x'))->>'error' = 'shared' and (public.permission_set('family_carer', 'members', 'delete', true))->>'error' = 'shared'
+  and (public.job_runs_list())->>'ok' = 'false', 'so the shared editors and the jobs'' record still refuse her');
+select pg_temp.assert((public.household_save('First try', 'A note', 300, 150))->>'ok' = 'true', 'household_save still edits her own home');
+select pg_temp.assert((select count(*) from public.household) = 1, 'and she reads her own home only');
+reset role;
+select pg_temp.assert((select notes = 'A note' and milk_target_ml = 300 and bottle_interval_min = 150 from public.household where id = :'try_home'), 'with the note, the target and the bottle gap saved');
+select pg_temp.assert((select bool_and(prosecdef and pg_get_userbyid(proowner) = 'app_rls') from pg_proc where proname = 'household_save'), 'household_save runs as app_rls, inside the home policy');
+select pg_temp.act_as(:lilly);
+set role authenticated;
+select pg_temp.assert((public.household_save('Our home', 'Not hers to write', null))->>'ok' = 'false', 'a carer''s household_save is refused');
+reset role;
+select pg_temp.assert((select notes is distinct from 'Not hers to write' from public.household where id = :'our_home'), 'and Our home is unchanged');
+begin;
+update public.household set created_at = '2000-01-01' where id = :'try_home';
+select pg_temp.assert(private.platform_home() = :'our_home', 'even backdated by the database owner, another home is not the first: the stored id is');
+rollback;
+select pg_temp.act_as(:mido);
+set role authenticated;
+select pg_temp.assert((public.me())->>'platform' = 'true' and not pg_temp.fails($q$select public.role_save('probe_role', 'Probe', 'x')$q$), 'Mido''s home is still the first, and its admin still edits what is shared');
+reset role;
+delete from public.permissions where role_id = 'probe_role';
+delete from public.roles where id = 'probe_role';
+select pg_temp.assert(has_function_privilege('service_role', 'public.platform_home_id()', 'execute') and not has_function_privilege('authenticated', 'public.platform_home_id()', 'execute')
+  and not has_function_privilege('anon', 'public.platform_home_id()', 'execute'), 'the server, and only the server, may ask for the first home''s id');
+set role service_role;
+select pg_temp.assert(public.platform_home_id() = :'our_home', 'and it gets the stored one');
+reset role;
+
+-- 2. Accepting an invite never deletes an account that is in another home. A stranger used to list
+--    Lilly's address in their own home (the row linked to her never-signed-in placeholder), accept
+--    their own invite for that row, and so delete her account; then sign up with her address as her.
+select user_id as lilly_account from public.members where id = :lilly \gset
+select pg_temp.assert(not private.user_signed_in(:'lilly_account'), 'Lilly''s placeholder account has never signed in');
+select set_config('request.jwt.claims', jsonb_build_object('sub', :s_one, 'role', 'authenticated')::text, false);
+set role authenticated;
+select (public.household_create('Home S', 'Europe/London', 'Kid S', current_date - 40, 'Boy', 'S'))->>'household_id' as s_home \gset
+select (public.member_save(null, 'Bait', 'lilly@test.local', 'family_carer', null, null, true))->>'id' as bait \gset
+select pg_temp.assert(pg_temp.fails(format('update public.members set user_id = %L where id = %L', :'lilly_account', :'bait')), 'the stranger cannot put her account on their row by a direct write');
+select pg_temp.assert(pg_temp.fails(format('insert into public.members (display_name, role_id, user_id) values (%L, %L, %L)', 'Bait two', 'family_carer', :'lilly_account')), 'nor on a new row');
+select (public.member_invite_create(:'bait'))->>'token' as bait_token \gset
+reset role;
+select pg_temp.assert((select user_id from public.members where id = :'bait') is null, 'listing her address in their own home links nothing to her account');
+-- A row that does carry her account, as rows linked by e-mail before 7097 may (the database owner writes it here).
+update public.members set user_id = :'lilly_account' where id = :'bait';
+select set_config('request.jwt.claims', jsonb_build_object('sub', :s_two, 'role', 'authenticated')::text, false);
+set role authenticated;
+select pg_temp.assert((public.member_invite_accept(:'bait_token'))->>'ok' = 'true', 'the stranger''s second account accepts their own invite for that row');
+reset role;
+select pg_temp.assert(exists (select 1 from auth.users where id = :'lilly_account'), 'Lilly''s account is not deleted: it is a member of another home');
+select pg_temp.assert((select user_id from public.members where id = :lilly) = :'lilly_account', 'her row in Mido''s home still carries it');
+select pg_temp.assert(pg_temp.fails($q$insert into auth.users (id, email) values ('00000000-0000-4000-8000-0000000e7004', 'lilly@test.local')$q$), 'so her address stays taken: nobody signs up as her');
+select pg_temp.assert((select user_id from public.members where id = :'bait') = :s_two and (select household_id from public.members where id = :'bait') = :'s_home', 'the stranger''s row is theirs, in their own home only');
+select pg_temp.act_as(:lilly);
+set role authenticated;
+select pg_temp.assert((public.me())->'household'->>'name' = 'Our home' and (public.me())->'member'->>'display_name' = 'Lilly', 'and Lilly is still Lilly in Mido''s home');
+reset role;
+-- Inactive counts too: an account kept on an inactive row elsewhere is still not deleted.
+begin;
+update public.members set is_active = false where id = :lilly;
+select set_config('request.jwt.claims', jsonb_build_object('sub', :s_one, 'role', 'authenticated')::text, false);
+select set_config('fam.m.member', '', false);
+set role authenticated;
+select (public.member_save(null, 'Bait three', null, 'family_carer', null, null, true))->>'id' as bait3 \gset
+select (public.member_invite_create(:'bait3'))->>'token' as bait3_token \gset
+reset role;
+update public.members set user_id = :'lilly_account' where id = :'bait3';
+insert into auth.users (id, email) values ('00000000-0000-4000-8000-0000000e7005', 's.three@test.local');
+select set_config('request.jwt.claims', '{"sub":"00000000-0000-4000-8000-0000000e7005","role":"authenticated"}', false);
+set role authenticated;
+select pg_temp.assert((public.member_invite_accept(:'bait3_token'))->>'ok' = 'true', 'with her row in Mido''s home inactive, a stranger accepts another such invite');
+reset role;
+select pg_temp.assert(exists (select 1 from auth.users where id = :'lilly_account'), 'and her account is still not deleted');
+rollback;
+
+-- 3. Invite links are the only way in. With "Confirm email" off a sign-up is confirmed at once (as the
+--    stub's accounts are), and whoever first signed up with an address an admin typed became that member.
+select set_config('request.jwt.claims', jsonb_build_object('sub', :s_one, 'role', 'authenticated')::text, false);
+select set_config('fam.m.member', '', false);
+set role authenticated;
+select pg_temp.assert((public.member_save(null, 'Co-parent', 'coparent.s@test.local', 'admin', null, 'Parent', true))->>'ok' = 'true', 'Home S lists a co-parent by e-mail, as admin');
+reset role;
+insert into auth.users (id, email) values ('00000000-0000-4000-8000-0000000e7006', 'coparent.s@test.local');
+select pg_temp.assert((select user_id from public.members where email = 'coparent.s@test.local') is null, 'a stranger who signs up with that address is not linked to the row');
+select set_config('request.jwt.claims', '{"sub":"00000000-0000-4000-8000-0000000e7006","role":"authenticated"}', false);
+set role authenticated;
+select pg_temp.assert((public.me())->>'error' = 'no_member' and (select count(*) from public.members) = 0, 'and is in no home: no admin powers, no members list');
+reset role;
+select pg_temp.assert((select user_id from public.members where email = 'coparent.s@test.local') is null, 'their first request links nothing either');
+insert into auth.users (id, email) values ('00000000-0000-4000-8000-0000000e7007', 'grandma.s@test.local');
+select set_config('request.jwt.claims', jsonb_build_object('sub', :s_one, 'role', 'authenticated')::text, false);
+set role authenticated;
+select pg_temp.assert((public.member_save(null, 'Grandma', 'grandma.s@test.local', 'family_carer', null, 'Grandmother', true))->>'ok' = 'true', 'an address someone signed up with first is listed later');
+reset role;
+select pg_temp.assert((select user_id from public.members where email = 'grandma.s@test.local') is null, 'and the row still waits for its invite link');
+-- An edit leaves the stored e-mail alone. The Members form has no e-mail field and sends back the address
+-- it loaded, so a save from a page left open would write an old address over the one an invite stored.
+select id as grandma_s from public.members where email = 'grandma.s@test.local' \gset
+set role authenticated;
+select pg_temp.assert((public.member_save(:'grandma_s', 'Grandma S', 'old.address@test.local', 'family_carer', null, 'Grandmother', true))->>'ok' = 'true'
+  and (public.member_save(:'grandma_s', 'Grandma S', null, 'family_carer', null, 'Grandmother', true, null))->>'ok' = 'true', 'an edit that sends another e-mail, or none, is saved');
+reset role;
+select pg_temp.assert((select email = 'grandma.s@test.local' and display_name = 'Grandma S' from public.members where id = :'grandma_s'), 'with the new name, and the stored e-mail left as it was');
+select pg_temp.assert((select count(*) from public.members where id in (:mido, :dana) and user_id in ('00000000-0000-4000-8000-000000000001', '00000000-0000-4000-8000-000000000002')) = 2,
+  'the accounts already linked (Mido, Dana) keep their rows');
+
+-- 4. One account starts at most 3 homes: counted, the homes it made with household_create that still exist.
+select set_config('request.jwt.claims', jsonb_build_object('sub', :tess, 'role', 'authenticated')::text, false);
+select set_config('fam.m.member', '', false);
+set role authenticated;
+select pg_temp.assert((public.household_create('Second try', 'Europe/London', 'Kid', current_date - 30, 'Boy', 'Tess'))->>'ok' = 'true', 'Tess starts a second home');
+select (public.household_create('Third try', 'Europe/London', 'Kid', current_date - 30, 'Boy', 'Tess'))->>'household_id' as third_home \gset
+select pg_temp.assert(:'third_home' is not null, 'and a third');
+create temp table fourth_7097 as select public.household_create('Fourth try', 'Europe/London', 'Kid', current_date - 30, 'Boy', 'Tess') as r;
+select pg_temp.assert((select r->>'error' = 'too_many_homes' and r->>'message' ~ '3 homes' from fourth_7097), 'a fourth is refused, and she is told why');
+reset role;
+select pg_temp.assert(not exists (select 1 from public.household where name = 'Fourth try') and (select count(*) from private.home_makers where user_id = :tess) = 3, 'nothing of it is made: she has started 3');
+select pg_temp.assert((select count(*) from private.home_makers where user_id = :s_two) = 0, 'a home joined by invite is not counted as started');
+select pg_temp.assert(not has_table_privilege('authenticated', 'private.home_makers', 'select') and not has_table_privilege('app_rls', 'private.home_makers', 'insert'), 'and the count is out of members'' reach');
+select set_config('request.jwt.claims', jsonb_build_object('sub', :tess, 'role', 'authenticated')::text, false);
+set role authenticated;
+select pg_temp.assert((public.household_delete(:'third_home', 'Third try'))->>'ok' = 'true', 'she deletes one of hers');
+-- The place among her 3 homes is free again, but not today: one account starts 3 homes in any 24 hours,
+-- deleted ones included (probe b1, in 4b below).
+create temp table fourth_today_7097 as select public.household_create('Fourth try', 'Europe/London', 'Kid', current_date - 30, 'Boy', 'Tess') as r;
+select pg_temp.assert((select r->>'ok' = 'false' and r->>'error' = 'too_many_yours_today' and r->>'message' ~ '3 homes in a day' and r->>'message' ~ 'deleted' and r->>'message' ~ 'tomorrow' from fourth_today_7097),
+  'the same day another is refused: she has started 3 today, and she is told so');
+reset role;
+select pg_temp.assert(not exists (select 1 from public.household where name = 'Fourth try') and (select count(*) from private.home_starts where user_id = :tess) = 3
+  and (select count(*) from private.home_makers where user_id = :tess) = 2, 'nothing of it is made, and the refused try is not counted');
+update private.home_starts set made_at = made_at - interval '25 hours' where user_id = :tess;
+select set_config('request.jwt.claims', jsonb_build_object('sub', :tess, 'role', 'authenticated')::text, false);
+select set_config('fam.m.member', '', false);
+set role authenticated;
+select pg_temp.assert((public.household_create('Fourth try', 'Europe/London', 'Kid', current_date - 30, 'Boy', 'Tess'))->>'ok' = 'true', 'a day later she starts another in its place');
+select pg_temp.assert((public.household_create('Fifth try', 'Europe/London', 'Kid', current_date - 30, 'Boy', 'Tess'))->>'error' = 'too_many_homes', 'but not a fourth at once');
+reset role;
+
+-- 4b. Everyone together starts at most 10 homes in any 24 hours, and one account at most 3 of them,
+--     both counted in a log that a deleted home does not leave. Ten free accounts used to make 30
+--     homes, and one account deleting and remaking made as many as it liked (probe a4): each one more
+--     home for the nightly backup, with its own daily helper allowance. With the day's 10 alone, one
+--     account starting and deleting took all ten places, and no family could start a home (probe b1).
+\set cy   '''00000000-0000-4000-8000-0000000e7008'''
+\set late '''00000000-0000-4000-8000-0000000e7009'''
+\set cy2  '''00000000-0000-4000-8000-0000000e700a'''
+\set cy3  '''00000000-0000-4000-8000-0000000e700b'''
+\set cy4  '''00000000-0000-4000-8000-0000000e700c'''
+select pg_temp.assert((select count(*) from private.home_starts where user_id = :tess) = 4 and (select count(*) from private.home_makers where user_id = :tess) = 3,
+  'every start is in the log: Tess''s four, the home she deleted included');
+select pg_temp.assert(not has_table_privilege('authenticated', 'private.home_starts', 'select') and not has_table_privilege('app_rls', 'private.home_starts', 'insert')
+  and not has_table_privilege('service_role', 'private.home_starts', 'delete') and not has_table_privilege('anon', 'private.home_starts', 'select'), 'and the log is out of everyone''s reach');
+-- The suite has started homes of its own today. Moved a day back, none of them counts: the limits are on the last 24 hours.
+update private.home_starts set made_at = made_at - interval '25 hours';
+insert into auth.users (id, email) values (:cy, 'cy@test.local'), (:late, 'late@test.local'), (:cy2, 'cy2@test.local'), (:cy3, 'cy3@test.local'), (:cy4, 'cy4@test.local');
+select set_config('request.jwt.claims', jsonb_build_object('sub', :cy, 'role', 'authenticated')::text, false);
+select set_config('fam.m.member', '', false);
+set role authenticated;
+-- One account, one home at a time: started and deleted, three times over.
+do $$
+declare k integer; r jsonb;
+begin
+  for k in 1..3 loop
+    r := public.household_create('Cycle ' || k, 'Europe/London', 'Kid', current_date - 30, 'Boy', 'Cy');
+    if r->>'ok' is distinct from 'true' then raise exception 'start % was refused: %', k, r; end if;
+    r := public.household_delete((r->>'household_id')::uuid, 'Cycle ' || k);
+    if r->>'ok' is distinct from 'true' then raise exception 'delete % was refused: %', k, r; end if;
+  end loop;
+end $$;
+select set_config('fam.m.member', '', false);
+create temp table cy_fourth_7097 as select public.household_create('Cycle 4', 'Europe/London', 'Kid', current_date - 30, 'Boy', 'Cy') as r;
+select pg_temp.assert((select r->>'ok' = 'false' and r->>'error' = 'too_many_yours_today' and r->>'message' ~ '3 homes in a day' and r->>'message' ~ 'tomorrow' from cy_fourth_7097),
+  'one account''s fourth start in a day is refused, though it deleted the first three, and it is told why');
+reset role;
+select pg_temp.assert(not exists (select 1 from public.household where name like 'Cycle %') and not exists (select 1 from public.members where user_id = :cy)
+  and (select count(*) from private.home_starts where user_id = :cy) = 3 and (select count(*) from private.home_makers where user_id = :cy) = 0,
+  'nothing of it is made, and the refused try is not counted: three starts in the log, no home left');
+select set_config('request.jwt.claims', jsonb_build_object('sub', :cy2, 'role', 'authenticated')::text, false);
+select set_config('fam.m.member', '', false);
+set role authenticated;
+select pg_temp.assert((public.household_create('Day 4', 'Europe/London', 'Kid', current_date - 30, 'Boy', 'Two'))->>'ok' = 'true', 'another account still starts a home the same day');
+-- Six more by that account and two others fill the day: 3 + 3 + 3 + 1.
+do $$
+declare a record; k integer := 4; r jsonb;
+begin
+  for a in select * from (values ('00000000-0000-4000-8000-0000000e700a', 2), ('00000000-0000-4000-8000-0000000e700b', 3), ('00000000-0000-4000-8000-0000000e700c', 1)) v(id, n) loop
+    perform set_config('request.jwt.claims', jsonb_build_object('sub', a.id, 'role', 'authenticated')::text, false);
+    for i in 1..a.n loop
+      k := k + 1;
+      perform set_config('fam.m.member', '', false);
+      r := public.household_create('Day ' || k, 'Europe/London', 'Kid', current_date - 30, 'Boy', 'Maker');
+      if r->>'ok' is distinct from 'true' then raise exception 'start % was refused: %', k, r; end if;
+    end loop;
+  end loop;
+end $$;
+reset role;
+select household_id as cy4_home from private.home_makers where user_id = :cy4 \gset
+select pg_temp.assert((select count(*) from private.home_starts where made_at > now() - interval '24 hours') = 10 and (select count(*) from public.household where name like 'Day %') = 7
+  and (select count(*) from private.home_makers where user_id in (:cy2, :cy3)) = 6 and (select name from public.household where id = :'cy4_home') = 'Day 10',
+  'ten starts today by four accounts, none with more than three: seven homes stand, three are gone');
+select set_config('request.jwt.claims', jsonb_build_object('sub', :late, 'role', 'authenticated')::text, false);
+select set_config('fam.m.member', '', false);
+set role authenticated;
+create temp table eleventh_7097 as select public.household_create('Late home', 'Europe/London', 'Kid', current_date - 30, 'Boy', 'Late') as r;
+select pg_temp.assert((select r->>'ok' = 'false' and r->>'error' = 'too_many_today' and r->>'message' ~ '10 new homes' and r->>'message' ~ 'tomorrow' from eleventh_7097),
+  'the eleventh home of the day is refused for another account, and they are told why');
+reset role;
+select pg_temp.assert(not exists (select 1 from public.household where name = 'Late home') and not exists (select 1 from public.members where user_id = :late)
+  and (select count(*) from private.home_starts where user_id = :late) = 0, 'nothing of it is made, and a refusal is not counted');
+select set_config('request.jwt.claims', jsonb_build_object('sub', :cy4, 'role', 'authenticated')::text, false);
+select set_config('fam.m.member', '', false);
+set role authenticated;
+select pg_temp.assert((public.household_delete(:'cy4_home', 'Day 10'))->>'ok' = 'true', 'the account with one start today deletes the home it has');
+select set_config('fam.m.member', '', false);
+select pg_temp.assert((public.household_create('Day 11', 'Europe/London', 'Kid', current_date - 30, 'Boy', 'Maker'))->>'error' = 'too_many_today', 'and is refused another: deleting a home does not give the day a place back');
+reset role;
+select pg_temp.act_as(:mido);
+select set_config('fam.m.member', '', false);
+set role authenticated;
+select pg_temp.assert((public.household_create('Mido''s second', 'Asia/Dubai', 'Kid', current_date - 30, 'Girl', 'Mido'))->>'error' = 'too_many_today', 'the first home''s admin is told the same');
+reset role;
+select pg_temp.assert((select count(*) from private.home_starts where made_at > now() - interval '24 hours') = 10 and not exists (select 1 from public.household where name in ('Day 11', 'Mido''s second')),
+  'the day''s count is still ten, and neither home was made');
+-- A day later there is room again, for everyone and for the account that used its three.
+update private.home_starts set made_at = made_at - interval '25 hours';
+select set_config('request.jwt.claims', jsonb_build_object('sub', :late, 'role', 'authenticated')::text, false);
+select set_config('fam.m.member', '', false);
+set role authenticated;
+select (public.household_create('Late home', 'Europe/London', 'Kid', current_date - 30, 'Boy', 'Late'))->>'household_id' as late_home \gset
+reset role;
+select pg_temp.assert(:'late_home' <> '' and (select count(*) from private.home_starts where made_at > now() - interval '24 hours') = 1, 'a day later the account that was refused starts its home');
+select set_config('request.jwt.claims', jsonb_build_object('sub', :cy, 'role', 'authenticated')::text, false);
+select set_config('fam.m.member', '', false);
+set role authenticated;
+select pg_temp.assert((public.household_create('Cycle 4', 'Europe/London', 'Kid', current_date - 30, 'Boy', 'Cy'))->>'ok' = 'true', 'and so does the account that had used its three');
+reset role;
+select pg_temp.assert((select count(*) from public.audit_log where household_id = :'late_home' and actor_user_id = :late and module_id = 'members' and action = 'add' and allowed
+  and target_table = 'household' and target_id = :'late_home' and detail->>'created' = 'true') = 1, 'and household_create still leaves its row, in the new home''s own log');
+
+-- 5. Signed out is nobody: no audit row from anon, and of the definer functions only the invite page's.
+select pg_temp.assert((select array_agg(p.proname::text) from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+  where n.nspname = 'public' and p.prosecdef and has_function_privilege('anon', p.oid, 'execute')) = array['member_invite_peek'],
+  'of the definer functions in public, anon may run only member_invite_peek');
+select pg_temp.assert((select count(*) from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+  where n.nspname = 'public' and p.prosecdef and p.proname <> 'member_invite_peek' and has_function_privilege('public', p.oid, 'execute')) = 0, 'nor through public');
+-- A function a later migration makes. Supabase hands every new function in public to anon, the signed-in
+-- role and the server by default (the local stub copies that), so one taken back "from public" alone
+-- stayed anon's on the real project while it looked closed here. 7097 took anon out of that default.
+select pg_temp.assert(exists (select 1 from pg_default_acl d join pg_namespace n on n.oid = d.defaclnamespace, aclexplode(d.defaclacl) a
+    where n.nspname = 'public' and d.defaclobjtype = 'f' and pg_get_userbyid(d.defaclrole) = 'postgres' and pg_get_userbyid(a.grantee) = 'authenticated')
+  and not exists (select 1 from pg_default_acl d join pg_namespace n on n.oid = d.defaclnamespace, aclexplode(d.defaclacl) a
+    where n.nspname = 'public' and d.defaclobjtype = 'f' and pg_get_userbyid(a.grantee) = 'anon'),
+  'a new function in public is handed to the signed-in role by default, as on Supabase, and no longer to anon');
+begin;
+create function public.later_7097() returns integer language sql security definer set search_path = public as 'select 1';
+revoke execute on function public.later_7097() from public;
+select pg_temp.assert(not has_function_privilege('anon', 'public.later_7097()', 'execute') and has_function_privilege('authenticated', 'public.later_7097()', 'execute')
+  and has_function_privilege('service_role', 'public.later_7097()', 'execute'), 'a later definer function taken back from public alone is the signed-in role''s and the server''s, not anon''s');
+rollback;
+select pg_temp.assert(to_regprocedure('private.auth_user_id_by_email(text)') is null, 'and the e-mail to account lookup nothing calls any more is gone');
+select pg_temp.assert((select bool_and(has_function_privilege('authenticated', p.oid, 'execute')) from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+  where n.nspname = 'public' and p.proname in ('has_permission', 'current_member_id', 'household_create', 'household_delete', 'household_save', 'my_homes', 'home_switch',
+    'link_current_user', 'chat_send', 'skill_save', 'member_invite_accept', 'member_invite_create', 'push_subscribe', 'job_runs_list')),
+  'members keep every one they had');
+select pg_temp.assert(not has_function_privilege('authenticated', 'public.timers_close_forgotten()', 'execute') and has_function_privilege('service_role', 'public.timers_close_forgotten()', 'execute'),
+  'and the server''s own stay the server''s');
+select count(*) as audit_7097b from public.audit_log \gset
+select set_config('request.jwt.claims', '{"role":"anon"}', false);
+set role anon;
+select pg_temp.assert((public.me())->>'error' = 'not_signed_in', 'signed out, me() still says to sign in');
+select pg_temp.assert((public.member_invite_peek(:'bait_token'))->>'ok' = 'true', 'and an invite link still shows where it leads');
+select pg_temp.assert(pg_temp.fails($q$select public.chat_send('hello from the internet', null)$q$) and pg_temp.fails($q$select public.household_create('x', 'Asia/Dubai', 'x')$q$)
+  and pg_temp.fails($q$select public.link_current_user()$q$) and pg_temp.fails($q$select public.member_save(null, 'x', null, 'admin')$q$), 'but anything else is refused before it starts');
+reset role;
+select pg_temp.assert((select count(*) from public.audit_log) = :audit_7097b, 'and leaves no audit row');
+-- Even a definer function anon is handed by mistake leaves no row: audit_write writes nothing for nobody (probe p8b).
+begin;
+grant execute on function public.chat_send(text, text) to anon;
+grant execute on function public.skill_save(text, text, text, text[], text, text, boolean, integer, integer, integer, boolean) to anon;
+set role anon;
+select pg_temp.assert((public.chat_send('hello from the internet', null))->>'error' = 'not_allowed'
+  and (public.skill_save('x', 'x', 'x', array['x'], 'x', null, true, 1, null, null, true))->>'error' = 'not_allowed', 'given chat_send and skill_save, anon is refused by them');
+reset role;
+select pg_temp.assert((select count(*) from public.audit_log) = :audit_7097b, 'and still no audit row is written');
+rollback;
+select pg_temp.act_as(:lilly);
+set role authenticated;
+select pg_temp.assert((public.skill_save('x', 'x', 'x', array['x'], 'x', null, true, 1, null, null, true))->>'ok' = 'false', 'a signed-in refusal');
+reset role;
+select pg_temp.assert((select count(*) from public.audit_log) = :audit_7097b + 1, 'is still logged');
+
+-- An account in no home is nobody too (probe a6). Its refused calls were logged with no member, so the
+-- row took the column's default home: the only home, while there is one. 936 calls left 250 rows there.
+\set nobody '''00000000-0000-4000-8000-0000000e7006'''
+select pg_temp.assert(not exists (select 1 from public.members where user_id = :nobody), 'the stranger who signed up with a listed address is still in no home');
+select pg_temp.assert((select count(*) from public.audit_log where household_id = :'s_home' and actor_user_id = :s_two and target_id = :'bait' and allowed and detail->>'invite_accepted' = 'true') = 1,
+  'member_invite_accept left its row in the home that sent the link');
+select count(*) as audit_7097c from public.audit_log \gset
+select set_config('request.jwt.claims', jsonb_build_object('sub', :nobody, 'role', 'authenticated')::text, false);
+select set_config('fam.m.member', '', false);
+set role authenticated;
+select pg_temp.assert((public.chat_send('hello from nobody', null))->>'error' = 'not_allowed' and (public.member_save(null, 'x', null, 'admin'))->>'error' = 'not_allowed'
+  and (public.skill_save('x', 'x', 'x', array['x'], 'x', null, true, 1, null, null, true))->>'error' = 'not_allowed'
+  and (public.household_delete(:'our_home', 'Our home'))->>'error' = 'not_allowed', 'an account in no home is refused by chat_send, member_save, skill_save and household_delete');
+reset role;
+select pg_temp.assert((select count(*) from public.audit_log) = :audit_7097c, 'and leaves no audit row: not in any home''s log, not outside them');
+-- A deployment with one home, as the live one is today. Everything here is rolled back.
+begin;
+delete from public.household where id <> :'our_home';
+select pg_temp.assert((select count(*) from public.household) = 1 and private.only_household_id() = :'our_home', 'with Our home the only home');
+select count(*) as audit_one from public.audit_log where household_id = :'our_home' \gset
+select count(*) as audit_all from public.audit_log \gset
+select set_config('request.jwt.claims', jsonb_build_object('sub', :nobody, 'role', 'authenticated')::text, true);
+select set_config('fam.m.member', '', true);
+set local role authenticated;
+select pg_temp.assert((public.chat_send('hello from nobody', null))->>'error' = 'not_allowed' and (public.member_save(null, 'x', null, 'admin'))->>'error' = 'not_allowed'
+  and (public.skill_save('x', 'x', 'x', array['x'], 'x', null, true, 1, null, null, true))->>'error' = 'not_allowed'
+  and (public.household_delete(:'our_home', 'Our home'))->>'error' = 'not_allowed', 'the account in no home is refused the same');
+reset role;
+select pg_temp.assert((select count(*) from public.audit_log where household_id = :'our_home') = :audit_one and (select count(*) from public.audit_log) = :audit_all,
+  'and Our home''s log does not grow by a row');
+-- It starts a home and deletes it. household_delete writes its own row once the home is gone; that row
+-- named no home and took the default too: the name the stranger chose, in Our home's log.
+set local role authenticated;
+select (public.household_create('Read me, Mido', 'Europe/London', 'Kid', current_date - 30, 'Boy', 'Nobody'))->>'household_id' as gone_home \gset
+select set_config('fam.m.member', '', true);
+select pg_temp.assert((public.household_delete(:'gone_home', 'Read me, Mido'))->>'ok' = 'true', 'it starts a home of its own and deletes it, leaving Our home the only home again');
+reset role;
+select pg_temp.assert((select count(*) from public.household) = 1 and (select count(*) from public.audit_log where household_id = :'our_home') = :audit_one, 'Our home''s log still has not grown');
+select pg_temp.assert((select count(*) from public.audit_log where household_id is null and actor_user_id = :nobody and module_id = 'members' and action = 'delete' and allowed
+  and target_id = :'gone_home' and detail->>'name' = 'Read me, Mido') = 1, 'household_delete still leaves its row: on record, in no home''s log');
+-- A member of the home is not nobody: Lilly's refusal is logged in it, as before.
+select set_config('request.jwt.claims', jsonb_build_object('sub', (select user_id from public.members where id = :lilly), 'role', 'authenticated')::text, true);
+select set_config('fam.m.member', '', true);
+set local role authenticated;
+select pg_temp.assert((public.skill_save('x', 'x', 'x', array['x'], 'x', null, true, 1, null, null, true))->>'ok' = 'false', 'a member''s refusal there');
+reset role;
+select pg_temp.assert((select count(*) from public.audit_log where household_id = :'our_home') = :audit_one + 1
+  and (select count(*) from public.audit_log where household_id = :'our_home' and actor_member = :lilly and not allowed) >= 1, 'is still logged in her home, under her name');
+rollback;
+select pg_temp.assert((select count(*) from public.household) > 1 and (select count(*) from public.audit_log) = :audit_7097c, 'and the other homes and the log are back as they were');
+
+\echo 'All Step 1 to 6 database checks passed (view-as, adoptions, finishing, perf, chat, vaccines, end_if, milk, parity, smart care, coach, skills, week, helper skills, entry checks, memory, sprouty, timers, preview guards, signed out, end once, many homes, definer scope, home ops, homes per account, home on screen, invite links, helper cards, diaper, family words, milk past its time, after the first birthday, the child''s facts, the answer follows the member, the family''s day, the meal plan, before others join).'
 select count(*) as audit_rows, sum(case when allowed then 0 else 1 end) as denied from public.audit_log;

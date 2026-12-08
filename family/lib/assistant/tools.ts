@@ -980,17 +980,30 @@ async function entryById(ctx: ToolContext, raw: unknown): Promise<{ e: EntryRowL
   return { e: { ...e, payload: e.payload ?? {} }, s, t: ctx.allTypes.find((x) => x.id === e.type_id) };
 }
 
+/**
+ * The names in the handover examples ("Noor has Maya now", "I'm taking her"), taken from this
+ * home: the first child the member may write for, and up to two other members they can see.
+ * Never another family's names. A home with nobody else gets "Grandma".
+ */
+export function custodyExamples(ctx: Pick<ToolContext, "subjects" | "people" | "me">): { child: string; them: string; a: string; b: string | null } {
+  const s = ctx.subjects.find((x) => can(ctx.me, x.module_id, "add")) ?? ctx.subjects[0];
+  const others = [...new Set(ctx.people.filter((p) => p.id !== ctx.me.member.id).map((p) => p.name))];
+  return { child: s?.name ?? "the baby", them: pronouns(s?.sex).them, a: others[0] ?? "Grandma", b: others[1] ?? null };
+}
+
 function proposeCustody(ctx0: ToolContext): AssistantTool {
   const writable = ctx0.subjects.filter((s) => can(ctx0.me, s.module_id, "add"));
+  const x = custodyExamples(ctx0);
+  const examples = [`${x.a} has ${x.child} now`, `I'm taking ${x.them}`, ...(x.b ? [`${x.b} has ${x.them}`, `handing ${x.them} to ${x.b}`] : [])];
   return {
     def: {
       name: "propose_custody",
-      description: `Say who has ${writable.map((s) => s.name).join(" or ")} from now on, for the member to confirm with one tap: "Wafa has Lana now", "I'm taking her", "Dana has her", "handing her to Lilly". This is what the Home header shows ("with Wafa") and who later entries are put down to. People: ${ctx0.people.map((p) => p.name).join(", ")}.`,
+      description: `Say who has ${writable.map((s) => s.name).join(" or ")} from now on, for the member to confirm with one tap: ${examples.map((e) => `"${e}"`).join(", ")}. This is what the Home header shows ("with ${x.a}") and who later entries are put down to. People: ${ctx0.people.map((p) => p.name).join(", ")}.`,
       input_schema: obj(
         {
           member: { type: "string", description: "Who has the child now: a first name, or \"me\" for the person talking." },
           subject: { type: "string", description: `One of ${writable.map((s) => s.name).join(", ")}. Omit when there is one.` },
-          replaces_previous: { type: "boolean", description: "True when correcting a card not confirmed yet (\"no, Lilly has her\")." },
+          replaces_previous: { type: "boolean", description: `True when correcting a card not confirmed yet ("no, ${x.b ?? x.a} has ${x.them}").` },
         },
         ["member"],
       ),
