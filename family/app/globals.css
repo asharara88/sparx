@@ -24,6 +24,7 @@
   --accent-fg: #ffffff;
   --apricot: #f29b78;
   --apricot-soft: #fde8dc;
+  --brand: #6c381b; --mark-bg: #6c381b; --mark-fg: #f9eee0;
   --night: #5a3f8a;
   --night-soft: #e6def7;
   --ok: #3f6b3a;
@@ -71,6 +72,7 @@
     --accent-fg: #2a1526;
     --apricot: #f29b78;
     --apricot-soft: #4f2d3a;
+    --brand: #f9eee0; --mark-bg: #f9eee0; --mark-fg: #6c381b;
     --night: #cdbdf0;
     --night-soft: #3a2d55;
     --ok: #b9d6a8;
@@ -108,6 +110,7 @@ html[data-theme="night"] {
   --accent-fg: #120810;
   --apricot: #f2a98c;
   --apricot-soft: #3a2030;
+  --brand: #eadccb; --mark-bg: #eadccb; --mark-fg: #5a2e15;
   --night: #b9c6a8;
   --night-soft: #262b22;
   --ok: #b9c6a8;
@@ -223,14 +226,13 @@ input::-webkit-date-and-time-value { text-align: start; }
 
 @layer components {
 /* Display face for titles and card headings; body stays the system font for reading at 3 am. */
-.page-title, .wordmark, h2, .fold > summary, .fold-link { font-family: var(--font-display); letter-spacing: -0.01em; }
+.page-title, h2, .fold > summary, .fold-link { font-family: var(--font-display); letter-spacing: -0.01em; }
 h2.section-title { letter-spacing: 0.06em; }
-/* --tw-leading: a text-2xl/3xl/4xl size on the wordmark keeps its tight line height. */
-.wordmark { font-weight: 700; line-height: 1; --tw-leading: 1; display: inline-flex; align-items: baseline; }
-.wordmark-ar { font-family: var(--font-display-ar); font-weight: 700; line-height: 1.2; --tw-leading: 1.2; letter-spacing: 0; display: inline-flex; align-items: baseline; }
-/* The name is "nunu": big and plum. "el" / "ال" is small and apricot, a decoration before it. */
-.wordmark .wordmark-el, .wordmark-ar .wordmark-el { font-weight: 500; color: var(--apricot); font-size: 0.52em; margin-inline-end: 0.04em; }
-.wordmark .wordmark-nunu, .wordmark-ar .wordmark-nunu { font-weight: 700; color: var(--fg); }
+/* The name is artwork (components/Brand: traced letters), sized by the font size like text and
+   coloured by --brand. --tw-leading: a text-2xl/3xl/4xl size on it keeps its tight line height. */
+.wordmark { line-height: 1; --tw-leading: 1; display: inline-flex; align-items: baseline; color: var(--brand); }
+.wordmark svg { display: block; height: 0.82em; width: auto; }
+.wordmark-ar { font-family: var(--font-display-ar); font-weight: 600; line-height: 1.2; --tw-leading: 1.2; letter-spacing: 0; display: inline-flex; align-items: baseline; color: var(--brand); }
 .tagline { font-family: var(--font-display); font-weight: 500; letter-spacing: 0.02em; color: var(--fg); }
 .pill-night { background: var(--night-soft); color: var(--night); }
 .notice-night { background: var(--night-soft); color: var(--night); }

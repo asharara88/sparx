@@ -1420,7 +1420,7 @@ before → after:
 What someone who is not in a home sees at elnunu.com (signed out, `/` goes there; deeper links
 still go to sign-in). Since 7 December (Mido: "forget the design rules, they're limiting") it is
 exempt from this document and from the app's tokens: it has its own look in
-`app/welcome/welcome.css` (midnight, cream, coral and mint; Bricolage Grotesque headings; its
+`app/welcome/welcome.css` (since 8 December the colours of the logo: cocoa, ivory and caramel; its
 own dark variant), scoped under `.welcome` so none of it reaches the app. Only the mark and the
 name are shared. Hero with three phones, a strip of facts, the features as a grid of cards (the
 four small ones swipe sideways on a phone), how it works with the three roles, what it keeps as
@@ -1432,8 +1432,8 @@ The phone pictures are real screens taken in screenshot mode on a made-up family
 Omar), never the live family. Retake them when a screen they show changes: rename the demo
 family in a copy of the database, shift the demo day so it ends mid-afternoon, and match the
 server and browser clocks (`scripts/fake-clock.cjs`, Playwright's `clock.install`). The
-backdrop (`hero-art.webp`) and the three role pictures (`role-*.webp`) are generated
-illustrations. The page still adds no health text (`docs/HEALTH_CLAIMS.md`).
+hero's background is drawn in CSS with the bear large and faint behind the phones; the page
+has no generated pictures. The page still adds no health text (`docs/HEALTH_CLAIMS.md`).
 
 ## The parts to build with
 

@@ -7,30 +7,44 @@ capable pair of hands, never like a dashboard and never like a toy.
 
 ## Name
 
-**elnunu** in Latin letters, **النونو** in Arabic. The name is *nunu*: big, bold, plum.
-*el* (or *ال*) is small and apricot in front of it, about half the height, sitting on the
-same baseline. Never bold the *el*, never set it in plum, never separate the two with a
-space. In prose: "elnunu" (never "Elnunu App", never an exclamation mark after it). The
-Latin wordmark is the primary one; the Arabic appears where the family reads Arabic (the
-Me page footer, Arabic simple mode).
+**elnunu** in Latin letters, all lowercase, one word in one colour; **النونو** in Arabic. In
+prose: "elnunu" (never "Elnunu App", never an exclamation mark after it). The Latin name is
+the primary one; the Arabic appears where the family reads Arabic (the Me page footer, Arabic
+simple mode).
 
-**Line:** *Care, together.* Under the wordmark on the sign-in screen and the icon tile.
+**Line:** *Care, together.* Under the name on the sign-in screen.
 **Second line:** *A shared view of your baby's day.* For descriptions and the store
 listing. Neither is repeated inside the app.
 
-## Mark
+## Logo
 
-The Arabic letter **noon (ن)** drawn as an ivory cradle with the little one above it in
-apricot, on a plum tile. It reads as the letter to anyone who reads Arabic, and as a cradle,
-a smile or a crescent with a sun to everyone else. The tile is a squircle (radius 25%) so
-every platform's icon mask leaves it whole.
+Chosen by Mido on 8 December 2026 (it replaced the plum cradle mark and the small "el", big
+"nunu" name). A sitting teddy bear, head tilted, round ears, small eyes and nose, arms curved
+round an open tummy, rounded feet; the name under it in rounded lowercase letters. The
+character is understated luxury, warmth and reassurance: nothing loud, nothing cartoonish.
 
-- Files: `public/brand/mark.svg` (colour), `public/brand/mark-mono.svg` (single colour,
-  uses `currentColor`), PNGs in `public/brand/` and `public/icons/`.
-- In the app, use `Mark`, `Name`, `NameArabic` and `Wordmark` from `components/Brand.tsx`.
-- Minimum size 16 px. Clear space around it equal to the dot's diameter.
-- Do not recolour the tile, add eyes to the dot, or put the mark on a busy photo. The
-  single-colour version is for plum-on-ivory or ivory-on-plum only.
+- **The drawing is `lib/brand/art.json`**: the bear and the name as two vector paths, traced
+  from the logo file Mido supplied (794 of 1.57 million pixels differ from it). The letters
+  are artwork, not a font: there is no font to install and none to substitute. Change the
+  logo there and nowhere else, then run `npm run icons`.
+- **Three pieces, used apart:** the bear alone (`Bear`), the app icon (`Mark`: the ivory bear
+  on a cocoa tile, a squircle of radius 25%), and the name (`Name`, `NameArabic`,
+  `Wordmark`), all in `components/Brand.tsx`. The full lockup, bear above the name, is for
+  the share image and print; in a header the tile sits beside the name.
+- **Colours:** cocoa `#6C381B` and ivory `#F9EEE0`, and only those. On the dark and night
+  themes the tile and the name flip by themselves (ivory tile, cocoa bear, ivory name;
+  `--brand`, `--mark-bg`, `--mark-fg` in `app/globals.css`).
+- **Files, all written by `npm run icons`** (`scripts/make-icons.mjs`): `public/brand/mark.svg`
+  and PNGs, `public/brand/mark-mono.svg` (the bear in one colour), the app icons and the
+  one-colour push badge in `public/icons/`, the favicon, the iPhone launch screens in
+  `public/splash/`, and the share image `public/welcome/og.png`.
+- Minimum size: the tile 20 px (the favicon is drawn with a larger bear so the face stays
+  open at 32 px), the name 14 px high. Clear space around either: the width of the bear's ear.
+- Do not redraw the bear, swap it for an emoji or a stock teddy, recolour it, give it a
+  mouth, or put it on a busy photo. Do not set the name in a font.
+
+The Arabic name is set in Baloo Bhaijaan 2 in the same colour; it has not been drawn to match
+the Latin letters.
 
 ## Colour
 
@@ -43,7 +57,8 @@ dark and night themes carry the same names.
 | Plum | `--fg` | `#4B203F` | Text and titles. |
 | Rose | `--accent` | `#C2476A` | Primary buttons, the active tab, links. Rose does the work. |
 | Rose soft | `--accent-soft` | `#FBE1E8` | Tinted chips and notices. |
-| Apricot | `--apricot` | `#F29B78` | Decoration only: the "el", the little one on the mark. Never a button, never body text. |
+| Apricot | `--apricot` | `#F29B78` | Decoration only. Never a button, never body text. |
+| Cocoa and ivory | `--brand`, `--mark-bg`, `--mark-fg` | `#6C381B`, `#F9EEE0` | The logo only. The app's screens keep the colours above. |
 | Amber | `--warn` | `#9A5B00` | Needs a look. |
 | Brick | `--danger` | `#B8322F` | Stop, delete, call. |
 | Feature tints | `--feed`, `--sleep`, `--diaper`, `--meds`, `--milk`, `--pump`, `--house`, `--cal`, `--notes`, `--guide` | pastel, each with its own dark `-fg` | One per feature, so a card says what it is before it is read. How to use them: `DESIGN.md`. |
@@ -54,9 +69,9 @@ theme (3 am, and the hours the family sets) goes darker still, with apricot as t
 ## Type
 
 - **Display, Latin:** Fredoka (self-hosted, `public/fonts/`), weights 300 to 700, for page
-  titles and the wordmark only.
+  titles. The name is drawn, not typed (see Logo).
 - **Display, Arabic:** Baloo Bhaijaan 2 (self-hosted, Arabic subset), the rounded Arabic
-  companion to Fredoka, for the Arabic wordmark and Arabic titles.
+  companion to Fredoka, for the Arabic name and Arabic titles.
 - **Body:** the phone's system font (SF Pro, SF Arabic, Roboto). It is what the grandmothers
   can read at 19 px with large text on, and it costs nothing to load.
 - Titles sit at 1.45 rem (2 rem on top-level screens). Labels in small caps spacing. Numbers
@@ -73,7 +88,7 @@ because that moment is meant to feel like a win. Only the title, only there.
 
 ## Where it shows
 
-Sign-in screen (mark, both wordmarks, line). The landing page at `/welcome` (mark, wordmark, line, and the second line in its footer; since 7 December the page has its own colours and heading type, see DESIGN.md, "The landing page"). Home: the mark beside the date, small; the
-screen belongs to the child. Me page: a wordmark footer in both scripts. Installed app:
+Sign-in screen (icon, name, line). The landing page at `/welcome` (icon, name, the bear large and faint behind the hero, the line, and the second line in its footer; the page is in the logo's colours, see DESIGN.md, "The landing page"). Home: the icon beside the date, small; the
+screen belongs to the child. Me page: the icon and the name in both scripts. Installed app:
 icon, name, splash colours, push notification title. Everywhere else the brand is the
 colour and the type, not a logo.

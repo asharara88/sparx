@@ -1,41 +1,51 @@
+import art from "@/lib/brand/art.json";
+
 /**
- * elnunu (النونو): the mark is the Arabic letter noon drawn as an ivory cradle
- * with the little one above it in apricot, on plum. The wordmark is "nunu",
- * big and plum; "el" (or "ال") is small and apricot in front of it.
- * The mark is inline SVG so it inherits size and never loads.
+ * elnunu: a seated teddy bear, head tilted, arms round its tummy, in cocoa and ivory, and the
+ * name as one lowercase word in rounded letters (Mido's artwork, 8 December; docs/BRAND.md).
+ * Both are drawn from the traced paths in lib/brand/art.json, inline, so they take any size
+ * and never load. The letters are artwork, not a font: nothing else is set in them.
  */
-export function Mark({ size = 32, className = "", title = "elnunu" }: { size?: number; className?: string; title?: string }) {
+const COCOA = art.cocoa;
+const IVORY = art.ivory;
+
+/** The bear alone, in the text colour: its eyes, nose and tummy are see-through. */
+export function Bear({ size = 32, className = "", title = "elnunu" }: { size?: number; className?: string; title?: string }) {
   return (
-    <svg viewBox="0 0 512 512" width={size} height={size} className={className} role="img" aria-label={title}>
-      <defs>
-        <linearGradient id="elnunu-plum" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0" stopColor="#5C2A4E" />
-          <stop offset="1" stopColor="#43193A" />
-        </linearGradient>
-      </defs>
-      <rect width="512" height="512" rx="128" fill="url(#elnunu-plum)" />
-      <path d="M120 236 a136 136 0 0 0 272 0" fill="none" stroke="#FFF9F0" strokeWidth="60" strokeLinecap="round" />
-      <circle cx="256" cy="154" r="42" fill="#F29B78" />
+    <svg viewBox={art.bear.viewBox} height={size} width={(size * art.bear.width) / art.bear.height} className={className} role="img" aria-label={title}>
+      <path d={art.bear.d} fill="currentColor" fillRule="evenodd" />
     </svg>
   );
 }
 
-/** The Latin name: small apricot "el", big plum "nunu". */
+/** The app icon: the ivory bear on a cocoa tile. On the dark and night themes it flips by itself (--mark-bg, --mark-fg in globals.css); `reversed` forces the cocoa bear on ivory. */
+export function Mark({ size = 32, className = "", title = "elnunu", reversed = false }: { size?: number; className?: string; title?: string; reversed?: boolean }) {
+  return (
+    <svg viewBox="0 0 512 512" width={size} height={size} className={className} role="img" aria-label={title}>
+      <rect width="512" height="512" rx="132" style={{ fill: reversed ? IVORY : `var(--mark-bg, ${COCOA})` }} />
+      <svg x="106" y="75" width="300" height="362" viewBox={art.bear.viewBox}>
+        <path d={art.bear.d} fillRule="evenodd" style={{ fill: reversed ? COCOA : `var(--mark-fg, ${IVORY})` }} />
+      </svg>
+    </svg>
+  );
+}
+
+/** The name, as drawn. It scales with the font size, like text, and takes the brand colour (--brand) unless one is set. */
 export function Name({ className = "", style }: { className?: string; style?: React.CSSProperties }) {
   return (
     <span className={`wordmark ${className}`} style={style} lang="en">
-      <span className="wordmark-el">el</span>
-      <span className="wordmark-nunu">nunu</span>
+      <svg viewBox={art.word.viewBox} role="img" aria-label="elnunu">
+        <path d={art.word.d} fill="currentColor" fillRule="evenodd" />
+      </svg>
     </span>
   );
 }
 
-/** The Arabic name, same scheme: small apricot "ال", big plum "نونو". One run, so the letters stay joined. */
+/** The Arabic name, one word in the same colour. */
 export function NameArabic({ className = "", style }: { className?: string; style?: React.CSSProperties }) {
   return (
     <span className={`wordmark-ar ${className}`} style={style} lang="ar" dir="rtl">
-      <span className="wordmark-el">ال</span>
-      <span className="wordmark-nunu">نونو</span>
+      النونو
     </span>
   );
 }

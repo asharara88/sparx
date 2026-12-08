@@ -1,6 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import Link from "next/link";
-import { Mark, Name, NameArabic } from "@/components/Brand";
+import { Bear, Mark, Name, NameArabic } from "@/components/Brand";
 import { HashSession } from "@/components/HashSession";
 import { Reveal } from "@/components/Reveal";
 import "./welcome.css";
@@ -31,7 +31,7 @@ export const metadata: Metadata = {
   },
 };
 
-export const viewport: Viewport = { themeColor: "#14163a" };
+export const viewport: Viewport = { themeColor: "#2f170a" };
 
 const SIGN_UP = "/login?mode=signup";
 
@@ -55,8 +55,7 @@ export default function Welcome() {
 
       <main>
         <section className="w-hero">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img className="w-hero-art" src="/welcome/hero-art.webp" alt="" width={1280} height={720} fetchPriority="high" decoding="async" />
+          <Bear size={600} className="w-hero-bear" />
           <div className="w-wrap w-hero-grid">
             <div className="w-hero-copy">
               <p className="w-pill">Care, together.</p>
@@ -181,9 +180,9 @@ export default function Welcome() {
               </div>
             </Reveal>
             <div className="w-roles">
-              <Role img="/welcome/role-parents.webp" alt="Two parents on a sofa at night, one holding the sleeping baby, the other checking a phone" who="Parents" what="See and change everything, invite people and choose what each one can do." />
-              <Role img="/welcome/role-family.webp" alt="Grandparents in an armchair smiling at a phone together" who="Family" what="Grandparents and relatives log, read the day, and use the calendar and the family chat." delay={80} />
-              <Role img="/welcome/role-nanny.webp" alt="A nanny holding a happy baby in the nursery, a phone on the table beside her" who="The nanny or helper" what="Clocks in and out, and sees today's calendar and the family chat, in their own language." delay={160} />
+              <Role tint="var(--w-honey)" who="Parents" what="See and change everything, invite people and choose what each one can do." />
+              <Role tint="var(--w-sage)" who="Family" what="Grandparents and relatives log, read the day, and use the calendar and the family chat." delay={80} />
+              <Role tint="var(--w-clay)" who="The nanny or helper" what="Clocks in and out, and sees today's calendar and the family chat, in their own language." delay={160} />
             </div>
             <p className="w-after">One tap shows who has the baby right now, and who is home today.</p>
           </div>
@@ -281,15 +280,11 @@ function Chat() {
   );
 }
 
-function Role({ img, alt, who, what, delay = 0 }: { img: string; alt: string; who: string; what: string; delay?: number }) {
+function Role({ tint, who, what, delay = 0 }: { tint: string; who: string; what: string; delay?: number }) {
   return (
-    <Reveal className="w-role" delay={delay}>
-      {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img src={img} alt={alt} width={800} height={600} loading="lazy" decoding="async" />
-      <div className="w-role-body">
-        <h3>{who}</h3>
-        <p>{what}</p>
-      </div>
+    <Reveal className="w-role" delay={delay} style={{ "--tint": tint } as React.CSSProperties}>
+      <h3>{who}</h3>
+      <p>{what}</p>
     </Reveal>
   );
 }
