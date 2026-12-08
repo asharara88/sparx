@@ -1,6 +1,8 @@
 import { gzipSync } from "node:zlib";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { serviceClient } from "@/lib/server/member";
+import { platformHomeId } from "@/lib/server/platform";
+import { BACKUP_BUDGET_MS, HOME_CAP_MS, type PhotoLister, backupOrder, eachWithinBudget, homePhotos, homeTurn } from "./budget";
 
 /**
  * The nightly backup, one per home: every table the family would mind losing,
@@ -41,15 +43,13 @@ async function all(db: SupabaseClient, table: string, home: string | null): Prom
   }
 }
 
-async function listPhotos(db: SupabaseClient, prefix = ""): Promise<string[]> {
-  const { data } = await db.storage.from("photos").list(prefix, { limit: 1000 });
-  const paths: string[] = [];
-  for (const f of data ?? []) {
-    const p = prefix ? `${prefix}/${f.name}` : f.name;
-    if (f.id) paths.push(p);
-    else paths.push(...(await listPhotos(db, p)));
-  }
-  return paths;
+/** One folder of the photos bucket. A turn that was stopped (its home's time ran out) lists no more. */
+function photoLister(db: SupabaseClient, signal?: AbortSignal): PhotoLister {
+  return async (prefix) => {
+    if (signal?.aborted) throw new Error("stopped");
+    const { data } = await db.storage.from("photos").list(prefix, { limit: 1000 });
+    return data ?? [];
+  };
 }
 
 export interface BackupReport {
@@ -61,13 +61,19 @@ export interface BackupReport {
   removed: number;
 }
 
-/** One home's backup. */
-export async function backupHome(db: SupabaseClient, home: string, photos: string[], stamp: string): Promise<BackupReport> {
+/**
+ * One home's backup. A `signal` that is aborted (the home's time ran out) stops it before its
+ * next table, and it is checked once more before the record: a stopped home writes no row in
+ * `backups` (unless the insert was already on its way) and prunes nothing. The files it had
+ * written stay in its run folder.
+ */
+export async function backupHome(db: SupabaseClient, home: string, photos: string[], stamp: string, signal?: AbortSignal): Promise<BackupReport> {
   const folder = `home-${home}/run-${stamp}`;
   const tables: Record<string, number> = {};
   let rows = 0;
   let size = 0;
   for (const t of ["household", ...HOME, ...SHARED]) {
+    if (signal?.aborted) throw new Error("stopped");
     const data = await all(db, t, SHARED.includes(t as (typeof SHARED)[number]) ? null : home);
     if (data === null) continue;
     tables[t] = data.length;
@@ -77,10 +83,13 @@ export async function backupHome(db: SupabaseClient, home: string, photos: strin
     const { error } = await db.storage.from("backups").upload(`${folder}/${t}.json.gz`, gz, { contentType: "application/gzip", upsert: true });
     if (error) throw new Error(`upload ${t}: ${error.message}`);
   }
+  if (signal?.aborted) throw new Error("stopped");
   const manifest = Buffer.from(JSON.stringify({ taken_at: new Date().toISOString(), home, tables, photos }));
   size += manifest.byteLength;
   const { error: mErr } = await db.storage.from("backups").upload(`${folder}/manifest.json`, manifest, { contentType: "application/json", upsert: true });
   if (mErr) throw new Error(`upload manifest: ${mErr.message}`);
+  // The time may have run out during the manifest's upload: the run has said this home was stopped, so no record.
+  if (signal?.aborted) throw new Error("stopped");
 
   const { error: rowErr } = await db.from("backups").insert({ household_id: home, path: folder, size_bytes: size, rows, tables, photos: photos.length });
   if (rowErr) throw new Error(`record: ${rowErr.message}`);
@@ -89,6 +98,7 @@ export async function backupHome(db: SupabaseClient, home: string, photos: strin
   const { data: old } = await db.from("backups").select("id, path").eq("household_id", home).order("created_at", { ascending: false }).range(KEEP, KEEP + 50);
   let removed = 0;
   for (const o of (old as { id: string; path: string }[] | null) ?? []) {
+    if (signal?.aborted) break;
     const { data: files } = await db.storage.from("backups").list(o.path, { limit: 200 });
     if (files?.length) await db.storage.from("backups").remove(files.map((f) => `${o.path}/${f.name}`));
     await db.from("backups").delete().eq("id", o.id);
@@ -104,31 +114,64 @@ export async function runBackupFor(home: string, db: SupabaseClient = serviceCli
   if (error) throw new Error(`homes: ${error.message}`);
   const ids = ((data as { id: string }[] | null) ?? []).map((h) => h.id);
   if (!ids.includes(home)) throw new Error("no such home");
-  const all = await listPhotos(db);
-  return backupHome(db, home, photosOf(all, home, ids[0]), stamp);
+  return backupHome(db, home, await homePhotos(photoLister(db), home, await firstHome(db, ids)), stamp);
 }
 
-/** The photos a home owns: its own folder, and for the first home what was there before many homes. */
-function photosOf(all: string[], home: string, first: string): string[] {
-  return all.filter((p) => p.startsWith(`home-${home}/`) || (home === first && !p.startsWith("home-")));
+/** The first home: the stored id (migration 7097); the oldest home only from a database without it. */
+async function firstHome(db: SupabaseClient, ids: string[]): Promise<string | undefined> {
+  return (await platformHomeId(db)) ?? ids[0];
 }
 
-/** Every home's backup, in one run: the nightly cron. The report sums them; `homes` has each. */
-export async function runBackup(db: SupabaseClient = serviceClient()): Promise<BackupReport & { homes: Record<string, BackupReport> }> {
+/**
+ * When each home's last backup finished: the newest row of `backups` per home (a row is
+ * written only once a home's run is complete; "Back up now" writes one too). A list that
+ * cannot be read gives nothing, and the run goes oldest home first as it did: the night's
+ * backup does not fail for its order.
+ */
+async function lastBackups(db: SupabaseClient): Promise<Record<string, string>> {
+  const last: Record<string, string> = {};
+  for (let from = 0; ; from += 1000) {
+    const { data, error } = await db.from("backups").select("household_id, created_at").order("created_at", { ascending: false }).range(from, from + 999);
+    if (error) return {};
+    const rows = (data as { household_id: string | null; created_at: string }[] | null) ?? [];
+    for (const r of rows) if (r.household_id && !(r.household_id in last)) last[r.household_id] = r.created_at;
+    if (rows.length < 1000) return last;
+  }
+}
+
+/**
+ * Every home's backup, in one run: the nightly cron. The report sums them; `homes` has each.
+ * The first home first, then one new home never backed up, then the homes with a backup, the
+ * longest ago first, then the other new homes (lib/backup/budget.ts, backupOrder), and no
+ * new home is started once the backup's share of the cron's time has passed: `left` names
+ * the homes not backed up this run, and those with a backup come before the ones done
+ * tonight in the next one. A home whose backup throws does not stop the homes
+ * after it; the run throws its error once they have had their turn (the job fails, as it did).
+ * Each home lists its own photos in its own turn, and a home other than the first may use
+ * at most HOME_CAP_MS: past it that home has failed and the next one starts. `photos` is the
+ * sum over the homes backed up.
+ */
+export async function runBackup(
+  db: SupabaseClient = serviceClient(),
+  budgetMs: number = BACKUP_BUDGET_MS,
+): Promise<BackupReport & { homes: Record<string, BackupReport>; left: string[] }> {
+  const t0 = Date.now();
   const stamp = new Date().toISOString().slice(0, 16).replace(/[:T]/g, "-");
-  const { data, error } = await db.from("household").select("id").order("created_at");
+  const { data, error } = await db.from("household").select("id, created_at").order("created_at");
   if (error) throw new Error(`homes: ${error.message}`);
-  const all = await listPhotos(db);
-  const homes: Record<string, BackupReport> = {};
-  const sum: BackupReport = { path: `run-${stamp}`, rows: 0, size: 0, tables: {}, photos: all.length, removed: 0 };
-  const ids = ((data as { id: string }[] | null) ?? []).map((h) => h.id);
-  for (const id of ids) {
-    const r = await backupHome(db, id, photosOf(all, id, ids[0]), stamp);
-    homes[id] = r;
+  const sum: BackupReport = { path: `run-${stamp}`, rows: 0, size: 0, tables: {}, photos: 0, removed: 0 };
+  const rows = (data as { id: string; created_at: string }[] | null) ?? [];
+  const ids = rows.map((h) => h.id);
+  const first = await firstHome(db, ids);
+  const order = backupOrder(ids, first, await lastBackups(db), Object.fromEntries(rows.map((h) => [h.id, h.created_at])));
+  const turn = homeTurn((signal) => photoLister(db, signal), first, (id, photos, signal) => backupHome(db, id, photos, stamp, signal));
+  const { done: homes, left } = await eachWithinBudget(order, budgetMs, turn, Date.now, t0, HOME_CAP_MS);
+  for (const r of Object.values(homes)) {
     sum.rows += r.rows;
+    sum.photos += r.photos;
     sum.size += r.size;
     sum.removed += r.removed;
     for (const [t, n] of Object.entries(r.tables)) sum.tables[t] = (sum.tables[t] ?? 0) + n;
   }
-  return { ...sum, homes };
+  return { ...sum, homes, left };
 }

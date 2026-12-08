@@ -431,3 +431,34 @@ test("a skill written for babies is not carried past the first birthday by the m
   assert.deepEqual(routed(421), ["solids", "teething"], "a toddler's skill keeps its margin");
   assert.deepEqual(routed(422), ["teething"]);
 });
+
+test("the handover examples are this home's own names, never another family's", async () => {
+  const another = /\b(Wafa|Dana|Lilly|Luda|Mido)\b/;
+  for (const k of [ADAM, MAYA]) {
+    const ctx = await contextOf(k, at(TODAY, "10:00"));
+    const def = () => {
+      const t = tools.buildTools(ctx).find((x) => x.def.name === "propose_custody");
+      assert.ok(t, `${k.name}: no propose_custody`);
+      return t.def;
+    };
+    const sent = () => JSON.stringify(def()) + prompt.stableSystem(ctx);
+    const them = k.sex === "Boy" ? "him" : "her";
+    // Sam is alone in this home: a plain stand-in, not a name from someone else's family.
+    assert.doesNotMatch(sent(), another, k.name);
+    assert.doesNotMatch(sent(), /\bLana\b/, k.name);
+    assert.ok(def().description.includes(`"Grandma has ${k.name} now", "I'm taking ${them}".`), def().description);
+    assert.ok(prompt.stableSystem(ctx).includes(`who has ${them} ("Grandma has ${k.name} now", "I'm taking ${them}"): propose_custody`), k.name);
+    // With other members, theirs, and never the member asking.
+    ctx.people = [
+      { id: "m1", name: "Sam", role: "Admin", relationship: "Parent" },
+      { id: "m2", name: "Rania", role: "Family carer", relationship: "Grandmother" },
+      { id: "m3", name: "Joy", role: "Staff", relationship: null },
+    ];
+    const d = def();
+    assert.ok(d.description.includes(`"Rania has ${k.name} now", "I'm taking ${them}", "Joy has ${them}", "handing ${them} to Joy". This is what the Home header shows ("with Rania")`), d.description);
+    assert.match(JSON.stringify(d.input_schema), new RegExp(`no, Joy has ${them}`));
+    assert.ok(prompt.stableSystem(ctx).includes(`("Rania has ${k.name} now", "I'm taking ${them}")`), k.name);
+    assert.doesNotMatch(sent(), another, k.name);
+    assert.doesNotMatch(sent(), /"Sam has/, `${k.name}: the member asking is not the example`);
+  }
+});

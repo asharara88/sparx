@@ -10,6 +10,8 @@ update public.members set email = 'wafa@test.local'  where id = '00000000-0000-4
 update public.members set email = 'luda@test.local'  where id = '00000000-0000-4000-8000-000000000004' and email is null;
 update public.members set email = 'lilly@test.local' where id = '00000000-0000-4000-8000-000000000005' and email is null;
 insert into auth.users (id, email) select m.id, m.email from public.members m where m.email is not null and m.user_id is null on conflict (email) do nothing;
+-- Linked as scripts/setup-household.mjs links them: an e-mail alone links nothing (migration 7097).
+update public.members m set user_id = m.id where m.email is not null and m.user_id is null and exists (select 1 from auth.users u where u.id = m.id);
 update public.members set photo_path = null, breastfeeds = true where id = '00000000-0000-4000-8000-000000000002';
 
 create or replace function pg_temp.at(day date, hm text) returns timestamptz language sql as $f$ select (day + hm::time) at time zone 'Asia/Dubai' $f$;
