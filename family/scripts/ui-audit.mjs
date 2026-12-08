@@ -13,7 +13,7 @@
 // change to margins or type), AUDIT_CUT=1 (also list the one-line labels that are cut with "…":
 // not a check, a list to compare before and after such a change, at 320, 360, 375 and 390).
 // A closed select counts as the one option it shows, a tick box or radio as the label it sits
-// in, and the wordmark's small "el" (.wordmark, .wordmark-ar) is not tiny text.
+// in, and nothing inside the name (.wordmark, .wordmark-ar: a drawing since 8 December) is tiny text.
 // A group that is one thing to a person but is built of several (the simple Home's four log
 // tiles, as Home's log card is) is marked data-block on its wrapper and counts as one.
 import { mkdirSync } from "node:fs";
@@ -163,7 +163,7 @@ for (const theme of ["light", "night"]) {
         const target = el.tagName === "INPUT" && /^(checkbox|radio)$/.test(el.type) ? (el.closest("label") ?? el) : el;
         return target.getBoundingClientRect().height < 43.5;
       });
-      // The wordmark is a logotype, a picture of letters: its small "el" is not text to read. Nothing else is let off.
+      // The name is a logotype, a picture of letters (a drawing since 8 December, so it holds no text now). Nothing else is let off.
       const tiny = all("*").filter((el) => !el.closest(".wordmark, .wordmark-ar") && [...el.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim()) && parseFloat(getComputedStyle(el).fontSize) < 13);
       // Not a check (a list row's detail is cut on purpose): the lines held on one line that end
       // in "…". AUDIT_CUT=1 prints them, to compare before and after a change to margins or type.

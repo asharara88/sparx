@@ -233,7 +233,10 @@ h2.section-title { letter-spacing: 0.06em; }
    coloured by --brand. --tw-leading: a text-2xl/3xl/4xl size on it keeps its tight line height. */
 .wordmark { line-height: 1; --tw-leading: 1; display: inline-flex; align-items: baseline; color: var(--brand); }
 .wordmark svg { display: block; height: 0.82em; width: auto; }
-.wordmark-ar { font-family: var(--font-display-ar); font-weight: 600; line-height: 1.2; --tw-leading: 1.2; letter-spacing: 0; display: inline-flex; align-items: baseline; color: var(--brand); }
+/* The Arabic name is artwork too (drawn to match the Latin letters), in a box of the same height
+   that ends on the same line; the tails of its waws hang a quarter of an em below it. */
+.wordmark-ar { line-height: 1; --tw-leading: 1; display: inline-flex; align-items: baseline; color: var(--brand); }
+.wordmark-ar svg { display: block; height: 0.82em; width: auto; overflow: visible; }
 .tagline { font-family: var(--font-display); font-weight: 500; letter-spacing: 0.02em; color: var(--fg); }
 .pill-night { background: var(--night-soft); color: var(--night); }
 .notice-night { background: var(--night-soft); color: var(--night); }
@@ -938,7 +941,7 @@ main:has(.bottom-action) > div > .flex-col:has(> .bottom-action) { flex: 1 0 aut
 .agenda > .agenda-day { padding-top: 12px; padding-bottom: 2px; }
 .agenda > .agenda-day:not(:first-child) { border-top: 1px solid var(--line); }
 .agenda > .agenda-day + .row { border-top: none; }
-/* A plus opens the row's sheet, so it is drawn quiet. Solid rose is kept for what acts at once
+/* A plus opens the row's sheet, so it is drawn quiet. Solid accent is kept for what acts at once
    (the Sleep timer's start), the dark square for what stops it. */
 .round-go-open { background: var(--accent-soft); color: var(--accent); }
 .log-row .icon-disc { width: 2.353rem; height: 2.353rem; }
@@ -1040,7 +1043,7 @@ main:has(.bottom-action) > div > .flex-col:has(> .bottom-action) { flex: 1 0 aut
 .tab, .btn, .chip, .round-go, .log-row, .icon-btn { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
 
 /* The helper from any screen (components/HelperFab): round, dark cocoa, above the tab bar on the
-   right, clear of the rose ＋ in the middle. Away while a sheet is open or the keyboard is up;
+   right, clear of the accent ＋ in the middle. Away while a sheet is open or the keyboard is up;
    moved up clear of a screen's bottom button (--fab-lift, set by the component); the page
    leaves room under its last row for it. */
 .helper-fab {

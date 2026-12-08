@@ -173,8 +173,9 @@ does not see):
   them were time zones in a menu nobody had opened. It reads 50.
 - **A tick box or a radio is as tall as the label it sits in**, which is what the finger meets.
   The label must still be 44 px (`min-h-[44px]`): on Display and Entry types it was 24.
-- **The wordmark is a picture of letters**: its small "el" (`.wordmark`, `.wordmark-ar`) is
-  not counted as tiny text. Nothing else is let off: a chart's labels still count.
+- **The wordmark is a picture of letters** (`.wordmark`, `.wordmark-ar`): nothing inside it is
+  counted as tiny text. Since 8 December both names are drawings and hold no text at all.
+  Nothing else is let off: a chart's labels still count.
 
 `AUDIT_CUT=1` also lists the one-line labels that end in "…". It is not a check (a list row's
 detail is cut on purpose); it is the list to compare before and after a change to margins or
@@ -1423,7 +1424,8 @@ exempt from this document and from the app's tokens: it has its own look in
 `app/welcome/welcome.css` (since 8 December the colours of the logo: cocoa, ivory and caramel; its
 own dark variant), scoped under `.welcome` so none of it reaches the app. Only the mark and the
 name are shared. Hero with three phones, a strip of facts, the features as a grid of cards (the
-four small ones swipe sideways on a phone), how it works with the three roles, what it keeps as
+four small ones swipe sideways on a phone), how it works with the three roles (each card with
+one of the app's line icons: heart, people, clock), what it keeps as
 the baby grows, privacy, and a closing band. Two buttons only, the same two everywhere: "Start
 your family's home" and "Sign in". Motion is CSS only and off under reduced motion;
 `components/Reveal` fades a block in as it scrolls into view.

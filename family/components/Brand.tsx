@@ -41,11 +41,23 @@ export function Name({ className = "", style }: { className?: string; style?: Re
   );
 }
 
-/** The Arabic name, one word in the same colour. */
+const AR = art.wordAr;
+
+/**
+ * The Arabic name, drawn to match the Latin letters (one weight, round ends), in the same colour.
+ * Not typed: no font. Its box is the Latin name's height and ends on the same line, so at one font
+ * size the strokes are as thick and the alef as tall as the Latin "l"; the tails of its two waws
+ * hang below the box (overflow visible in globals.css), as a "y" would.
+ */
 export function NameArabic({ className = "", style }: { className?: string; style?: React.CSSProperties }) {
   return (
-    <span className={`wordmark-ar ${className}`} style={style} lang="ar" dir="rtl">
-      النونو
+    <span className={`wordmark-ar ${className}`} style={style} lang="ar">
+      <svg viewBox={AR.viewBox} role="img" aria-label="النونو">
+        <path d={AR.d} fill="none" stroke="currentColor" strokeWidth={AR.stroke} strokeLinecap="round" strokeLinejoin="round" />
+        {AR.dots.map(([cx, cy, r]) => (
+          <circle key={cx} cx={cx} cy={cy} r={r} fill="currentColor" />
+        ))}
+      </svg>
     </span>
   );
 }
@@ -56,7 +68,7 @@ export function Wordmark({ size = 28, className = "", arabic = false }: { size?:
     <span className={`inline-flex items-center gap-2 ${className}`}>
       <Mark size={size} />
       <Name style={{ fontSize: size * 0.9 }} />
-      {arabic && <NameArabic style={{ fontSize: size * 0.8 }} />}
+      {arabic && <NameArabic style={{ fontSize: size * 0.9 }} />}
     </span>
   );
 }

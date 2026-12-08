@@ -43,8 +43,12 @@ character is understated luxury, warmth and reassurance: nothing loud, nothing c
 - Do not redraw the bear, swap it for an emoji or a stock teddy, recolour it, give it a
   mouth, or put it on a busy photo. Do not set the name in a font.
 
-The Arabic name is set in Baloo Bhaijaan 2 in the same colour; it has not been drawn to match
-the Latin letters.
+The Arabic name is drawn too (`wordAr` in `lib/brand/art.json`, 8 December): one line down the
+middle of each stroke, stroked as thick as the Latin letters with round ends, the alef and lam as
+tall as the Latin "l", the two waws sitting on the same line with their tails below it. It is not
+traced from Mido's file (that holds the Latin name only) and not typed in a font: it was drawn
+to match, and Mido has not yet approved it. To go back to the typed name, put the text النونو
+back in `NameArabic` with `font-family: var(--font-display-ar)`.
 
 ## Colour
 
@@ -71,7 +75,7 @@ and rose to these colours on 8 December 2026, with the logo; the feature tints d
 - **Display, Latin:** Fredoka (self-hosted, `public/fonts/`), weights 300 to 700, for page
   titles. The name is drawn, not typed (see Logo).
 - **Display, Arabic:** Baloo Bhaijaan 2 (self-hosted, Arabic subset), the rounded Arabic
-  companion to Fredoka, for the Arabic name and Arabic titles.
+  companion to Fredoka, for Arabic titles. The Arabic name is drawn, not typed (see Logo).
 - **Body:** the phone's system font (SF Pro, SF Arabic, Roboto). It is what the grandmothers
   can read at 19 px with large text on, and it costs nothing to load.
 - Titles sit at 1.45 rem (2 rem on top-level screens). Labels in small caps spacing. Numbers

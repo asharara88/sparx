@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import Link from "next/link";
 import { Bear, Mark, Name, NameArabic } from "@/components/Brand";
 import { HashSession } from "@/components/HashSession";
+import { Icon } from "@/components/Icon";
 import { Reveal } from "@/components/Reveal";
 import "./welcome.css";
 
@@ -10,12 +11,13 @@ import "./welcome.css";
  * page to get a full view on the product"). Signed-out visits to elnunu.com land here
  * (proxy.ts); a family member whose session ran out taps Sign in at the top.
  *
- * Revamped on 7 December at Mido's ask: the page has its own look (welcome.css: midnight,
- * cream, coral and mint, Bricolage Grotesque) and is not held to docs/DESIGN.md or the app's
- * tokens; only the mark and the name stay. Static, no data. The phone pictures are real
- * screens of the app, taken in screenshot mode on a made-up family (Mia, Sara, Omar), never
- * the live family's names; the backdrop and the three role pictures are generated
- * illustrations. It says nothing about a baby's health beyond naming what the app keeps.
+ * Revamped on 7 December at Mido's ask: the page has its own look (welcome.css; since
+ * 8 December the logo's colours: cocoa, ivory and caramel, titles in the app's Fredoka) and is
+ * not held to docs/DESIGN.md or the app's tokens; only the mark and the name stay. Static, no
+ * data. The phone pictures are real screens of the app, taken in screenshot mode on a made-up
+ * family (Mia, Sara, Omar), never the live family's names. Nothing on the page is a generated
+ * picture: the backdrop is CSS and the bear, and each role card carries one of the app's own
+ * line icons. It says nothing about a baby's health beyond naming what the app keeps.
  */
 export const metadata: Metadata = {
   title: "elnunu: care, together",
@@ -106,7 +108,7 @@ export default function Welcome() {
               <p className="w-sub">No more &ldquo;when did she last eat?&rdquo; in the family group chat. The answer is already on everyone&apos;s phone.</p>
             </Reveal>
             <div className="w-bento">
-              <Reveal className="w-card w-card-a" style={tint("--w-peach")}>
+              <Reveal className="w-card w-card-a" style={tint("--w-blush")}>
                 <div className="w-card-text">
                   <span className="w-tag">One tap</span>
                   <h3>Log it with the baby in your other arm.</h3>
@@ -124,25 +126,25 @@ export default function Welcome() {
               </Reveal>
 
               <div className="w-row">
-                <Reveal className="w-card" style={tint("--w-butter")}>
+                <Reveal className="w-card" style={tint("--w-honey")}>
                   <span className="w-tag">What&apos;s next</span>
                   <h3>See the next nap coming.</h3>
                   <p>Today in four numbers, and the next nap window worked out from her own rhythm.</p>
                   <Peek src="/welcome/day.webp" alt="Mia's day: sleep, breastfeeds, bottles and diapers in four tiles" />
                 </Reveal>
-                <Reveal className="w-card" style={tint("--w-mint")} delay={80}>
+                <Reveal className="w-card" style={tint("--w-sage")} delay={80}>
                   <span className="w-tag">Milk</span>
                   <h3>Fridge and freezer, counted.</h3>
                   <p>Every bottle tracked, oldest first, with the days it has left and how long the stash will last.</p>
                   <Peek src="/welcome/milk.webp" alt="Milk: two bottles in the fridge, two in the freezer, and how long it will last" />
                 </Reveal>
-                <Reveal className="w-card" style={tint("--w-coral")} delay={160}>
+                <Reveal className="w-card" style={tint("--w-clay")} delay={160}>
                   <span className="w-tag">For the grown-ups</span>
                   <h3>Medals for the hard days.</h3>
                   <p>For pumping goals met and a freezer stash that grows. For the people doing the work, never the baby&apos;s numbers.</p>
                   <Peek src="/welcome/badges.webp" alt="Achievements: medals for pumping goals met in a row and a growing freezer stash" />
                 </Reveal>
-                <Reveal className="w-card" style={tint("--w-lilac")} delay={240}>
+                <Reveal className="w-card" style={tint("--w-accent")} delay={240}>
                   <span className="w-tag">At 3 am</span>
                   <h3>One hand, in the dark.</h3>
                   <p>A dark, gentle screen and big buttons where your thumb already is. A simple mode with large text for grandparents.</p>
@@ -180,9 +182,9 @@ export default function Welcome() {
               </div>
             </Reveal>
             <div className="w-roles">
-              <Role tint="var(--w-honey)" who="Parents" what="See and change everything, invite people and choose what each one can do." />
-              <Role tint="var(--w-sage)" who="Family" what="Grandparents and relatives log, read the day, and use the calendar and the family chat." delay={80} />
-              <Role tint="var(--w-clay)" who="The nanny or helper" what="Clocks in and out, and sees today's calendar and the family chat, in their own language." delay={160} />
+              <Role icon="heart" tint="var(--w-honey)" who="Parents" what="See and change everything, invite people and choose what each one can do." />
+              <Role icon="users" tint="var(--w-sage)" who="Family" what="Grandparents and relatives log, read the day, and use the calendar and the family chat." delay={80} />
+              <Role icon="clock" tint="var(--w-clay)" who="The nanny or helper" what="Clocks in and out, and sees today's calendar and the family chat, in their own language." delay={160} />
             </div>
             <p className="w-after">One tap shows who has the baby right now, and who is home today.</p>
           </div>
@@ -195,11 +197,11 @@ export default function Welcome() {
               <h2 className="w-h2">From the first night to the first steps.</h2>
             </Reveal>
             <Reveal className="w-timeline">
-              <Tick dot="--w-coral" title="Vaccines" text="On the schedule, with what is due next." />
-              <Tick dot="--w-butter" title="Food" text="Meals and new foods from six months, allergens noted." />
-              <Tick dot="--w-mint" title="Milestones" text="With photos, and a story of each month." />
-              <Tick dot="--w-lilac" title="Medicine" text="Doses, and the gap before the next one." />
-              <Tick dot="--w-peach" title="Emergency" text="The number, one tap away." />
+              <Tick dot="--w-clay" title="Vaccines" text="On the schedule, with what is due next." />
+              <Tick dot="--w-honey" title="Food" text="Meals and new foods from six months, allergens noted." />
+              <Tick dot="--w-sage" title="Milestones" text="With photos, and a story of each month." />
+              <Tick dot="--w-accent" title="Medicine" text="Doses, and the gap before the next one." />
+              <Tick dot="--w-blush" title="Emergency" text="The number, one tap away." />
             </Reveal>
             <Reveal className="w-private">
               <svg width="56" height="56" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -280,9 +282,12 @@ function Chat() {
   );
 }
 
-function Role({ tint, who, what, delay = 0 }: { tint: string; who: string; what: string; delay?: number }) {
+function Role({ icon, tint, who, what, delay = 0 }: { icon: string; tint: string; who: string; what: string; delay?: number }) {
   return (
     <Reveal className="w-role" delay={delay} style={{ "--tint": tint } as React.CSSProperties}>
+      <span className="w-role-icon" aria-hidden="true">
+        <Icon name={icon} size={26} />
+      </span>
       <h3>{who}</h3>
       <p>{what}</p>
     </Reveal>
