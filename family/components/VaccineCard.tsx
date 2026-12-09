@@ -59,6 +59,9 @@ export function VaccineCard({ child, today, initial }: { child: { id: string; na
   const [passed, setPassed] = useState<string[]>([]);
   const [edits, setEdits] = useState<Record<number, RowEdit>>({});
   const [changing, setChanging] = useState<number | null>(null);
+  // A visit saved in the book whose reading could not be reloaded: it waits here, and only the
+  // reload is tried again (saving again would send lines the book already holds).
+  const [unshown, setUnshown] = useState<string | null>(null);
 
   // A reload of an unanswered "Is this {Name}'s card?" asks it again on this phone.
   useEffect(() => {
@@ -172,13 +175,32 @@ export function VaccineCard({ child, today, initial }: { child: { id: string; na
         setMsg(r?.message ?? "Not saved. Try again.");
         return;
       }
-      await load(read.id);
+      const shown = await load(read.id);
       setBusy(false);
+      if (!shown) {
+        setUnshown(step.visit ?? "");
+        setMsg("Saved in the book. It could not be shown just now.");
+        return;
+      }
     }
-    setPassed((p) => [...p, step.visit ?? ""]);
+    advance(step.visit ?? "");
+  }
+
+  function advance(visit: string) {
+    setPassed((p) => [...p, visit]);
     setEdits({});
     setChanging(null);
+    setUnshown(null);
     router.refresh();
+  }
+
+  async function showSaved() {
+    if (!read || unshown === null) return;
+    setMsg(null);
+    setBusy(true);
+    const shown = await load(read.id);
+    setBusy(false);
+    if (shown) advance(unshown);
   }
 
   const edit = (idx: number, e: RowEdit) => setEdits((all) => ({ ...all, [idx]: { ...all[idx], ...e } }));
@@ -401,14 +423,18 @@ export function VaccineCard({ child, today, initial }: { child: { id: string; na
         </ul>
         {error}
         {/* The plain choice sits at the end of the visit; the main one is the bottom button. */}
-        {step.visit !== null && (
+        {step.visit !== null && unshown === null && (
           <button type="button" className="btn btn-ghost self-start" disabled={busy || asking} onClick={() => void save(true)}>
             Skip this visit
           </button>
         )}
       </section>
       <div className="bottom-action">
-        {step.visit === null ? (
+        {unshown !== null ? (
+          <button type="button" className="btn btn-primary btn-lg w-full" disabled={busy} onClick={() => void showSaved()}>
+            Show what was saved
+          </button>
+        ) : step.visit === null ? (
           <button type="button" className="btn btn-primary btn-lg w-full" disabled={busy || asking} onClick={() => void save(false)}>
             Done
           </button>
