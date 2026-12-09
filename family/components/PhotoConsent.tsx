@@ -35,7 +35,7 @@ export function ConsentSheet({ onClose, onDone }: { onClose: () => void; onDone:
     setBusy(false);
     const res = data as { ok: boolean; message?: string } | null;
     if (error || !res?.ok) return setMsg(res?.message ?? error?.message ?? "Could not save your answer.");
-    agreed = true;
+    agreedAt = Date.now();
     onDone();
   }
   return (
@@ -52,8 +52,19 @@ export function ConsentSheet({ onClose, onDone }: { onClose: () => void; onDone:
   );
 }
 
-/** Once the home's answer is known to be yes, this page load does not ask the database again. */
-let agreed = false;
+/**
+ * When the home's answer was last seen to be yes. It is trusted for a few minutes, so adding
+ * several photos asks the database once; after that, or after a withdrawal in this tab, the
+ * next photo asks again (a parent may have withdrawn on another phone).
+ */
+let agreedAt = 0;
+const TRUST_MS = 5 * 60_000;
+const agreedNow = () => Date.now() - agreedAt < TRUST_MS;
+
+/** The home withdrew, or its photos page changed the answer: the next photo asks the database again. */
+export function forgetConsent() {
+  agreedAt = 0;
+}
 
 /**
  * Stands where a log photo is added. While the PHOTO_CONSENT switch is off it is not there
@@ -64,7 +75,7 @@ let agreed = false;
  */
 export function PhotoGate({ children, label = "Add a photo", disabled }: { children: React.ReactNode; label?: string; disabled?: boolean }) {
   const me = useMe();
-  const [state, setState] = useState<"unknown" | "asking" | "ok" | "sheet" | "wait">(agreed || !me.photo_consent_on ? "ok" : "unknown");
+  const [state, setState] = useState<"unknown" | "asking" | "ok" | "sheet" | "wait">(agreedNow() || !me.photo_consent_on ? "ok" : "unknown");
   const [msg, setMsg] = useState<string | null>(null);
   if (state === "ok") return <>{children}</>;
   async function tap() {
@@ -77,7 +88,7 @@ export function PhotoGate({ children, label = "Add a photo", disabled }: { child
       return setMsg("Could not check. Try again when you are online.");
     }
     if (consentCurrent(res.consent)) {
-      agreed = true;
+      agreedAt = Date.now();
       return setState("ok");
     }
     setState(me.role.id === "admin" && !me.preview ? "sheet" : "wait");

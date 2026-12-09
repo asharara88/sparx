@@ -7,7 +7,7 @@ export const dynamic = "force-dynamic";
 export const maxDuration = 60;
 
 /**
- * GET ?part=1 → a zip of the home's photos on the log, for a parent. The database decides
+ * GET ?home=<id>&part=1 → a zip of the home's photos on the log, for a parent. The database decides
  * who may ask (photos_all: an admin of the home) and which photos are the home's; each file
  * is then read as the signed-in parent, under the same storage rules as on screen, never
  * with the server's own key. Sent as it is built. EXPORT_PART photos to a zip; the Photos
@@ -26,7 +26,12 @@ export async function GET(req: Request) {
   const parts = exportParts(all.length);
   const part = Math.min(parts, Math.max(1, Number.parseInt(new URL(req.url).searchParams.get("part") ?? "1", 10) || 1));
   const photos = all.slice((part - 1) * EXPORT_PART, part * EXPORT_PART);
-  const home = (meData as { household?: { name?: string; timezone?: string } } | null)?.household;
+  const home = (meData as { household?: { id?: string; name?: string; timezone?: string } } | null)?.household;
+  // The link names the home its page showed. A plain link carries only the device's cookie, and
+  // another tab may have moved that to another home: then nothing is sent, rather than the wrong home's photos.
+  const asked = new URL(req.url).searchParams.get("home");
+  if (!asked || asked !== home?.id)
+    return NextResponse.json({ ok: false, error: "other_home", message: "This device is now showing another home. Go back, reload the Photos page and try again." }, { status: 409 });
   const tz = home?.timezone || "UTC";
 
   const zip = new ZipWriter();

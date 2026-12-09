@@ -2,7 +2,8 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { apiFetch, supabaseBrowser } from "@/lib/supabase/client";
-import { ConsentSheet, ConsentWords } from "./PhotoConsent";
+import { useMe } from "@/lib/me-context";
+import { ConsentSheet, ConsentWords, forgetConsent } from "./PhotoConsent";
 
 /**
  * The parent's controls for the home's photos on the log (migration 7100): how many there
@@ -11,6 +12,8 @@ import { ConsentSheet, ConsentWords } from "./PhotoConsent";
  */
 export function PhotosAdmin({ count, parts, consentOn, agreed, agreedLine, readOnly }: { count: number; parts: number; consentOn: boolean; agreed: boolean; agreedLine: string | null; readOnly: boolean }) {
   const router = useRouter();
+  // The links name the home this page shows: a plain link carries only the device's cookie, which another tab may have moved.
+  const home = useMe().household.id;
   const [confirm, setConfirm] = useState<"delete" | "withdraw" | null>(null);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
@@ -42,6 +45,7 @@ export function PhotosAdmin({ count, parts, consentOn, agreed, agreedLine, readO
     }
     setBusy(false);
     setConfirm(null);
+    if (withdraw) forgetConsent();
     const n = res.removed ?? 0;
     setMsg(`${withdraw ? "Agreement withdrawn. " : ""}${n === 0 ? "There were no photos to delete." : `${n} ${n === 1 ? "photo" : "photos"} deleted. ${files}`}`);
     router.refresh();
@@ -56,7 +60,7 @@ export function PhotosAdmin({ count, parts, consentOn, agreed, agreedLine, readO
         <p className="muted text-sm">Photos on entries: the day's log, Firsts and the story. Profile pictures and photos in the family chat are not counted here.</p>
         {count > 0 &&
           (parts === 1 ? (
-            <a className="btn btn-primary" href="/api/photos/export" download>
+            <a className="btn btn-primary" href={`/api/photos/export?home=${home}`} download>
               Download all photos
             </a>
           ) : (
@@ -64,7 +68,7 @@ export function PhotosAdmin({ count, parts, consentOn, agreed, agreedLine, readO
               <p className="font-semibold">Download all photos, in {parts} files</p>
               <div className="flex flex-wrap gap-2">
                 {Array.from({ length: parts }, (_, i) => (
-                  <a key={i} className="chip" href={`/api/photos/export?part=${i + 1}`} download>
+                  <a key={i} className="chip" href={`/api/photos/export?home=${home}&part=${i + 1}`} download>
                     File {i + 1}
                   </a>
                 ))}
