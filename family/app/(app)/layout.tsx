@@ -5,6 +5,7 @@ import { createClient } from "@/lib/supabase/server";
 import { PREVIEW_COOKIE } from "@/lib/server/preview";
 import type { Me, RpcError } from "@/lib/types";
 import { MeProvider } from "@/lib/me-context";
+import { consentOn } from "@/lib/photo-consent";
 import { Nav } from "@/components/Nav";
 import { NotConfigured } from "@/components/NotConfigured";
 import { SignOutButton } from "@/components/SignOutButton";
@@ -89,7 +90,7 @@ export default async function AppLayout({
   // The first child's night is the home's night: the screen goes very dark during it.
   const night = nightWindow(me.subjects?.[0] ?? null);
   return (
-    <MeProvider me={me}>
+    <MeProvider me={{ ...me, photo_consent_on: consentOn(process.env.PHOTO_CONSENT) }}>
       <PageSwapProvider>
         <div
           data-size={large ? "large" : undefined}

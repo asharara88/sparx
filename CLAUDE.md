@@ -133,8 +133,15 @@ says how) and, if the budget must rise, raise it there with the reason.
   the dashboard.
 - The food guide and the meal ideas under Feeding (4 December) are built and off: they show
   only when `MEAL_IDEAS` is set on Vercel (`parents`, or `all`). Every line of them is in
-  `family/docs/HEALTH_CLAIMS.md`, and the unit tests fail when a line is not. No paediatrician
-  has read it; do not switch it on for Mido, and do not add health text outside that file.
+  `family/docs/HEALTH_CLAIMS.md`, and the unit tests fail when a line is not. On 9 December
+  Mido said the review is done and that it should go on; the reader's name is not in the file
+  yet. Switching it on is his step in the Vercel dashboard (the connector cannot). Do not add
+  health text outside that file.
+- Photos (9 December): every photo is redrawn on the phone before upload (no location in the
+  file), a removed photo's file is erased (migration 7100, the daily job retries), and a
+  parent downloads or deletes all of them under Members, Photos. The consent screen is built
+  and off: `PHOTO_CONSENT=1` on Vercel turns it on, and its wording (`family/lib/photo-consent.ts`)
+  is a draft Mido has not approved. Do not switch it on for him.
 
 ## How to behave
 
