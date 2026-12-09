@@ -321,7 +321,7 @@ function careNow(ctx0: ToolContext): AssistantTool {
     def: {
       name: "care_now",
       description:
-        "The current state of the child's log: the latest entry of every kind (last feed, nap, diaper, medicine…) with when it was and when the next is due, anything still running (asleep, feeding), who has the child, and today's counts and entries. Cheapest first call for 'when did X last…', 'is the baby asleep', 'how many feeds today'.",
+        "The current state of the child's log: the latest entry of every kind (last feed, nap, diaper, medicine…) with when it was and when the next is due, anything still running (asleep, feeding), who has the child, and today's counts and entries. Cheapest first call for 'when did X last…', 'is the baby asleep', 'how many feeds today'. Feed entries within 30 minutes of each other are one feed: today's count says so, the entries list each.",
       input_schema: obj({ subject: SUBJECT_PROP(ctx0) }, ["subject"]),
     },
     run: async (input, ctx) => {
@@ -401,7 +401,7 @@ function careStats(ctx0: ToolContext): AssistantTool {
     def: {
       name: "care_stats",
       description:
-        "Daily totals for a child over a date range: feeds (breast count/minutes, left/right, bottles and ml, pumped), sleep (total, naps, night, longest stretch, night wake-ups, night feeds), diapers, weight/length/head, milestones. One row per day. Use for 'how did the baby sleep this week', 'is the baby drinking more than last week', trends. Up to 92 days.",
+        "Daily totals for a child over a date range: feeds (breast count/minutes, left/right, bottles and ml, pumped), sleep (total, naps, night, longest stretch, night wake-ups, night feeds), diapers, weight/length/head, milestones. One row per day. Use for 'how did the baby sleep this week', 'is the baby drinking more than last week', trends. Up to 92 days. Feed entries within 30 minutes of each other are counted as one feed, of the kind it began as; ml, minutes and sides are every entry's.",
       input_schema: obj(
         {
           subject: SUBJECT_PROP(ctx0),

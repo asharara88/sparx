@@ -1,4 +1,5 @@
 import type { EntryRow } from "@/lib/types";
+import { feedStarts } from "./feeds.ts";
 
 /**
  * The child's next 12 hours, estimated from the last 7 days. Nothing here is logged:
@@ -102,7 +103,10 @@ export function forecast(entries: EntryRow[], opts: ForecastOptions = {}): Forec
   const feeds = asc.filter((e) => e.type_id === "lana.feed");
   const gapsHome: number[] = [];
   const gapsAway: number[] = [];
+  // A gap is between two feeds, not between the two sides of one (lib/feeds.ts).
+  const begins = feedStarts(feeds);
   for (let i = 1; i < feeds.length; i++) {
+    if (!begins.has(feeds[i])) continue;
     const prev = feeds[i - 1];
     const gap = t(feeds[i].occurred_at) - t(prev.ended_at ?? prev.occurred_at);
     (away(t(feeds[i].occurred_at)) ? gapsAway : gapsHome).push(gap);

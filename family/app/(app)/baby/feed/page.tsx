@@ -17,6 +17,7 @@ import { nightWindow } from "@/lib/night";
 import { Fold } from "@/components/Fold";
 import { ageDays, normsForAge } from "@/lib/norms";
 import { dayLabel } from "@/lib/by-day";
+import { feedStarts } from "@/lib/feeds";
 import { stageFor } from "@/lib/stage";
 import { napPattern } from "@/lib/child-insights";
 import { dayFacts, dayPlan, readDay } from "@/lib/day";
@@ -63,6 +64,9 @@ export default async function FeedPage({ searchParams }: { searchParams: Promise
   const weekStart = Date.parse(dayRange(addDays(today, -6), tz).from);
   const entries = all.filter((e) => Date.parse(e.occurred_at) >= weekStart);
   const feeds = entries.filter((e) => e.type_id === feedType.id);
+  // Which entries begin a feed (lib/feeds.ts), read over all that was fetched: the day before the
+  // week is in `all`, so a feed begun before the first day's midnight is not counted again on it.
+  const starts = feedStarts(all.filter((e) => e.type_id === feedType.id));
   const stats = ((statsData as { days?: DayStats[] } | null)?.days ?? []) as DayStats[];
   const days = stats.filter((d) => d.day < today);
   const usual = summary.subject.birth_date ? normsForAge(ageDays(summary.subject.birth_date, today)).feeds : null;
@@ -99,10 +103,10 @@ export default async function FeedPage({ searchParams }: { searchParams: Promise
       <SectionSwitch current="feed" day={nav.day} today={today} />
       <DayPager base="/baby/feed" nav={nav} today={today} />
       {nav.isToday ? (
-        <FeedDay summary={summary} entries={entries} dayStartMs={dayFrom} dayEndMs={dayTo} timezone={tz} nowIso={nowIso} today={today} plan={{ feedCard, milk }} section={sectionDay} />
+        <FeedDay summary={summary} entries={entries} starts={starts} dayStartMs={dayFrom} dayEndMs={dayTo} timezone={tz} nowIso={nowIso} today={today} plan={{ feedCard, milk }} section={sectionDay} />
       ) : (
         // From 12 months a family that does not log milk has no card for it, on any day (R8).
-        (!toddler || dayFeeds.length > 0) && <FeedPastDay feeds={dayFeeds} section={sectionDay} />
+        (!toddler || dayFeeds.length > 0) && <FeedPastDay feeds={dayFeeds} starts={starts} section={sectionDay} />
       )}
       {dayFeeds.length > 0 ? (
         <EntryList entries={dayFeeds} types={summary.types} timezone={tz} canEdit={can(me, "lana", "edit")} canDelete={can(me, "lana", "delete")} running={summary.ongoing.map((e) => e.id)} />

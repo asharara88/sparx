@@ -1,5 +1,6 @@
 import type { EntryRow } from "@/lib/types";
 import { dateWords, zonedMidnight } from "@/lib/time";
+import { feedStarts } from "@/lib/feeds";
 
 /**
  * Two weeks at a glance: one thin 24-hour bar per day. Sleep is the dark band, night
@@ -9,6 +10,7 @@ import { dateWords, zonedMidnight } from "@/lib/time";
 export function PatternBars({ entries, days, timezone, today }: { entries: EntryRow[]; days: string[]; timezone: string; today: string }) {
   const H = 14;
   const W = 1440;
+  const starts = feedStarts(entries.filter((e) => e.type_id === "lana.feed"));
   const rows = days.map((day) => {
     const start = zonedMidnight(day, timezone).getTime();
     const end = start + 86_400_000;
@@ -29,6 +31,8 @@ export function PatternBars({ entries, days, timezone, today }: { entries: Entry
       sleeps: entries.filter((e) => e.type_id === "lana.sleep").map(clip).filter((x): x is [number, number] => !!x),
       wakes: entries.filter((e) => e.type_id === "lana.wake").map(clip).filter((x): x is [number, number] => !!x),
       feeds: entries.filter((e) => e.type_id === "lana.feed" && inDay(e)).map((e) => ({ at: minute(new Date(e.occurred_at).getTime()), bottle: e.payload.method === "Bottle" })),
+      // Every entry is a tick; the count is of feeds (entries within 30 minutes are one, lib/feeds.ts).
+      feedN: entries.filter((e) => inDay(e) && starts.has(e)).length,
       diapers: entries.filter((e) => e.type_id === "lana.diaper" && inDay(e)).map((e) => minute(new Date(e.occurred_at).getTime())),
     };
   });
@@ -41,7 +45,7 @@ export function PatternBars({ entries, days, timezone, today }: { entries: Entry
         {rows.map((r) => (
           <div key={r.day} className="flex items-center gap-2">
             <span className="muted w-12 shrink-0 text-right text-xs tabular-nums">{label(r.day)}</span>
-            <svg viewBox={`0 0 ${W} ${H + 6}`} className="h-5 w-full" preserveAspectRatio="none" aria-label={`${r.day}: ${r.sleeps.length} sleeps, ${r.feeds.length} feeds`}>
+            <svg viewBox={`0 0 ${W} ${H + 6}`} className="h-5 w-full" preserveAspectRatio="none" aria-label={`${r.day}: ${r.sleeps.length} sleeps, ${r.feedN} ${r.feedN === 1 ? "feed" : "feeds"}`}>
               <rect x={0} y={0} width={W} height={H} rx={3} fill="var(--card-2)" />
               {[360, 720, 1080].map((x) => (
                 <line key={x} x1={x} x2={x} y1={0} y2={H} stroke="var(--line)" strokeWidth={2} />

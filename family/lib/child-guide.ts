@@ -1,5 +1,6 @@
 import type { EntryRow } from "@/lib/types";
 import { normsForAge } from "./norms.ts";
+import { feedStarts } from "./feeds.ts";
 import { nextFeedAt } from "./forecast.ts";
 import { ageOutlook, growthSpurt } from "./child-insights.ts";
 import { cap, possessive, pronouns } from "./names.ts";
@@ -64,7 +65,9 @@ export function tipsFor(entries: EntryRow[], birthDate: string | null, now = Dat
   if (lastDirty && now - t(lastDirty) > 4 * 24 * H) tips.push({ level: "yellow", title: "No dirty diaper for 4 or more days", body: `Can be normal for a breastfed baby over 6 weeks who feeds well and is comfortable. Call the doctor if ${possessive(name)} tummy is hard or swollen, or there is pain or vomiting.`, topic: "poo" });
 
   // Feeds
-  const feeds = day.filter((e) => e.type_id === "lana.feed");
+  // Entries within 30 minutes of each other are one feed (lib/feeds.ts).
+  const feedStart = feedStarts(entries.filter((e) => e.type_id === "lana.feed"));
+  const feeds = day.filter((e) => feedStart.has(e));
   const lastFeed = sorted.find((e) => e.type_id === "lana.feed");
   if (covered && feeds.length < n.feeds.low) tips.push({ level: feeds.length <= n.feeds.low - 2 ? "red" : "yellow", title: `${feeds.length} feeds in 24 h`, body: `Usual at this age: ${n.feeds.low} to ${n.feeds.high} feeds. Were any feeds missed in the log?`, topic: "feeds" });
   if (lastFeed && now - t(lastFeed) > lateYellow * 60_000) tips.push({ level: now - t(lastFeed) > lateRed * 60_000 ? "red" : "yellow", title: `Last feed ${hm(mins(now - t(lastFeed)))} ago`, body: "Longer than usual between feeds. Offer a feed, or log one if it was missed.", topic: "feeds", gap: true });

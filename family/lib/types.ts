@@ -346,6 +346,8 @@ export type CalendarMeal = { date: string; meals: string[] };
 export interface DayStats {
   day: string;
   breast_count: number;
+  /** Every breastfeed entry, where breast_count is feeds that began at the breast (migration 7110). */
+  breast_entries?: number;
   breast_min: number;
   left_count: number;
   right_count: number;

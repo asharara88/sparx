@@ -1,4 +1,5 @@
 import type { EntryRow, HouseholdMember } from "@/lib/types";
+import { feedStarts } from "./feeds.ts";
 
 export interface WindowStats {
   bottles: number;
@@ -53,9 +54,11 @@ export function windowStats(entries: EntryRow[], fromIso: string, toIso: string)
   const from = Date.parse(fromIso);
   const to = Date.parse(toIso);
   const inWin = entries.filter((e) => e.occurred_at >= fromIso && e.occurred_at <= toIso);
-  const bottles = inWin.filter((e) => e.type_id === "lana.feed" && e.payload.method === "Bottle");
-  const ml = bottles.reduce((a, e) => a + (Number(e.payload.amount_ml) || 0), 0);
-  const breast = inWin.filter((e) => e.type_id === "lana.feed" && e.payload.method === "Breast").length;
+  // Entries within 30 minutes of each other are one feed, of the kind it began as (lib/feeds.ts).
+  const starts = feedStarts(entries.filter((e) => e.type_id === "lana.feed"));
+  const ml = inWin.filter((e) => e.type_id === "lana.feed" && e.payload.method === "Bottle").reduce((a, e) => a + (Number(e.payload.amount_ml) || 0), 0);
+  const bottles = inWin.filter((e) => starts.has(e) && e.payload.method === "Bottle");
+  const breast = inWin.filter((e) => starts.has(e) && e.payload.method === "Breast").length;
   const diapers = inWin.filter((e) => e.type_id === "lana.diaper").length;
   let naps = 0;
   let napMin = 0;
