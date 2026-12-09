@@ -284,8 +284,10 @@ export function LanaNow({
     const r = await endOrQueue(supabaseBrowser(), entry.id, whenIso);
     if (r.status === "error") throw new Error(r.message);
     if (r.status === "queued") queuedRef.current = true;
-    // A photo chosen in the running feed's sheet belongs to that feed.
-    sendPhoto(entry.id, null);
+    // A photo chosen in the running feed's sheet belongs to that feed. A feed started
+    // offline still has a queued id: the photo then follows its start's client id.
+    if (entry.id.startsWith(QUEUED_ID_PREFIX)) sendPhoto(null, entry.id.slice(QUEUED_ID_PREFIX.length));
+    else sendPhoto(entry.id, null);
     return r;
   }
   async function run(label: string, fn: () => Promise<unknown>, sayTime = true, undoable = true) {
