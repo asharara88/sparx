@@ -108,6 +108,30 @@ export function foodKey(food: string): string {
   return (typeof food === "string" ? food : "").normalize("NFC").trim().toLowerCase().replace(/\s+/g, " ");
 }
 
+/**
+ * The foods she has had that what is being typed may mean (the meal box, migration 7130
+ * `meal_foods`): "zucc" offers "Zucchini" before it saves as a new name. From two letters on;
+ * a food whose name starts with it first, then one with a word that does, newest first within
+ * each, at most `max`. Nothing when the box already says a food she has had (case and spaces
+ * aside): there is nothing to suggest.
+ */
+export function foodMatches(typed: string, known: string[], max = 3): string[] {
+  const k = foodKey(typed);
+  if (k.length < 2) return [];
+  const seen = new Set<string>();
+  const starts: string[] = [];
+  const words: string[] = [];
+  for (const food of known) {
+    const fk = foodKey(food);
+    if (!fk || seen.has(fk)) continue;
+    seen.add(fk);
+    if (fk === k) return [];
+    if (fk.startsWith(k)) starts.push(food);
+    else if (fk.split(" ").some((w) => w.startsWith(k))) words.push(food);
+  }
+  return [...starts, ...words].slice(0, max);
+}
+
 /** The food a meal was logged with, as typed (spaces joined); "" for a meal with no food. */
 export function foodOf(meal: MealRow): string {
   return text(meal.payload.food).replace(/\s+/g, " ");

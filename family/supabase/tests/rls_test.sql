@@ -1092,6 +1092,58 @@ set role authenticated;
 select pg_temp.assert((select count(*) from public.care_entries where type_id = 'lana.meal') = 0, 'another home does not see her meals');
 reset role;
 
+-- Migration 7130: food names. Her foods as one row per food whatever the case and spaces, read by
+-- the meal sheet as someone types; and a parent's "same as" that gives every meal of one food
+-- another food's name. Both run as the caller, so row security holds them; signed-in only.
+select pg_temp.assert((select bool_and(not p.prosecdef and p.prosrc !~ 'auth\.' and has_function_privilege('authenticated', p.oid, 'execute')
+    and not has_function_privilege('anon', p.oid, 'execute') and not has_function_privilege('public', p.oid, 'execute')) and count(*) = 2
+  from pg_proc p where p.oid in ('public.meal_foods(uuid)'::regprocedure, 'public.meal_food_merge(uuid, text, text)'::regprocedure)),
+  'meal_foods and meal_food_merge run as the caller, name no auth table, and are the signed-in role''s only');
+select pg_temp.assert(private.food_key('  Zucchini   DAY 2 ') = 'zucchini day 2' and private.food_key(null) = '', 'a food''s key is lib/food/log.ts foodKey: case and spaces aside');
+select pg_temp.act_as(:mido);
+set role authenticated;
+select pg_temp.assert((public.care_entry_log(:lana, 'lana.meal', now() - interval '3 hours', null, '{"food":"Zucchini","amount":"A taste","new_food":"Yes","allergen":"None","reaction":"None"}', null, null))->>'ok' = 'true'
+  and (public.care_entry_log(:lana, 'lana.meal', now() - interval '2 hours', null, '{"food":" zucchini  ","amount":"A few spoons","new_food":"No","allergen":"None","reaction":"None"}', null, null))->>'ok' = 'true'
+  and (public.care_entry_log(:lana, 'lana.meal', now() - interval '1 hour', null, '{"food":"Zucchini day 2","amount":"Half a bowl","new_food":"No","allergen":"None","reaction":"Rash"}', null, null))->>'ok' = 'true',
+  'Mido logs zucchini three ways');
+select pg_temp.assert(jsonb_array_length(f) = 3 and f->0->>'food' = 'Avocado' and f->1->>'food' = 'Zucchini day 2' and f->2->>'food' = 'zucchini' and (f->2->>'times')::int = 2,
+  'meal_foods: three foods, newest first, the two zucchinis as one with the newest spelling')
+  from (select public.meal_foods(:lana) as f) x;
+reset role;
+select pg_temp.act_as(:wafa);
+set role authenticated;
+select pg_temp.assert((public.meal_food_merge(:lana, 'Zucchini day 2', 'Zucchini'))->>'error' = 'not_allowed', 'a carer cannot merge two foods');
+reset role;
+select pg_temp.preview_as(:mido, :dana);
+set role authenticated;
+select pg_temp.assert((public.meal_food_merge(:lana, 'Zucchini day 2', 'Zucchini'))->>'error' = 'preview', 'nor a parent viewing the app as another parent');
+reset role;
+select set_config('request.jwt.claims', '{"sub":"00000000-0000-4000-8000-00000000c001","role":"authenticated"}', false);
+set role authenticated;
+select pg_temp.assert(public.meal_foods(:lana) = '[]'::jsonb and (public.meal_food_merge(:lana, 'Zucchini day 2', 'Zucchini'))->>'ok' = 'false',
+  'another home reads none of her foods and merges none');
+reset role;
+select pg_temp.assert((select count(*) from public.care_entries where subject_id = :lana and type_id = 'lana.meal' and payload->>'food' = 'Zucchini day 2') = 1
+  and not exists (select 1 from public.audit_log where allowed and detail ? 'food_merge'), 'after those, the meal still says Zucchini day 2 and no merge is on record');
+select pg_temp.act_as(:mido);
+set role authenticated;
+select pg_temp.assert((public.meal_food_merge(:lana, 'Zucchini day 2', ' ZUCCHINI day 2'))->>'error' = 'bad_input'
+  and (public.meal_food_merge(:lana, 'Zucchini day 2', '  '))->>'error' = 'bad_input'
+  and (public.meal_food_merge(:lana, '', 'Zucchini'))->>'error' = 'bad_input'
+  and (public.meal_food_merge(:lana, 'Zucchini day 2', repeat('z', 81)))->>'error' = 'bad_input'
+  and (public.meal_food_merge(:lana, 'Banana', 'Zucchini'))->>'error' = 'nothing',
+  'a food is not merged into itself, nor into nothing or 81 characters, and a food never logged is not found');
+select pg_temp.assert(r->>'ok' = 'true' and (r->>'meals')::int = 1 and r->>'food' = 'Zucchini', 'Mido says Zucchini day 2 is Zucchini: one meal changes')
+  from (select public.meal_food_merge(:lana, ' zucchini DAY 2', 'Zucchini ') as r) x;
+select pg_temp.assert(jsonb_array_length(f) = 2 and f->1->>'food' = 'Zucchini' and (f->1->>'times')::int = 3, 'her foods now hold Zucchini three times, and Avocado')
+  from (select public.meal_foods(:lana) as f) x;
+reset role;
+select pg_temp.assert((select payload = '{"food":"Zucchini","amount":"Half a bowl","new_food":"No","allergen":"None","reaction":"Rash"}'::jsonb
+    from public.care_entries where subject_id = :lana and type_id = 'lana.meal' and occurred_at < now() - interval '50 minutes' and occurred_at > now() - interval '70 minutes')
+  and (select detail->>'from' = 'zucchini DAY 2' and detail->>'to' = 'Zucchini' and (detail->>'meals')::int = 1 from public.audit_log where allowed and detail ? 'food_merge'),
+  'only the food changed on that meal (its reaction is kept), and the audit says what was merged');
+delete from public.care_entries where subject_id = :lana and type_id = 'lana.meal' and private.food_key(payload->>'food') = 'zucchini';
+
 -- Migration 6500: after the first birthday. A toddler from day 366 on the home's calendar; no clock on
 -- a toddler's milk, diapers and sleep; vaccines from before a family joined; the child's name in
 -- vaccine_record; the mood label (with the Sprouty checks); safe sleep stops at 12 months.
