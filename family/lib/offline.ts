@@ -294,6 +294,19 @@ function felt(r: SendResult): SendResult {
   return r;
 }
 
+/**
+ * The longest note an entry keeps (migration 7150 holds the database to it). The inputs stop
+ * typing there; dictation and the helper can go past, so a longer note is cut here, before it is
+ * sent or kept, rather than refused by the database.
+ */
+export const NOTE_MAX = 1000;
+export function clampNote(note: string | null): string | null {
+  if (!note || note.length <= NOTE_MAX) return note;
+  const cut = note.slice(0, NOTE_MAX);
+  // Never leave half of an emoji (a lone high surrogate): the database refuses that text.
+  return /[\uD800-\uDBFF]$/.test(cut) ? cut.slice(0, -1) : cut;
+}
+
 /** Try to send a log entry now; when the network is the problem keep it for later. */
 export async function sendOrQueue(supabase: SupabaseClient, e: Omit<QueuedEntry, "queued_at" | "owner" | "op">): Promise<SendResult> {
   return felt(await sendEntry(supabase, e));
@@ -301,7 +314,7 @@ export async function sendOrQueue(supabase: SupabaseClient, e: Omit<QueuedEntry,
 
 async function sendEntry(supabase: SupabaseClient, e: Omit<QueuedEntry, "queued_at" | "owner" | "op">): Promise<SendResult> {
   const owner = await currentOwner(supabase);
-  const queued: QueuedEntry = { ...e, op: "log", queued_at: new Date().toISOString(), owner, home: queueHome };
+  const queued: QueuedEntry = { ...e, note: clampNote(e.note), op: "log", queued_at: new Date().toISOString(), owner, home: queueHome };
   if (typeof navigator !== "undefined" && !navigator.onLine) return keep(queued);
   hold(queued);
   let data: unknown, error: PostgrestError | null;

@@ -9,7 +9,7 @@ import { dateWords, fmtTime, fromLocalInput, toLocalInput } from "@/lib/time";
 import { dayWord } from "@/lib/typed-time";
 import { milkSource, shortLine } from "@/lib/milk-take";
 import { apiFetch, supabaseBrowser } from "@/lib/supabase/client";
-import { endOrQueue, mergeOngoing, newClientId, readQueueFor, sendOrQueue } from "@/lib/offline";
+import { clampNote, endOrQueue, mergeOngoing, newClientId, readQueueFor, sendOrQueue } from "@/lib/offline";
 import { Cited } from "./Cited";
 import { Icon } from "@/components/Icon";
 import { PageHeader } from "@/components/PageHeader";
@@ -657,7 +657,7 @@ export function Assistant({ suggestions, chats = [], initial = null, autoAsk = n
         const now = row as { occurred_at: string; ended_at: string | null; payload: Record<string, unknown> | null; note: string | null; deleted_at: string | null } | null;
         if (!now || now.deleted_at) throw new Error("That entry has been deleted since.");
         if (c.was && !sameRow(now, c.was)) throw new Error("That entry changed since this card was made. Ask again to see it as it is now.");
-        await rpcOk(supabase.rpc("care_entry_update", { p_id: c.entry_id, p_occurred_at: c.occurred_at, p_ended_at: c.ended_at, p_payload: c.payload, p_note: c.note }));
+        await rpcOk(supabase.rpc("care_entry_update", { p_id: c.entry_id, p_occurred_at: c.occurred_at, p_ended_at: c.ended_at, p_payload: c.payload, p_note: clampNote(c.note) }));
         saved(`/entry/${c.entry_id}`, t(lang, "changed"));
       } else if (p.kind === "entry_delete" && p.entry_delete) {
         await rpcOk(supabase.rpc("care_entry_delete", { p_id: p.entry_delete.entry_id }));

@@ -16,7 +16,7 @@ let storageBroken = false; // a full or blocked localStorage throws on every wri
   length: 0,
 } as Storage;
 
-const { isTransient, mergeOngoing, newClientId, enqueue, readQueue, QUEUED_ID_PREFIX, sendOrQueue, endOrQueue, flushQueue, setQueueHome } = await import("./offline.ts");
+const { isTransient, mergeOngoing, newClientId, enqueue, readQueue, QUEUED_ID_PREFIX, sendOrQueue, endOrQueue, flushQueue, setQueueHome, clampNote, NOTE_MAX } = await import("./offline.ts");
 
 type Call = { fn: string; args: Record<string, unknown>; headers: Record<string, string> };
 /** A Supabase client stand-in: signed in as `owner`, answering each RPC through `answer`. */
@@ -476,4 +476,20 @@ test("a put-away child's entry fails by name and is never sent to another child"
   assert.deepEqual(calls.map((c) => c.args.p_subject_id), ["adam"], "sent once, to its own child, never elsewhere");
   assert.equal(failedLine(readFailed("user-1")[0]), "Adam: That child is not in this home.");
   assert.deepEqual(readQueue(), []);
+});
+
+test("a note longer than the database allows is cut to NOTE_MAX before it is sent or kept (7150)", async () => {
+  assert.equal(NOTE_MAX, 1000);
+  assert.equal(clampNote(null), null);
+  assert.equal(clampNote("short"), "short");
+  assert.equal(clampNote("n".repeat(1500))?.length, 1000);
+  // An emoji across the cut is dropped whole, not split in half.
+  const split = clampNote("n".repeat(999) + "😀" + "n".repeat(10));
+  assert.equal(split, "n".repeat(999));
+  assert.equal(clampNote("n".repeat(998) + "😀" + "n".repeat(10)), "n".repeat(998) + "😀");
+  store.clear();
+  // Offline under node: the entry is kept on the phone, already cut.
+  await sendOrQueue(fakeSupabase("user-1", () => ({ ok: true })).client, { client_id: "long", subject_id: "s", type_id: "lana.note", occurred_at: "2026-12-09T10:00:00.000Z", ended_at: null, payload: {}, note: "n".repeat(1500) });
+  assert.equal((readQueue().find((e) => e.client_id === "long") as { note: string | null } | undefined)?.note?.length, 1000);
+  store.clear();
 });

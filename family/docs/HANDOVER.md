@@ -508,16 +508,20 @@ Open:
   screen, call or word changes but the parents' row on Members. With two or more the child's
   name at the top switches, the phone remembers per home, and the story, the pushes, the night
   and the round-number marks stay with the first child. What is left for later: root `LATER.md`.
-- **A home too big to back up (open).** `care_entries.note` has no length limit, so one
-  account can make its own home slow or too large for the nightly backup (a probe stored
-  2 MB notes as an ordinary new account). What holds it for now: that home may use at most
+- **A home too big to back up (narrowed).** `care_entries.note` had no length limit, so one
+  account could make its own home slow or too large for the nightly backup (a probe stored
+  2 MB notes as an ordinary new account). Since migration 7150 (9 December) the database refuses a
+  new entry with a note past 1200 characters or a payload past 8 KB, whoever writes it, and a
+  signed-in person's edit that makes them longer than that (a trigger, so the system's own
+  additions to an entry, such as the timer cap's line, never fail),
+  and the app stops a note at 1000 (`NOTE_MAX` in `lib/offline.ts`: the inputs stop there;
+  dictation and the helper are cut before sending). Other tables' free text is not limited by it. What else holds: that home may use at most
   45 seconds of the night, fails alone and, once two days old with no finished backup,
   goes last (`lib/backup/budget.ts`). The cap cannot stop work in the middle of one large
   table (it is checked between tables), and a home that is last can be left every night
   when the homes before it fill the 150 seconds. A backup that is stopped or fails leaves
   the files it had written in a partial folder (`home-<id>/run-<stamp>/`, no manifest, no
-  row in `backups`) that nothing removes until the home is deleted. The real cure is a length limit on the
-  note: a migration, not written.
+  row in `backups`) that nothing removes until the home is deleted.
 - **View-as** is read only everywhere since migration `…3600` (the own-row RPCs
   carry `private.read_only_preview()`), a preview token the database stops
   accepting ends the preview instead of looking like a sign-out, and the

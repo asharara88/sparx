@@ -6,7 +6,7 @@ import type { EntryRow, EntryType, HomeSummary, MilkData, OngoingEntry } from "@
 import { can } from "@/lib/types";
 import { useMe } from "@/lib/me-context";
 import { supabaseBrowser } from "@/lib/supabase/client";
-import { endOrQueue, mergeOngoing, newClientId, onQueueChange, readQueueFor, sendOrQueue, type QueuedOp } from "@/lib/offline";
+import { NOTE_MAX, endOrQueue, mergeOngoing, newClientId, onQueueChange, readQueueFor, sendOrQueue, type QueuedOp } from "@/lib/offline";
 import { fmtTime, todayYmd } from "@/lib/time";
 import { dirOf, fmtAgo, optionLabel, speechLang, t, type Lang } from "@/lib/i18n";
 import { childById, childFor, nameOf, namedChild, queuedName } from "@/lib/names";
@@ -292,7 +292,7 @@ export function SimpleHome({ summary, recent, milk, plan = null, others = null }
             if (note.trim()) void log(noteType, {}, true, note.trim());
           }}
         >
-          <textarea className="input" rows={3} value={note} onChange={(e) => setNote(e.target.value)} placeholder={listening ? L("listening") : L("noteHint")} style={{ fontSize: "1.2rem" }} />
+          <textarea className="input" rows={3} value={note} onChange={(e) => setNote(e.target.value)} maxLength={NOTE_MAX} placeholder={listening ? L("listening") : L("noteHint")} style={{ fontSize: "1.2rem" }} />
           <div className="grid grid-cols-3 gap-2">
             {recognitionCtor() && (
               <button type="button" className={`btn ${listening ? "mic-on" : ""}`} onClick={listen}>

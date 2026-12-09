@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation";
 import type { EntryType, FieldDef, Subject } from "@/lib/types";
 import { fromLocalInput, toLocalInput } from "@/lib/time";
 import { supabaseBrowser } from "@/lib/supabase/client";
-import { newClientId, sendOrQueue } from "@/lib/offline";
+import { NOTE_MAX, clampNote, newClientId, sendOrQueue } from "@/lib/offline";
 import { useMe } from "@/lib/me-context";
 import { CANNOT_READ } from "@/lib/photos";
 import { NOT_KEPT, queuePhoto } from "@/lib/photo-queue";
@@ -145,7 +145,7 @@ export function EntryForm(props: {
       p_occurred_at: occurredIso,
       p_ended_at: endedIso,
       p_payload: finalPayload,
-      p_note: note.trim() || null,
+      p_note: clampNote(note.trim() || null),
     });
     setBusy(false);
     const res = data as { ok: boolean; message?: string } | null;
@@ -321,7 +321,7 @@ export function EntryForm(props: {
                   <input className="input" type="date" value={(payload[f.key] as string) ?? ""} onChange={(e) => set(f.key, e.target.value || null)} aria-label={f.label} />
                 </>
               )}
-              {f.type === "text" && <input className="input" type="text" value={(payload[f.key] as string) ?? ""} onChange={(e) => set(f.key, e.target.value)} aria-label={f.label} />}
+              {f.type === "text" && <input className="input" type="text" value={(payload[f.key] as string) ?? ""} onChange={(e) => set(f.key, e.target.value)} aria-label={f.label} maxLength={200} />}
             </div>
           );
         })}
@@ -338,7 +338,7 @@ export function EntryForm(props: {
           <span className="font-semibold">
             Note {t.key === "note" ? "" : <span className="muted font-normal">(optional)</span>}
           </span>
-          <textarea className="input" rows={3} value={note} onChange={(e) => setNote(e.target.value)} required={t.key === "note"} />
+          <textarea className="input" rows={3} value={note} onChange={(e) => setNote(e.target.value)} required={t.key === "note"} maxLength={NOTE_MAX} />
         </label>
       </fieldset>
       {mode === "edit" && props.entryId && <Attachments module={subject.module_id} table="care_entries" entityId={props.entryId} folder="entries" canAdd={!readOnly} />}
