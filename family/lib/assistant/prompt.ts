@@ -39,11 +39,22 @@ function namesOf(ctx: ToolContext): { child: string } {
   };
 }
 
+/** Two or more children: the helper names the child in every call and asks when it is not clear. */
+export function manyChildren(ctx: Pick<ToolContext, "subjects">): boolean {
+  return ctx.subjects.filter((s) => s.kind === "child").length > 1;
+}
+
+/** The prompt's one extra line with two or more children (never with one). */
+export function whichChildLine(ctx: Pick<ToolContext, "subjects">): string {
+  const names = ctx.subjects.filter((s) => s.kind === "child").map((s) => s.name);
+  return `There are ${names.length} children: ${names.join(", ")}. Never guess which child: put the child's name in subject on every call. When the member names no child, take the child named earlier in this chat; if none was, answer a question with one short line per child, and before preparing anything ask "Which child?" with ask_choice, the names as options. A tool that answers which_child means the same: ask, never pick one.`;
+}
+
 function moduleLabels(ctx: ToolContext): Record<string, string> {
   const { child } = namesOf(ctx);
   return {
     members: "members and presence",
-    lana: `${possessive(child)} log (feeds, sleep, diapers, medicine, growth)`,
+    lana: `${manyChildren(ctx) ? "the children's" : possessive(child)} log (feeds, sleep, diapers, medicine, growth)`,
     calendar: "the calendar",
     calendar_family: "family-only calendar events",
     photos: "photos",
@@ -54,10 +65,12 @@ function moduleLabels(ctx: ToolContext): Record<string, string> {
 
 function screenLabels(ctx: ToolContext): Record<string, string> {
   const { child } = namesOf(ctx);
+  // With two or more children nothing says which child was on screen: the helper asks.
+  const whose = manyChildren(ctx) ? "a child's" : possessive(child);
   return {
     home: "the Home screen",
-    child: `${possessive(child)} Today screen`,
-    patterns: `${possessive(child)} Patterns screen (sleep and feed patterns)`,
+    child: `${whose} Today screen`,
+    patterns: `${whose} Patterns screen (sleep and feed patterns)`,
     milk: "the Milk stash screen",
     plan: "the coach plan card",
     calendar: "the calendar",
@@ -77,13 +90,15 @@ export function stableSystem(ctx: ToolContext): string {
   const MODULE_LABELS = moduleLabels(ctx);
   const visible = Object.keys(MODULE_LABELS).filter((m) => can(me, m, "view"));
   const hidden = Object.keys(MODULE_LABELS).filter((m) => !can(me, m, "view") && m !== "assistant");
+  const many = manyChildren(ctx);
   const subjects = ctx.subjects
     .map((s) => {
       const ts = ctx.types.filter((t) => t.module_id === s.module_id);
       const born = s.birth_date ? `, born ${s.birth_date}` : "";
       // The number to give in an emergency is the family's own, never one assumed for their country.
       const sos = s.ambulance ? ` Emergency (ambulance) number: ${s.ambulance}.` : ` No emergency number given: say "your local emergency number".`;
-      return `- ${s.name} (the child${born}; module "${s.module_id}"). Entry types: ${ts.map((t) => `${t.id}=${t.label}`).join(", ")}.${sos}`;
+      // With two or more children the lines carry no module id: it is not a child's name.
+      return `- ${s.name} (the child${born}${many ? "" : `; module "${s.module_id}"`}). Entry types: ${ts.map((t) => `${t.id}=${t.label}`).join(", ")}.${sos}`;
     })
     .join("\n");
   const hasChild = ctx.subjects.some((s) => s.kind === "child");
@@ -126,7 +141,7 @@ ${
 10. Match the person: carers and staff get one clear thing to do in their language; the parents and admins get the why too. If a question is outside the skills and the log (the news, a recipe, homework), say in one line that you only help with the house and ${hasChild ? (toddler ? "the child" : "the baby") : "the family"}.
 
 People and logs you may see:
-${subjects || "- (the child's log is not shared with this role)"}
+${subjects || "- (the child's log is not shared with this role)"}${manyChildren(ctx) ? `\n${whichChildLine(ctx)}` : ""}
 Members use their first names${people ? `: ${people}` : ""}.${
     ctx.routines.length ? `\n\nRoutines the family told us (use them for "is someone home", "when are they back"; the log and calendar win if they disagree):\n${ctx.routines.map((r) => `- ${r.name}: ${r.routine}`).join("\n")}` : ""
   }${hh.notes ? `\n\nHousehold notes: ${hh.notes}` : ""}${

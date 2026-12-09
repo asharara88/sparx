@@ -492,6 +492,8 @@ export interface VaccinesProposal {
 export interface EndTimerProposal {
   entry_id: string;
   subject_name: string;
+  /** The child, only in a home with two or more children (older cards and one-child homes have none). */
+  subject_id?: string;
   type_id: string;
   type_label: string;
   since: string;

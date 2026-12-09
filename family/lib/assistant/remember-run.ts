@@ -52,7 +52,8 @@ export async function rememberFromChat(supabase: SupabaseClient, me: Me, chatId:
   const [{ data: memData }, { data: members }, { data: subjects }] = await Promise.all([
     supabase.rpc("memory_list"),
     supabase.from("members").select("id, display_name").eq("is_active", true),
-    supabase.from("care_subjects").select("id, name").eq("is_active", true),
+    // Every child by name, in the one order (me().subjects): a memory about one twin is never put on the other.
+    supabase.from("care_subjects").select("id, name").eq("is_active", true).order("sort").order("created_at").order("id"),
   ]);
   const mem = memData as { ok?: boolean; items?: MemoryFact[]; dropped?: string[] } | null;
   // What it knows, and what the family already dropped: neither is offered again.

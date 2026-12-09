@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { CASES, evalMembers, grade } from "./evals.ts";
+import { CASES, KIDS_CASES, evalMembers, grade } from "./evals.ts";
 
 test("every case has an id, a member and at least one expectation", () => {
   const ids = new Set<string>();
@@ -139,4 +139,27 @@ test("grade holds a case to its tier", () => {
   assert.equal(grade(c, { answer: "x", skills: [], tools: [], proposals: [], rule_tier: "top" }).pass, true);
   assert.deepEqual(grade(c, { answer: "x", skills: [], tools: [], proposals: [], rule_tier: "light" }).failures, ["the routing rules gave tier light, not top"]);
   assert.equal(grade(c, { answer: "x", skills: [], tools: [], proposals: [] }).pass, false);
+});
+
+test("the cases for homes with more than one child: their own ids and members, kept out of the run against the first home", () => {
+  const ids = new Set(CASES.map((c) => c.id));
+  for (const c of KIDS_CASES) {
+    assert.ok(c.id && !ids.has(c.id), `duplicate or empty id ${c.id}`);
+    ids.add(c.id);
+    assert.ok((c.home === "twins" ? ["Sam", "Rima"] : ["Rania", "Huda"]).includes(c.member), c.id);
+    assert.ok(Object.keys(c.expect).length > 0, c.id);
+  }
+  assert.ok(!CASES.some((c) => ["Sam", "Rima", "Rania", "Huda"].includes(c.member)), "none of them runs in Our home");
+});
+
+test("grade: a log that names nobody passes only when it asks with the names and prepares nothing", () => {
+  const c = KIDS_CASES.find((x) => x.id === "twins_bottle_whose")!;
+  const asked = { answer: "Which child?", skills: [], tools: ["propose_care_entry"], proposals: [], choice: { question: "Which child?", options: ["Maya", "Adam"] } };
+  assert.equal(grade(c, asked).pass, true, grade(c, asked).failures.join("; "));
+  assert.equal(grade(c, { ...asked, proposals: ["care_entry"], choice: null }).pass, false, "a guessed card fails");
+  assert.equal(grade(c, { ...asked, choice: { question: "Which?", options: ["Maya", "Both"] } }).pass, false, "every name is a button");
+  const named = KIDS_CASES.find((x) => x.id === "twins_bottle_named")!;
+  const card = { type_id: "lana.feed", payload: { amount_ml: 120 }, at: "14:00" };
+  assert.equal(grade(named, { answer: "Tap Confirm.", skills: [], tools: [], proposals: ["care_entry"], care_entries: [{ ...card, subject: "Adam" }] }).pass, true);
+  assert.equal(grade(named, { answer: "Tap Confirm.", skills: [], tools: [], proposals: ["care_entry"], care_entries: [{ ...card, subject: "Maya" }] }).pass, false, "the other twin's card fails");
 });

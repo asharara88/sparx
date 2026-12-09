@@ -53,3 +53,23 @@ test("replacedBy: a corrected handover replaces the handover card, a corrected c
   assert.deepEqual(replacedBy(earlier, [hand("h2", "wafa", true)], {}), ["h1"]);
   assert.deepEqual(replacedBy(earlier, [change("c3", "e2", true)], {}), ["c2"], "the change to the same entry, not the latest change");
 });
+
+test("replacedBy: keyed by child, a correction for Adam never replaces Maya's waiting card", async () => {
+  const { replacedBy, childOf } = await import("./retire.ts");
+  const feed = (id: string, child: string, replaces = false) => ({ id, kind: "care_entry", summary: id, care_entry: { type_id: "lana.feed", subject_id: child } as never, ...(replaces ? { replaces: true } : {}) }) as AssistantProposal;
+  const woke = (id: string, child: string | null, replaces = false) => ({ id, kind: "end_timer", summary: id, end_timer: { entry_id: `e-${id}`, subject_name: child ?? "Lana", ...(child ? { subject_id: child } : {}), type_id: "lana.sleep" } as never, ...(replaces ? { replaces: true } : {}) }) as AssistantProposal;
+  const vax = (id: string, child: string, replaces = false) => ({ id, kind: "vaccines", summary: id, vaccines: { subject_id: child } as never, ...(replaces ? { replaces: true } : {}) }) as AssistantProposal;
+  const earlier = [{ proposals: [feed("maya1", "maya"), feed("adam1", "adam"), woke("wm", "maya"), vax("vm", "maya"), vax("va", "adam")] }, { proposals: [feed("maya2", "maya")] }];
+  assert.deepEqual(replacedBy(earlier, [feed("x", "adam", true)], {}), ["adam1"], "Adam's own card, not Maya's later one");
+  assert.deepEqual(replacedBy(earlier, [feed("x", "maya", true)], {}), ["maya2"]);
+  assert.deepEqual(replacedBy(earlier, [feed("x", "zayd", true)], {}), [], "nothing of that child's to replace");
+  assert.deepEqual(replacedBy(earlier, [woke("x", "adam", true)], {}), [], "Maya's wake card stays");
+  assert.deepEqual(replacedBy(earlier, [woke("x", "maya", true)], {}), ["wm"]);
+  assert.deepEqual(replacedBy(earlier, [vax("x", "adam", true)], {}), ["va"], "the same visit for twins: each child's own card");
+  // An end card saved before cards carried the child (and every end card in a one-child home) names nobody: it is replaced as before.
+  assert.deepEqual(replacedBy([{ proposals: [woke("old", null)] }], [woke("x", "maya", true)], {}), ["old"]);
+  assert.deepEqual(replacedBy([{ proposals: [woke("old", null)] }], [woke("x", null, true)], {}), ["old"]);
+  assert.equal(childOf(woke("w", null)), null);
+  assert.equal(childOf(feed("f", "maya")), "maya");
+  assert.equal(childOf({ id: "m", kind: "milk_add", summary: "m" } as AssistantProposal), null, "the home's milk is nobody's");
+});

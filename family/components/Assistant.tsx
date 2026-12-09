@@ -15,10 +15,11 @@ import { Icon } from "@/components/Icon";
 import { PageHeader } from "@/components/PageHeader";
 import { Sheet } from "@/components/Sheet";
 import { Fold } from "@/components/Fold";
-import { speechLang, spokenWhen, t, type Lang } from "@/lib/i18n";
+import { speechLang, t, type Lang } from "@/lib/i18n";
 import { primeVoices } from "@/lib/voice";
 import { speak as sayAloud, stopSpeaking, unlockAudio } from "@/lib/speak";
 import { replacedBy, retireProposals, type ProposalState } from "@/lib/assistant/retire";
+import { cardSpoken, cardTitle as cardLine } from "@/lib/assistant/cards";
 import { recapOf, withOutcomes } from "@/lib/assistant/memory";
 import type { AskChat } from "@/lib/types";
 import { readDiaperAnswer, readQuick, type QuickLog, type QuickWhen } from "@/lib/assistant/quick-log";
@@ -135,90 +136,12 @@ export function Assistant({ suggestions, chats = [], initial = null, autoAsk = n
     }
     sayAloud(text, speechLang(lang), then);
   }
+  // With two or more children every card names its child, on the card and aloud (lib/assistant/cards.ts).
+  const kids = me.subjects?.length ?? 0;
   /** What a proposal is, in words: the exact thing a tap would write, so a voice user hears it before confirming. */
-  function spoken(p: AssistantProposal): string {
-    if (p.kind === "care_entry" && p.care_entry) {
-      const c = p.care_entry;
-      const details = Object.entries(c.payload)
-        .filter(([, v]) => v !== null && v !== "" && v !== undefined)
-        .map(([k, v]) => (k === "amount_ml" ? `${v} ml` : k === "amount_g" ? `${v} g` : k === "duration_min" ? `${v} min` : String(v)))
-        .join(", ");
-      return `${c.type_label}${details ? `, ${details}` : ""}, ${c.subject_name}, ${spokenWhen(c.occurred_at, tz, lang)}${c.ended_at ? ` ${t(lang, "to")} ${spokenWhen(c.ended_at, tz, lang)}` : ""}.`;
-    }
-    if (p.kind === "end_timer" && p.end_timer) {
-      const c = p.end_timer;
-      return `${c.type_label} ${c.subject_name}, ${spokenWhen(c.since, tz, lang)} ${t(lang, "to")} ${spokenWhen(c.ended_at, tz, lang)}.`;
-    }
-    if (p.kind === "medicine_dose" && p.medicine_dose) {
-      const c = p.medicine_dose;
-      return `${c.name}${c.dose ? `, ${c.dose}` : ""}, ${c.subject_name}, ${spokenWhen(c.given_at, tz, lang)}${c.early ? ", earlier than the usual gap" : ""}.`;
-    }
-    if (p.kind === "milk_add" && p.milk_add) return `${p.milk_add.amount_ml} ml, ${p.milk_add.location}, ${spokenWhen(p.milk_add.pumped_at, tz, lang)}.`;
-    if (p.kind === "milk_move" && p.milk_move) {
-      const c = p.milk_move;
-      const verb = { fridge: "Thaw", warmed: "Warmed", used: "Used", binned: "Bin" }[c.action];
-      return `${verb}: ${c.amount_ml} ml, ${c.location}, pumped ${spokenWhen(c.pumped_at, tz, lang)}.`;
-    }
-    if (p.kind === "vaccines" && p.vaccines) {
-      const c = p.vaccines;
-      const day = dayWord(`${c.given_on}T12:00`, toLocalInput(new Date().toISOString(), tz)).replace(/\s\d{2}:\d{2}$/, "");
-      return `${c.visit}: ${c.items.map((v) => v.vaccine.replace(/\s*\(.*\)$/, "")).join(", ")}, given ${day}.`;
-    }
-    return p.summary.replace(/[\p{Extended_Pictographic}\uFE0F]/gu, "").replace(/\s+·\s+/g, ", ").trim();
-  }
+  const spoken = (p: AssistantProposal) => cardSpoken(p, { tz, lang, kids });
   /** A card's line as people read it: "🍼 Feed · Bottle, 120 ml · today 14:00", never "2026-11-09 14:00". */
-  function cardTitle(p: AssistantProposal): string {
-    const icon = p.summary.match(/^\p{Extended_Pictographic}\uFE0F?/u)?.[0] ?? "";
-    const nowLocal = toLocalInput(new Date().toISOString(), tz);
-    const when = (iso: string) => dayWord(toLocalInput(iso, tz), nowLocal);
-    if (p.kind === "care_entry" && p.care_entry) {
-      const c = p.care_entry;
-      const details = Object.entries(c.payload)
-        .filter(([, v]) => v !== null && v !== "" && v !== undefined)
-        .map(([k, v]) => (k === "amount_ml" ? `${v} ml` : k === "amount_g" ? `${v} g` : k === "duration_min" ? `${v} min` : String(v)))
-        .join(", ");
-      const span = c.ended_at ? `${when(c.occurred_at)} to ${fmtTime(c.ended_at, tz)}` : when(c.occurred_at);
-      return [`${icon} ${c.type_label}`.trim(), details, span].filter(Boolean).join(" · ");
-    }
-    if (p.kind === "medicine_dose" && p.medicine_dose) {
-      const c = p.medicine_dose;
-      return [`${icon || "💊"} ${c.name}`, c.dose, when(c.given_at), c.early ? "earlier than the usual gap" : ""].filter(Boolean).join(" · ");
-    }
-    if (p.kind === "milk_add" && p.milk_add) {
-      const c = p.milk_add;
-      return `${icon} Put away · ${c.amount_ml} ml · ${c.location} · pumped ${when(c.pumped_at)}`.trim();
-    }
-    if (p.kind === "milk_move" && p.milk_move) {
-      const c = p.milk_move;
-      const verb = { fridge: "Thaw", warmed: "Warmed", used: "Used", binned: "Bin" }[c.action];
-      return `${icon} ${verb} · ${c.amount_ml} ml · ${c.location} · pumped ${when(c.pumped_at)}`.trim();
-    }
-    if (p.kind === "custody" && p.custody) return p.summary;
-    // The day of a saved entry, without the clock (its times are in the before and after).
-    const dayOf = (iso: string) => when(iso).replace(/\s\d{2}:\d{2}$/, "");
-    if (p.kind === "entry_change" && p.entry_change) {
-      const c = p.entry_change;
-      return `${icon || "✏️"} ${c.type_label}, ${dayOf(c.occurred_at)} · ${c.after} (was ${c.before})`;
-    }
-    if (p.kind === "entry_delete" && p.entry_delete) {
-      const c = p.entry_delete;
-      return `${icon || "🗑️"} Delete · ${c.type_label}, ${dayOf(c.occurred_at)} · ${c.what}`;
-    }
-    if (p.kind === "vaccines" && p.vaccines) {
-      const c = p.vaccines;
-      // A day, not a time: dayWord on the day's noon, without the clock.
-      const day = dayWord(`${c.given_on}T12:00`, nowLocal).replace(/\s\d{2}:\d{2}$/, "");
-      return [`${icon || "💉"} ${c.visit}`, c.items.map((v) => v.vaccine.replace(/\s*\(.*\)$/, "")).join(", "), `given ${day}`].join(" · ");
-    }
-    if (p.kind === "end_timer" && p.end_timer) {
-      const e = p.end_timer;
-      // Only a sleep ends in "woke up"; a breastfeed or a night wake keeps its own name.
-      return e.type_id.endsWith(".sleep")
-        ? `${icon || "☀️"} Woke up · ${when(e.ended_at)} (asleep since ${fmtTime(e.since, tz)})`
-        : `${icon} ${e.type_label} ended · ${when(e.ended_at)} (since ${fmtTime(e.since, tz)})`.trim();
-    }
-    return p.summary;
-  }
+  const cardTitle = (p: AssistantProposal) => cardLine(p, { tz, kids });
 
   useEffect(() => {
     if (initial) {
