@@ -19,6 +19,7 @@ import { PageSwap, PageSwapProvider } from "@/components/PageSwap";
 import { NightScreen } from "@/components/NightScreen";
 import { nightWindow } from "@/lib/night";
 import { meOnce } from "@/lib/server/me";
+import { START_COOKIE, codeFromCookie } from "@/lib/start-code";
 
 export default async function AppLayout({
   children,
@@ -43,9 +44,10 @@ export default async function AppLayout({
   const { data, error } = meRes;
   const me = data as Me | RpcError | null;
 
-  // In no home yet: make one, or wait to be added (docs/MULTI_HOME.md).
+  // In no home yet: make one, or wait to be added (docs/MULTI_HOME.md). A start code's link
+  // left the code in a cookie (app/start/[code]): the form opens with it.
   if (me && !me.ok && me.error === "no_member")
-    return <CreateHome email={auth.user.email ?? null} />;
+    return <CreateHome email={auth.user.email ?? null} code={codeFromCookie((await cookies()).get(START_COOKIE)?.value)} />;
 
   // This device was showing a home the account is no longer in (removed, or deleted):
   // nothing runs as it; pick one of the others (the switch binds the device to it).

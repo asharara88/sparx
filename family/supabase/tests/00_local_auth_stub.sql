@@ -18,6 +18,12 @@ alter table auth.users add column if not exists last_sign_in_at timestamptz;
 -- Supabase sets this when the e-mail is confirmed (at once while "Confirm email" is off).
 -- Here it defaults to now(), so a test account is confirmed unless a test says otherwise.
 alter table auth.users add column if not exists email_confirmed_at timestamptz default now();
+-- The password's hash; null when the account has none (Google, e-mail link). Migration 7101 reads
+-- whether there is one. Null here, so a test account has no password unless a test gives it one.
+alter table auth.users add column if not exists encrypted_password text;
+-- The auth server's sessions: a row per signed-in session; saving a password deletes the others.
+-- Migration 7101 checks that a token's session_id is still here.
+create table if not exists auth.sessions (id uuid primary key, user_id uuid, created_at timestamptz default now());
 -- Same semantics as Supabase: the sub claim of the request JWT.
 create or replace function auth.uid() returns uuid
 language sql stable as $$

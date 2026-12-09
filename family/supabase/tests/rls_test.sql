@@ -42,6 +42,11 @@ exception when others then
 end $$;
 
 select pg_temp.assert((select count(*) from public.members where user_id is not null) = 5, 'all five members linked to their auth users');
+-- Migration 7101: a new home needs a start code, as migrated. The checks written before it start
+-- homes the way they did, so the code is switched off here; the start-code section near the end
+-- switches it on, and off again when it is done (so a section added after it runs as these do).
+select pg_temp.assert((select start_code_needed from private.platform), 'starting a home needs a start code, as migrated (7101)');
+update private.platform set start_code_needed = false;
 
 \set mido  '''00000000-0000-4000-8000-000000000001'''
 \set dana  '''00000000-0000-4000-8000-000000000002'''
@@ -1381,7 +1386,7 @@ select pg_temp.assert(
     where n.nspname = 'private' and p.prosecdef and pg_get_userbyid(p.proowner) <> 'app_rls'
       and p.proname not in ('current_household_id', 'only_household_id', 'home_for_new_rows', 'platform_home', 'shared_locked', 'photo_in_my_home',
                             'audit_write', 'handle_auth_user_created', 'care_custody_fill_module', 'care_entries_fill_module', 'seed_home',
-                            'preview_member_id', 'timers_close_forgotten', 'timers_close_overdue', 'user_signed_in', 'agent_calls_total_today')) = 0,
+                            'preview_member_id', 'timers_close_forgotten', 'timers_close_overdue', 'user_signed_in', 'agent_calls_total_today', 'session_alive')) = 0,
   'and so does every data-reading helper in private');
 select pg_temp.assert(has_schema_privilege('app_rls', 'public', 'CREATE') and has_schema_privilege('app_rls', 'private', 'CREATE'), 'app_rls may own functions in both schemas (the transfer needs CREATE)');
 -- And none of them may reach into the auth schema: the token is read through public.current_member_id()
@@ -5110,5 +5115,484 @@ select pg_temp.assert((select count(*) from public.attachments where id = :'p_ou
   and (select count(*) from public.photo_removals) = :removals_mid, 'our photo, our consent and the list of files are as they were');
 rollback;
 
-\echo 'All Step 1 to 6 database checks passed (view-as, adoptions, finishing, perf, chat, vaccines, end_if, milk, parity, smart care, coach, skills, week, helper skills, entry checks, memory, sprouty, timers, preview guards, signed out, end once, many homes, definer scope, home ops, homes per account, home on screen, invite links, helper cards, diaper, family words, milk past its time, after the first birthday, the child''s facts, the answer follows the member, the family''s day, the meal plan, before others join, more children, photo privacy).'
+
+-- ---------------------------------------------------------------- the password step and start codes (7101)
+-- Fresh accounts, so nothing above decides the outcome. j_new has a password a stranger chose; j_free and
+-- the others have none, as Google and e-mail-link accounts do.
+reset role;
+select set_config('request.headers', '', false);
+\set j_new   '''00000000-0000-4000-8000-0000000e7101'''
+\set j_free  '''00000000-0000-4000-8000-0000000e7102'''
+\set j_carer '''00000000-0000-4000-8000-0000000e7103'''
+\set j_admin '''00000000-0000-4000-8000-0000000e7104'''
+\set j_other '''00000000-0000-4000-8000-0000000e7105'''
+\set j_mum   '''00000000-0000-4000-8000-0000000e7106'''
+\set j_mum2  '''00000000-0000-4000-8000-0000000e7107'''
+\set j_joiner  '''00000000-0000-4000-8000-0000000e7111'''
+\set j_joiner2 '''00000000-0000-4000-8000-0000000e7112'''
+\set j_joiner3 '''00000000-0000-4000-8000-0000000e7113'''
+\set j_carer_m '''00000000-0000-4000-8000-0000000e7121'''
+\set j_admin_m '''00000000-0000-4000-8000-0000000e7122'''
+-- Act as an account: its claims (amr, a named member, a preview) and nothing cached from the last one.
+create or replace function pg_temp.as_user(p_user uuid, p_extra jsonb default '{}') returns void language plpgsql as $$
+begin
+  perform set_config('request.jwt.claims', (jsonb_build_object('sub', p_user, 'role', 'authenticated') || p_extra)::text, false);
+  perform set_config('fam.m.member', '', false);
+  perform set_config('fam.m.preview', '', false);
+end $$;
+-- The day's starts from the sections above are a day old: this section starts homes of its own.
+update private.home_starts set made_at = made_at - interval '25 hours';
+insert into auth.users (id, email, encrypted_password) values
+  (:j_new, 'j.new@test.local', '$2a$10$chosen.by.a.stranger'), (:j_free, 'j.free@test.local', ''),
+  (:j_carer, 'j.carer@test.local', null), (:j_admin, 'j.admin@test.local', null), (:j_other, 'j.other@test.local', null),
+  (:j_mum, 'j.mum@test.local', '$2a$10$someone.chose.this'), (:j_mum2, 'j.mum2@test.local', null);
+insert into public.members (id, household_id, user_id, display_name, role_id) values
+  (:j_carer_m, :'our_home', :j_carer, 'Carer J', 'family_carer'), (:j_admin_m, :'our_home', :j_admin, 'Admin J', 'admin');
+insert into public.members (id, household_id, display_name, role_id) values
+  (:j_joiner, :'our_home', 'Joiner', 'family_carer'), (:j_joiner2, :'our_home', 'Joiner two', 'family_carer'), (:j_joiner3, :'our_home', 'Joiner three', 'family_carer');
+insert into private.member_invites (member_id, household_id, created_by) values (:j_joiner, :'our_home', :mido) returning token as j_token \gset
+insert into private.member_invites (member_id, household_id, created_by) values (:j_joiner2, :'our_home', :mido) returning token as j_token2 \gset
+insert into private.member_invites (member_id, household_id, created_by) values (:j_joiner3, :'our_home', :mido) returning token as j_token3 \gset
+select set_config('j.token', :'j_token', false);
+select count(*) as j_audit from public.audit_log \gset
+
+-- The rule is not anyone's to call: only the functions that use it run it.
+select pg_temp.assert(not has_function_privilege('authenticated', 'private.password_proven(boolean)', 'execute') and not has_function_privilege('anon', 'private.password_proven(boolean)', 'execute')
+  and not has_function_privilege('service_role', 'private.password_proven(boolean)', 'execute') and not has_function_privilege('app_rls', 'private.password_proven(boolean)', 'execute')
+  and not has_function_privilege('authenticated', 'private.start_code_open(text)', 'execute') and not has_function_privilege('anon', 'private.start_code_open(text)', 'execute')
+  and not has_function_privilege('service_role', 'private.start_code_open(text)', 'execute') and not has_function_privilege('app_rls', 'private.start_code_open(text)', 'execute'),
+  'the password rule and the code lookup are no API role''s to call');
+select pg_temp.assert((select not prosecdef and pg_get_userbyid(proowner) = 'postgres' from pg_proc where oid = 'private.password_proven(boolean)'::regprocedure)
+  and (select not prosecdef and pg_get_userbyid(proowner) = 'postgres' from pg_proc where oid = 'private.start_code_open(text)'::regprocedure),
+  'both run as their caller (the postgres-owned functions that need them), so they are on no exception list');
+
+-- Joining. An account with a password the session did not prove: a stranger may have chosen it.
+select pg_temp.as_user(:j_new);
+set role authenticated;
+select pg_temp.assert((public.member_invite_peek(:'j_token'))->>'need_password' = 'true', 'join: an account with a password and no amr in the token is asked for a password');
+select pg_temp.assert((public.member_invite_accept(:'j_token'))->>'error' = 'password_first'
+  and (public.member_invite_accept(:'j_token'))->>'message' ~ 'Choose your password', 'and accept refuses it, saying what to do');
+-- An e-mail link, Google, a reset link, and amr in a shape no session gives: the same.
+do $$
+declare a jsonb;
+begin
+  foreach a in array array['[{"method":"otp","timestamp":1}]', '[{"method":"oauth","timestamp":1}]', '[{"method":"recovery","timestamp":1}]',
+                           '[{"method":"magiclink","timestamp":1}]', '"password"', '{"method":"password"}', '{}', '[]', 'null']::jsonb[] loop
+    perform pg_temp.as_user('00000000-0000-4000-8000-0000000e7101', jsonb_build_object('amr', a));
+    perform pg_temp.assert((public.member_invite_peek(current_setting('j.token')::uuid))->>'need_password' = 'true'
+      and (public.member_invite_accept(current_setting('j.token')::uuid))->>'error' = 'password_first', 'join: amr ' || a::text || ' is not proof');
+  end loop;
+end $$;
+reset role;
+select pg_temp.assert((select user_id from public.members where id = :j_joiner) is null and (select used_at from private.member_invites where token = :'j_token') is null
+  and (select count(*) from public.audit_log) = :j_audit, 'and nothing is written: the place waits, the link is open, the log is as it was');
+-- With the password typed in this session (the join page signs in with the one she just chose).
+select pg_temp.as_user(:j_new, '{"amr": ["password"]}');
+set role authenticated;
+select pg_temp.assert((public.member_invite_peek(:'j_token'))->>'need_password' = 'false', 'amr "password" as a plain string is proof');
+select pg_temp.as_user(:j_new, '{"amr": [{"method": "password", "timestamp": 1765000000}]}');
+select pg_temp.assert((public.member_invite_peek(:'j_token'))->>'need_password' = 'false', 'and as the auth server writes it');
+select pg_temp.assert((public.member_invite_accept(:'j_token'))->>'ok' = 'true', 'so she joins');
+-- Tapped again from an e-mail-link session: she is that member already; no password asked.
+select pg_temp.as_user(:j_new, '{"amr": [{"method": "otp", "timestamp": 1}]}');
+select pg_temp.assert((public.member_invite_accept(:'j_token'))->>'already' = 'true', 'the link again, from any session, just lands her there');
+-- A dead link says so first, before any password is asked for.
+select pg_temp.as_user(:j_mum);
+select pg_temp.assert((public.member_invite_accept(:'j_token'))->>'error' = 'used', 'a used link answers "used", not password_first');
+select pg_temp.as_user(:j_new);
+select pg_temp.assert((public.member_invite_accept(:'j_token3'))->>'error' = 'already_member', 'one already in the home answers already_member');
+reset role;
+update public.members set is_active = false where id = :j_joiner;
+select pg_temp.as_user(:j_new);
+set role authenticated;
+select pg_temp.assert((public.member_invite_accept(:'j_token3'))->>'error' = 'inactive_member', 'one taken out of it answers inactive_member');
+reset role;
+update public.members set is_active = true where id = :j_joiner;
+update private.member_invites set expires_at = now() - interval '1 day' where token = :'j_token3';
+select pg_temp.as_user(:j_mum);
+set role authenticated;
+select pg_temp.assert((public.member_invite_accept(:'j_token3'))->>'error' = 'expired', 'an old link answers expired');
+reset role;
+update private.member_invites set expires_at = now() + interval '7 days' where token = :'j_token3';
+update public.members set user_id = :j_other where id = :j_joiner3;
+update auth.users set last_sign_in_at = now() where id = :j_other;
+select pg_temp.as_user(:j_mum);
+set role authenticated;
+select pg_temp.assert((public.member_invite_accept(:'j_token3'))->>'error' = 'taken', 'a place an account has signed in to answers taken');
+reset role;
+update public.members set user_id = null, is_active = false where id = :j_joiner3;
+select pg_temp.as_user(:j_mum);
+set role authenticated;
+select pg_temp.assert((public.member_invite_accept(:'j_token3'))->>'error' = 'gone', 'a place that is gone answers gone');
+-- An account with no password at all (Google only): nothing for a stranger to know, so she joins with one tap.
+select pg_temp.as_user(:j_free, '{"amr": [{"method": "oauth", "timestamp": 1}]}');
+select pg_temp.assert((public.member_invite_peek(:'j_token2'))->>'need_password' = 'false', 'an account whose password is empty is not asked');
+select pg_temp.assert((public.member_invite_accept(:'j_token2'))->>'ok' = 'true', 'and joins from a Google session');
+reset role;
+select pg_temp.assert((select user_id from public.members where id = :j_joiner) = :j_new and (select user_id from public.members where id = :j_joiner2) = :j_free,
+  'each place now carries the account that proved itself');
+-- Signed out: the invite page still shows the home, asks for no password, and accept is not anon's.
+select set_config('request.jwt.claims', '{"role":"anon"}', false);
+set role anon;
+select pg_temp.assert((public.member_invite_peek(:'j_token2'))->>'ok' = 'true' and (public.member_invite_peek(:'j_token2'))->>'need_password' = 'false', 'signed out, peek answers and asks for no password');
+select pg_temp.assert(pg_temp.fails('select public.member_invite_accept(' || quote_literal(:'j_token2') || ')'), 'and accept is refused before it starts');
+reset role;
+
+-- Start codes. Made by an admin of the first home, on the first home's screen.
+select pg_temp.as_user(:j_other);
+set role authenticated;
+select (public.household_create('Other home', 'Europe/London', 'Kid', current_date - 30, 'Boy', 'Other'))->>'household_id' as j_other_home \gset
+reset role;
+update private.platform set start_code_needed = true;
+select pg_temp.as_user(:j_admin, jsonb_build_object('member_id', :j_admin_m));
+set role authenticated;
+create temp table sc1 as select public.start_code_create('  For the Haddads  ') as r;
+reset role;
+select r->>'code' as code1, r->>'id' as code1_id, r->>'ok' as code1_ok from sc1 \gset
+select pg_temp.assert(:'code1_ok' = 'true' and :'code1' ~ '^[2-9A-HJ-NP-Z]{4}-[2-9A-HJ-NP-Z]{4}-[2-9A-HJ-NP-Z]{4}$',
+  'start code: a first-home admin makes one, three groups of four with no 0, O, 1 or I');
+select pg_temp.assert((select code_hash = sha256(convert_to(replace(:'code1', '-', ''), 'UTF8')) and note = 'For the Haddads' and made_by = :j_admin_m
+  and expires_at between now() + interval '6 days 23 hours' and now() + interval '7 days 1 minute' from private.start_codes where id = :'code1_id'),
+  'only its sha256 is stored, with the note trimmed, who made it, and a week to live');
+select pg_temp.assert(not exists (select 1 from private.start_codes s where to_jsonb(s)::text ~* replace(:'code1', '-', '')), 'the code itself is in no column');
+select pg_temp.assert((select count(*) from public.audit_log where household_id = :'our_home' and actor_user_id = :j_admin and target_table = 'start_codes'
+  and target_id = :'code1_id' and action = 'add' and allowed) = 1
+  and not exists (select 1 from public.audit_log where coalesce(detail::text, '') ~* replace(:'code1', '-', '')), 'the first home''s log has a row for it, without the code');
+select pg_temp.as_user(:j_admin, jsonb_build_object('member_id', :j_admin_m));
+set role authenticated;
+create temp table sc_list as select public.start_code_list() as r;
+reset role;
+select pg_temp.assert((select r->>'ok' = 'true' and r->'codes'->0->>'id' = :'code1_id' and r->'codes'->0->>'state' = 'open' and r->'codes'->0->>'made_by' = 'Admin J'
+  and r->'codes'->0->>'note' = 'For the Haddads' and r::text !~* replace(:'code1', '-', '') and r->'codes'->0 ? 'expires_at' and not (r->'codes'->0 ? 'household_id') from sc_list),
+  'the list shows it open, by whom and for whom, never the code or the home it started');
+-- Anyone else is refused, and a refusal by someone in the first home is in its log.
+select count(*) as j_audit2 from public.audit_log \gset
+select pg_temp.as_user(:j_carer);
+set role authenticated;
+select pg_temp.assert((public.start_code_create(null))->>'error' = 'not_allowed' and (public.start_code_list())->>'error' = 'not_allowed'
+  and (public.start_code_cancel(:'code1_id'))->>'error' = 'not_allowed', 'a carer of the first home cannot make, see or cancel codes');
+reset role;
+select pg_temp.assert((select count(*) from public.audit_log where household_id = :'our_home' and actor_user_id = :j_carer and not allowed and target_table = 'start_codes') = 2,
+  'and her two refused writes are in the first home''s log');
+select count(*) as j_audit3 from public.audit_log where household_id = :'our_home' \gset
+select count(*) as j_audit4 from public.audit_log \gset
+select pg_temp.as_user(:j_other);
+set role authenticated;
+select pg_temp.assert((public.start_code_create(null))->>'error' = 'not_allowed' and (public.start_code_list())->>'error' = 'not_allowed'
+  and (public.start_code_cancel(:'code1_id'))->>'error' = 'not_allowed', 'nor can the admin of another home');
+select pg_temp.as_user(:j_mum);
+select pg_temp.assert((public.start_code_create(null))->>'error' = 'not_allowed' and (public.start_code_list())->>'error' = 'not_allowed'
+  and (public.start_code_cancel(:'code1_id'))->>'error' = 'not_allowed', 'nor an account in no home');
+-- Viewing as someone else: not even the admin makes or cancels a code.
+select pg_temp.as_user(:j_admin, jsonb_build_object('member_id', :j_admin_m, 'preview_member', :j_carer_m, 'preview_by', :j_admin));
+select pg_temp.assert((public.start_code_create(null))->>'error' = 'not_allowed' and (public.start_code_cancel(:'code1_id'))->>'error' = 'not_allowed'
+  and (public.start_code_list())->>'error' = 'not_allowed',
+  'nor the admin while viewing the app as someone else, not even to see the list');
+reset role;
+select pg_temp.assert((select count(*) from public.audit_log where household_id = :'our_home') = :j_audit3
+  and (select count(*) from public.audit_log where actor_user_id = :j_mum) = 0 and (select count(*) from private.start_codes) = 1
+  and (select cancelled_at is null from private.start_codes where id = :'code1_id'),
+  'none of them left a row in the first home''s log (the no-home account none anywhere), and the code is as it was');
+select pg_temp.assert(not has_function_privilege('anon', 'public.start_code_create(text)', 'execute') and not has_function_privilege('anon', 'public.start_code_list()', 'execute')
+  and not has_function_privilege('anon', 'public.start_code_cancel(uuid)', 'execute') and not has_function_privilege('public', 'public.start_code_create(text)', 'execute')
+  and has_function_privilege('authenticated', 'public.start_code_create(text)', 'execute') and has_function_privilege('authenticated', 'public.start_code_list()', 'execute')
+  and has_function_privilege('authenticated', 'public.start_code_cancel(uuid)', 'execute'), 'the three are the signed-in role''s, not anon''s');
+select pg_temp.assert((select count(*) = 3 and bool_and(p.prosecdef and pg_get_userbyid(p.proowner) = 'app_rls' and p.prosrc !~ 'auth\.') from pg_proc p
+  where p.oid in ('public.start_code_create(text)'::regprocedure, 'public.start_code_list()'::regprocedure, 'public.start_code_cancel(uuid)'::regprocedure)),
+  'and run as app_rls, naming nothing in the auth schema');
+-- Ten may wait at once; cancelling one makes room. Cancel works once, on an open code only.
+select pg_temp.as_user(:j_admin, jsonb_build_object('member_id', :j_admin_m));
+set role authenticated;
+do $$ begin
+  for i in 2..10 loop
+    perform pg_temp.assert((public.start_code_create('Code ' || i))->>'ok' = 'true', 'code ' || i || ' of 10');
+  end loop;
+end $$;
+create temp table sc11 as select public.start_code_create('Eleven') as r;
+select pg_temp.assert((select r->>'error' = 'too_many_open' and r->>'message' ~ 'Cancel one' from sc11), 'the eleventh waiting code is refused');
+reset role;
+select id as code10_id from private.start_codes where note = 'Code 10' \gset
+select pg_temp.as_user(:j_admin, jsonb_build_object('member_id', :j_admin_m));
+set role authenticated;
+select pg_temp.assert((public.start_code_cancel(:'code10_id'))->>'ok' = 'true', 'an admin cancels a waiting code');
+select pg_temp.assert((public.start_code_cancel(:'code10_id'))->>'error' = 'not_found', 'and cannot cancel it twice');
+select pg_temp.assert((public.start_code_list())->'codes'->0->>'state' = 'open' and jsonb_array_length((public.start_code_list())->'codes') = 8,
+  'the list holds eight at most, waiting codes first');
+reset role;
+select pg_temp.assert((select count(*) from public.audit_log where actor_user_id = :j_admin and target_table = 'start_codes' and target_id = :'code10_id'
+  and action = 'edit' and allowed and detail->>'cancelled' = 'true') = 1, 'the cancel is in the log');
+
+-- Starting a home with a code. A new family in no home, with no password on the account.
+select count(*) as hs0 from private.home_starts \gset
+select count(*) as hm0 from private.home_makers \gset
+select count(*) as hh0 from public.household \gset
+select pg_temp.as_user(:j_mum2);
+set role authenticated;
+create temp table nc as select public.household_create('Mum home', 'Europe/London', 'Kid', current_date - 30, 'Girl', 'Mum') as r;
+select pg_temp.assert((select r->>'error' = 'need_code' and r->>'message' ~ 'start code' from nc), 'start: with no code, a new account is asked for one');
+select pg_temp.assert((public.household_create('Mum home', 'Europe/London', 'Kid', current_date - 30, 'Girl', 'Mum', '   '))->>'error' = 'need_code', 'blank is no code');
+create temp table bc as select public.household_create('Mum home', 'Europe/London', 'Kid', current_date - 30, 'Girl', 'Mum', 'ABCD-EFGH-JKLM') as r;
+select pg_temp.assert((select r->>'error' = 'bad_code' and r->>'message' ~ 'did not work' from bc), 'a wrong code is refused in plain words');
+select pg_temp.assert((public.household_create('Mum home', 'Europe/London', 'Kid', current_date - 30, 'Girl', 'Mum', 'short'))->>'error' = 'bad_code', 'and so is a short one');
+select pg_temp.assert((public.household_create('Mum home', 'Mars/Olympus', 'Kid', current_date - 30, 'Girl', 'Mum', :'code1'))->>'error' = 'bad_input', 'a good code with a bad timezone: the input is refused first');
+reset role;
+select pg_temp.assert((select count(*) from private.home_starts) = :hs0 and (select count(*) from private.home_makers) = :hm0 and (select count(*) from public.household) = :hh0
+  and (select used_at is null from private.start_codes where id = :'code1_id'), 'none of it counts as a start, and the code is still good');
+-- A limit reached keeps the code good too (everyone's 10 today; the account's 3 kept).
+begin;
+insert into private.home_starts (user_id) select gen_random_uuid() from generate_series(1, 10);
+select pg_temp.as_user(:j_mum2);
+set local role authenticated;
+select pg_temp.assert((public.household_create('Mum home', 'Europe/London', 'Kid', current_date - 30, 'Girl', 'Mum', :'code1'))->>'error' = 'too_many_today', 'a good code on a full day: too_many_today');
+reset role;
+select pg_temp.assert((select used_at is null from private.start_codes where id = :'code1_id'), 'and the code stays good');
+rollback;
+begin;
+with h as (insert into public.household (name) select 'Made ' || g from generate_series(1, 3) g returning id)
+insert into private.home_makers (household_id, user_id) select id, :j_mum2 from h;
+select pg_temp.as_user(:j_mum2);
+set local role authenticated;
+select pg_temp.assert((public.household_create('Mum home', 'Europe/London', 'Kid', current_date - 30, 'Girl', 'Mum', :'code1'))->>'error' = 'too_many_homes', 'a good code past three homes: too_many_homes');
+reset role;
+select pg_temp.assert((select used_at is null from private.start_codes where id = :'code1_id'), 'and the code stays good');
+rollback;
+-- The right code, typed loosely: lower case, spaces, no dashes.
+select pg_temp.as_user(:j_mum2);
+set role authenticated;
+select (public.household_create('Mum home', 'Europe/London', 'Kid', current_date - 30, 'Girl', 'Mum', lower(' ' || replace(:'code1', '-', ' ') || ' ')))->>'household_id' as mum_home \gset
+reset role;
+select pg_temp.assert(:'mum_home' <> '' and (select used_at is not null and used_by = :j_mum2 and household_id = :'mum_home' from private.start_codes where id = :'code1_id')
+  and (select count(*) from private.home_starts) = :hs0 + 1, 'the right code, typed loosely, starts her home, and is marked used by her for that home');
+select pg_temp.as_user(:j_mum2);
+set role authenticated;
+select pg_temp.assert((public.household_create('Mum two', 'Europe/London', 'Kid', current_date - 30, 'Girl', 'Mum', :'code1'))->>'error' = 'bad_code', 'used once, the code is spent');
+select pg_temp.assert((public.household_create('Mum two', 'Europe/London', 'Kid', current_date - 30, 'Girl', 'Mum'))->>'error' = 'need_code', 'and an admin of a home that is not the first needs a code too');
+reset role;
+-- Cancelled and old codes read the same as a wrong one. (Codes 2 to 9 are cancelled first: room for the codes below.)
+update private.start_codes set cancelled_at = now() where note ~ '^Code [2-9]$';
+select pg_temp.as_user(:j_admin, jsonb_build_object('member_id', :j_admin_m));
+set role authenticated;
+select (public.start_code_create('Old'))->>'code' as code_old \gset
+select (public.start_code_create('Cancelled'))->>'code' as code_cx \gset
+reset role;
+update private.start_codes set expires_at = now() - interval '1 day', made_at = now() - interval '8 days' where note = 'Old';
+update private.start_codes set cancelled_at = now() where note = 'Cancelled';
+select pg_temp.as_user(:j_mum2);
+set role authenticated;
+select pg_temp.assert((public.household_create('Mum two', 'Europe/London', 'Kid', current_date - 30, 'Girl', 'Mum', :'code_old'))->>'message'
+  = (public.household_create('Mum two', 'Europe/London', 'Kid', current_date - 30, 'Girl', 'Mum', :'code_cx'))->>'message'
+  and (public.household_create('Mum two', 'Europe/London', 'Kid', current_date - 30, 'Girl', 'Mum', :'code_cx'))->>'error' = 'bad_code'
+  and (public.household_create('Mum two', 'Europe/London', 'Kid', current_date - 30, 'Girl', 'Mum', :'code_old'))->>'message' ~ 'older than a week',
+  'a cancelled code and one past its week get the same one message as a wrong one');
+reset role;
+-- The password rule, for someone in no home: her own password proven, or none on the account.
+select pg_temp.as_user(:j_admin, jsonb_build_object('member_id', :j_admin_m));
+set role authenticated;
+select (public.start_code_create('For Mum'))->>'code' as code2 \gset
+select (public.start_code_create('For Joiner'))->>'code' as code3 \gset
+select pg_temp.as_user(:j_mum, '{"amr": [{"method": "oauth", "timestamp": 1}]}');
+create temp table pf as select public.household_create('Stranger''s bait', 'Europe/London', 'Kid', current_date - 30, 'Girl', 'Mum', :'code2') as r;
+select pg_temp.assert((select r->>'error' = 'password_first' and r->>'message' ~ 'Choose your password' from pf),
+  'a good code from a Google session on an account with a password: choose a password first');
+reset role;
+select pg_temp.assert((select used_at is null from private.start_codes s where s.code_hash = sha256(convert_to(replace(:'code2', '-', ''), 'UTF8')))
+  and (select count(*) from private.home_starts where user_id = :j_mum) = 0, 'the code stays good and nothing is counted');
+select pg_temp.as_user(:j_mum, '{"amr": [{"method": "password", "timestamp": 1}]}');
+set role authenticated;
+select pg_temp.assert((public.household_create('Mum''s own', 'Europe/London', 'Kid', current_date - 30, 'Girl', 'Mum', :'code2'))->>'ok' = 'true', 'signed in with her own password, she starts it');
+-- Being in a home already is no proof (a stranger can put her account in a home of his first): j_new,
+-- a carer of the first home with a password and no amr, is asked too, and the code stays good.
+select pg_temp.as_user(:j_new, '{"amr": [{"method": "oauth", "timestamp": 1}]}');
+select pg_temp.assert((public.household_create('Joiner''s own', 'Europe/London', 'Kid', current_date - 30, 'Girl', 'Joiner', :'code3'))->>'error' = 'password_first',
+  'a member of a home, with a password this session did not prove, is asked for her password before she starts another');
+select pg_temp.as_user(:j_new, '{"amr": [{"method": "password", "timestamp": 1}]}');
+select pg_temp.assert((public.household_create('Joiner''s own', 'Europe/London', 'Kid', current_date - 30, 'Girl', 'Joiner', :'code3'))->>'ok' = 'true',
+  'and with it proven she starts it, with the same code');
+-- A first-home admin is not asked: j_admin, given a password, signs in with Google.
+reset role;
+update auth.users set encrypted_password = '$2a$10$admins.own' where id = :j_admin;
+select pg_temp.as_user(:j_admin, jsonb_build_object('member_id', :j_admin_m, 'amr', '[{"method": "oauth", "timestamp": 1}]'::jsonb));
+set role authenticated;
+select pg_temp.assert((public.household_create('Admin''s first extra', 'Europe/London', 'Kid', current_date - 30, 'Girl', 'Admin J'))->>'ok' = 'true',
+  'an admin of the first home starts one from a Google session, password or not');
+reset role;
+update auth.users set encrypted_password = null where id = :j_admin;
+-- Already in the home: the join page asks no password, and accept says already_member (j_new, with a
+-- password and a Google session, opens a link the admin made for someone else in the first home).
+insert into public.members (id, household_id, display_name, role_id) values ('00000000-0000-4000-8000-0000000e7114', :'our_home', 'Joiner four', 'family_carer');
+insert into private.member_invites (member_id, household_id, created_by) values ('00000000-0000-4000-8000-0000000e7114', :'our_home', :mido) returning token as j_token4 \gset
+select pg_temp.as_user(:j_new, '{"amr": [{"method": "oauth", "timestamp": 1}]}');
+set role authenticated;
+select pg_temp.assert((public.member_invite_peek(:'j_token4'))->>'state' = 'open' and (public.member_invite_peek(:'j_token4'))->>'need_password' = 'false',
+  'one already in the home, with a password and a Google session, is not asked for a password on a link for someone else');
+select pg_temp.assert((public.member_invite_accept(:'j_token4'))->>'error' = 'already_member', 'and accept answers already_member, not password_first');
+-- A place someone has signed in to: accept answers taken before the rule, so peek asks nothing either.
+reset role;
+update public.members set user_id = :j_other where id = '00000000-0000-4000-8000-0000000e7114';
+select pg_temp.as_user(:j_mum, '{"amr": [{"method": "oauth", "timestamp": 1}]}');
+set role authenticated;
+select pg_temp.assert((public.member_invite_peek(:'j_token4'))->>'need_password' = 'false' and (public.member_invite_accept(:'j_token4'))->>'error' = 'taken',
+  'a taken place: no password asked, and accept answers taken');
+reset role;
+update public.members set user_id = null where id = '00000000-0000-4000-8000-0000000e7114';
+-- First-home admins need no code; a code they pass is not spent.
+select pg_temp.as_user(:j_admin, jsonb_build_object('member_id', :j_admin_m));
+set role authenticated;
+select (public.start_code_create('Kept'))->>'code' as code4 \gset
+select pg_temp.as_user(:j_admin, jsonb_build_object('member_id', :j_admin_m));
+select pg_temp.assert((public.household_create('Admin''s second', 'Europe/London', 'Kid', current_date - 30, 'Girl', 'Admin J'))->>'ok' = 'true', 'a first-home admin starts a home with no code');
+select pg_temp.as_user(:j_admin, jsonb_build_object('member_id', :j_admin_m));
+select pg_temp.assert((public.household_create('Admin''s third', 'Europe/London', 'Kid', current_date - 30, 'Girl', 'Admin J', :'code4'))->>'ok' = 'true', 'and with one');
+reset role;
+select pg_temp.assert((select used_at is null from private.start_codes where note = 'Kept'), 'which stays good for the family it was made for');
+-- A deployment with nobody in it: its first account needs no code (no one could have made one).
+begin;
+delete from public.members;
+select pg_temp.as_user(:j_mum2);
+set local role authenticated;
+select pg_temp.assert((public.household_create('First family', 'Asia/Dubai', 'Test'))->>'ok' = 'true', 'an empty deployment''s first account starts a home with no code');
+reset role;
+rollback;
+-- The operator's switch: off, nobody needs a code. Only the database owner turns it.
+update private.platform set start_code_needed = false;
+select pg_temp.as_user(:j_other);
+set role authenticated;
+select pg_temp.assert((public.household_create('Other two', 'Europe/London', 'Kid', current_date - 30, 'Boy', 'Other'))->>'ok' = 'true', 'with the switch off, no code is needed');
+reset role;
+select pg_temp.assert(not has_table_privilege('authenticated', 'private.platform', 'update') and not has_table_privilege('service_role', 'private.platform', 'update')
+  and not has_table_privilege('app_rls', 'private.platform', 'update') and not has_table_privilege('anon', 'private.platform', 'update')
+  and not has_table_privilege('app_rls', 'private.platform', 'select'), 'and no API role may read or turn it');
+select pg_temp.assert(not has_table_privilege('authenticated', 'private.start_codes', 'select') and not has_table_privilege('anon', 'private.start_codes', 'select')
+  and not has_table_privilege('service_role', 'private.start_codes', 'select') and not has_table_privilege('authenticated', 'private.start_codes', 'insert')
+  and not has_table_privilege('service_role', 'private.start_codes', 'update') and not has_table_privilege('app_rls', 'private.start_codes', 'delete')
+  and has_table_privilege('app_rls', 'private.start_codes', 'select') and has_table_privilege('app_rls', 'private.start_codes', 'insert')
+  and has_table_privilege('app_rls', 'private.start_codes', 'update'), 'the codes table is app_rls''s to read and write (hashes only), and nobody else''s');
+select pg_temp.assert((select count(*) = 1 and bool_and(pronargs = 7 and pronargdefaults = 4 and prosecdef and pg_get_userbyid(proowner) = 'postgres'
+    and prosrc ~ 'start_code_open' and prosrc ~ 'password_proven'
+    and not has_function_privilege('anon', oid, 'execute') and has_function_privilege('authenticated', oid, 'execute'))
+  from pg_proc where proname = 'household_create' and pronamespace = 'public'::regnamespace),
+  'one household_create, seven arguments (the last three and the code optional), checking the code and the password');
+select pg_temp.assert((select prosrc ~ 'password_proven' from pg_proc where oid = 'public.member_invite_accept(uuid)'::regprocedure)
+  and (select prosrc ~ 'password_proven' and provolatile = 's' from pg_proc where oid = 'public.member_invite_peek(uuid)'::regprocedure),
+  'accept checks the rule and peek reports it');
+-- A token whose session is gone (her password saved on the join page signed his sessions out) is
+-- refused by the calls that hand out a lasting place; one whose session lives, or that names none, is not.
+select pg_temp.assert(not has_function_privilege('authenticated', 'private.session_alive()', 'execute') and not has_function_privilege('anon', 'private.session_alive()', 'execute')
+  and not has_function_privilege('service_role', 'private.session_alive()', 'execute') and has_function_privilege('app_rls', 'private.session_alive()', 'execute')
+  and (select prosecdef and pg_get_userbyid(proowner) = 'postgres' from pg_proc where oid = 'private.session_alive()'::regprocedure),
+  'the session check is postgres''s (it reads auth.sessions), for the functions that use it, app_rls''s start codes included');
+update private.platform set start_code_needed = true;
+insert into auth.sessions (id, user_id) values ('00000000-0000-4000-8000-0000000e7201', :j_admin);
+insert into public.members (id, household_id, display_name, role_id) values ('00000000-0000-4000-8000-0000000e7115', :'our_home', 'Joiner five', 'family_carer');
+insert into private.member_invites (member_id, household_id, created_by) values ('00000000-0000-4000-8000-0000000e7115', :'our_home', :mido) returning token as j_token5 \gset
+select count(*) as sess_audit from public.audit_log \gset
+select count(*) as sess_codes from private.start_codes \gset
+select count(*) as sess_homes from public.household \gset
+select pg_temp.as_user(:j_admin, jsonb_build_object('member_id', :j_admin_m, 'session_id', '00000000-0000-4000-8000-0000000e7299'));
+set role authenticated;
+select pg_temp.assert((public.member_invite_create('00000000-0000-4000-8000-0000000e7115'))->>'error' = 'session_ended'
+  and (public.start_code_create('Dead'))->>'error' = 'session_ended'
+  and (public.household_create('Dead home', 'Europe/London', 'Kid'))->>'error' = 'session_ended'
+  and (public.member_invite_accept(:'j_token5'))->>'error' = 'session_ended',
+  'a signed-out session''s token makes no link, no code, no home, and joins nothing');
+reset role;
+select pg_temp.assert((select count(*) from public.audit_log) = :sess_audit and (select count(*) from private.start_codes) = :sess_codes
+  and (select count(*) from public.household) = :sess_homes and (select i.used_at is null and m.user_id is null from private.member_invites i join public.members m on m.id = i.member_id where i.token = :'j_token5'),
+  'and nothing is written');
+select pg_temp.as_user(:j_admin, jsonb_build_object('member_id', :j_admin_m, 'session_id', '00000000-0000-4000-8000-0000000e7201'));
+set role authenticated;
+select pg_temp.assert((public.member_invite_create('00000000-0000-4000-8000-0000000e7115'))->>'ok' = 'true' and (public.start_code_create('Alive'))->>'ok' = 'true',
+  'a living session''s token makes them as before');
+reset role;
+-- A phone's notifications outlive the token that asked for them: a dead session adds none.
+select count(*) as push0 from public.push_subscriptions \gset
+select pg_temp.as_user(:j_admin, jsonb_build_object('member_id', :j_admin_m, 'session_id', '00000000-0000-4000-8000-0000000e7299'));
+set role authenticated;
+select pg_temp.assert((public.push_subscribe('https://push.test/j-dead', 'p256', 'auth'))->>'error' = 'session_ended', 'push: a signed-out session''s token adds no subscription');
+reset role;
+select pg_temp.assert((select count(*) from public.push_subscriptions) = :push0 and not exists (select 1 from public.push_subscriptions where endpoint = 'https://push.test/j-dead'),
+  'and no row is written');
+select pg_temp.as_user(:j_admin, jsonb_build_object('member_id', :j_admin_m, 'session_id', '00000000-0000-4000-8000-0000000e7201'));
+set role authenticated;
+select pg_temp.assert((public.push_subscribe('https://push.test/j-live', 'p256', 'auth'))->>'ok' = 'true', 'a living session''s token adds one as before');
+reset role;
+select pg_temp.assert((select member_id = :j_admin_m and is_active from public.push_subscriptions where endpoint = 'https://push.test/j-live'), 'under that member');
+select pg_temp.assert((select pg_get_userbyid(proowner) = 'app_rls' and prosecdef and has_function_privilege('authenticated', oid, 'execute') and not has_function_privilege('anon', oid, 'execute')
+  from pg_proc where oid = 'public.push_subscribe(text, text, text, text)'::regprocedure), 'push_subscribe stays app_rls''s, the signed-in role''s and not anon''s');
+-- An account with no password that someone else is also signed in to (an anonymous sign-in that took
+-- her address, a sign-in linked to it): not proof until the other session is gone. The page signs
+-- other sessions out before it joins, so peek does not show the boxes for it.
+\set j_two '''00000000-0000-4000-8000-0000000e7108'''
+insert into auth.users (id, email, encrypted_password) values (:j_two, 'j.two@test.local', null);
+insert into auth.sessions (id, user_id) values ('00000000-0000-4000-8000-0000000e7202', :j_two), ('00000000-0000-4000-8000-0000000e7203', :j_two);
+insert into public.members (id, household_id, display_name, role_id) values ('00000000-0000-4000-8000-0000000e7116', :'our_home', 'Joiner six', 'family_carer');
+insert into private.member_invites (member_id, household_id, created_by) values ('00000000-0000-4000-8000-0000000e7116', :'our_home', :mido) returning token as j_token6 \gset
+select pg_temp.as_user(:j_admin, jsonb_build_object('member_id', :j_admin_m));
+set role authenticated;
+select (public.start_code_create('For two'))->>'code' as code_two \gset
+reset role;
+select count(*) as two_audit from public.audit_log \gset
+select count(*) as two_starts from private.home_starts \gset
+select pg_temp.as_user(:j_two, '{"amr": [{"method": "oauth", "timestamp": 1}], "session_id": "00000000-0000-4000-8000-0000000e7202"}');
+set role authenticated;
+select pg_temp.assert((public.member_invite_peek(:'j_token6'))->>'need_password' = 'false', 'no password, a second session: the page shows no boxes (it signs the other out first)');
+select pg_temp.assert((public.member_invite_accept(:'j_token6'))->>'error' = 'password_first', 'but accept refuses while the other session lives');
+select pg_temp.assert((public.household_create('Two''s home', 'Europe/London', 'Kid', current_date - 30, 'Girl', 'Two', :'code_two'))->>'error' = 'password_first',
+  'and so does starting a home');
+reset role;
+select pg_temp.assert((select user_id from public.members where id = '00000000-0000-4000-8000-0000000e7116') is null
+  and (select used_at is null from private.member_invites where token = :'j_token6') and (select count(*) from public.audit_log) = :two_audit
+  and (select count(*) from private.home_starts) = :two_starts
+  and (select used_at is null from private.start_codes where code_hash = sha256(convert_to(replace(:'code_two', '-', ''), 'UTF8'))),
+  'nothing is written: the place waits, the link and the code stay good');
+-- A token that names no session: every session of the account is another one.
+select pg_temp.as_user(:j_two, '{"amr": [{"method": "oauth", "timestamp": 1}]}');
+set role authenticated;
+select pg_temp.assert((public.member_invite_accept(:'j_token6'))->>'error' = 'password_first', 'a token naming no session, with sessions on the account: not proof');
+reset role;
+-- The page signed the other session out: now she joins, and starts her home.
+delete from auth.sessions where id = '00000000-0000-4000-8000-0000000e7203';
+select pg_temp.as_user(:j_two, '{"amr": [{"method": "oauth", "timestamp": 1}], "session_id": "00000000-0000-4000-8000-0000000e7202"}');
+set role authenticated;
+select pg_temp.assert((public.member_invite_accept(:'j_token6'))->>'ok' = 'true', 'once the other session is gone, she joins in one tap');
+select pg_temp.assert((public.household_create('Two''s home', 'Europe/London', 'Kid', current_date - 30, 'Girl', 'Two', :'code_two'))->>'ok' = 'true', 'and starts a home with her code');
+reset role;
+select pg_temp.assert((select user_id from public.members where id = '00000000-0000-4000-8000-0000000e7116') = :j_two, 'the place carries her account');
+-- Viewing as another first-home admin: the screen's three calls still refuse (is_admin() alone would let them through).
+select id as kept_id from private.start_codes where note = 'Kept' \gset
+select count(*) as pv_codes from private.start_codes \gset
+select pg_temp.as_user(:j_admin, jsonb_build_object('member_id', :j_admin_m, 'preview_member', :mido, 'preview_by', :j_admin));
+set role authenticated;
+select pg_temp.assert((public.start_code_list())->>'message' ~ 'viewing the app as someone else'
+  and (public.start_code_create('Preview'))->>'message' ~ 'Read only while viewing'
+  and (public.start_code_cancel(:'kept_id'))->>'message' ~ 'Read only while viewing',
+  'a first-home admin viewing as another first-home admin cannot list, make or cancel codes');
+reset role;
+select pg_temp.assert((select count(*) from private.start_codes) = :pv_codes and (select cancelled_at is null from private.start_codes where id = :'kept_id'), 'and nothing changes');
+-- A carer of the first home is no admin of it: she needs a code like anyone.
+select count(*) as cr_homes from public.household \gset
+select count(*) as cr_starts from private.home_starts \gset
+select pg_temp.as_user(:j_carer);
+set role authenticated;
+select pg_temp.assert((public.household_create('Carer home', 'Asia/Dubai', 'Kid'))->>'error' = 'need_code', 'a first-home carer needs a start code');
+reset role;
+select pg_temp.assert((select count(*) from public.household) = :cr_homes and (select count(*) from private.home_starts) = :cr_starts, 'and nothing is written');
+-- An admin of the first home taken out of it is no longer exempt from the password rule.
+select pg_temp.as_user(:j_admin, jsonb_build_object('member_id', :j_admin_m));
+set role authenticated;
+select (public.start_code_create('For inactive'))->>'code' as code_inactive \gset
+reset role;
+update public.members set is_active = false where id = :j_admin_m;
+update auth.users set encrypted_password = '$2a$10$admins.own' where id = :j_admin;
+select pg_temp.as_user(:j_admin, '{"amr": [{"method": "oauth", "timestamp": 1}]}');
+set role authenticated;
+select pg_temp.assert((public.household_create('Inactive''s home', 'Europe/London', 'Kid', current_date - 30, 'Girl', 'Admin J', :'code_inactive'))->>'error' = 'password_first',
+  'an inactive first-home admin with a password, on a Google session, is asked for her password');
+reset role;
+select pg_temp.assert((select used_at is null from private.start_codes where note = 'For inactive'), 'and the code stays good');
+update public.members set is_active = true where id = :j_admin_m;
+update auth.users set encrypted_password = null where id = :j_admin;
+update private.platform set start_code_needed = false;
+select set_config('request.jwt.claims', '', false);
+\echo 'All Step 1 to 6 database checks passed (view-as, adoptions, finishing, perf, chat, vaccines, end_if, milk, parity, smart care, coach, skills, week, helper skills, entry checks, memory, sprouty, timers, preview guards, signed out, end once, many homes, definer scope, home ops, homes per account, home on screen, invite links, helper cards, diaper, family words, milk past its time, after the first birthday, the child''s facts, the answer follows the member, the family''s day, the meal plan, before others join, more children, photo privacy, start codes and the password step).'
 select count(*) as audit_rows, sum(case when allowed then 0 else 1 end) as denied from public.audit_log;

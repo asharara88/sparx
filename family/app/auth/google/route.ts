@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { cookies } from "next/headers";
 import { createClient } from "@/lib/supabase/server";
 import { JOIN_COOKIE, afterSignIn, inviteToken, joinPath } from "@/lib/join";
+import { START_COOKIE, afterStart } from "@/lib/start-code";
 import { GOOGLE_CSRF, credentialFrom, csrfMatches } from "@/lib/google";
 
 export const dynamic = "force-dynamic";
@@ -43,7 +44,7 @@ export async function GET(request: Request) {
   const supabase = await createClient({ ignorePreview: true });
   const { data } = await supabase.auth.getUser();
   if (!data.user) return failedTo(url.origin, join, "google");
-  const res = NextResponse.redirect(new URL(afterSignIn("/", join), url.origin), 303);
+  const res = NextResponse.redirect(new URL(afterStart(afterSignIn("/", join), jar.get(START_COOKIE)?.value), url.origin), 303);
   if (join) res.cookies.set(JOIN_COOKIE, "", { path: "/", maxAge: 0 });
   return res;
 }

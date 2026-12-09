@@ -1,4 +1,6 @@
 import { redirect } from "next/navigation";
+import { cookies } from "next/headers";
+import { START_COOKIE, afterStart } from "@/lib/start-code";
 import { isConfigured } from "@/lib/env";
 import { createClient } from "@/lib/supabase/server";
 import { LoginForm } from "./LoginForm";
@@ -14,7 +16,9 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
   // The admin's own session decides whether they are signed in, never a "view as" token.
   const supabase = await createClient({ ignorePreview: true });
   const { data } = await supabase.auth.getUser();
-  if (data.user) redirect("/");
+  // A device that opened a start link signs in to the screen that starts a home (lib/start-code.ts).
+  const next = afterStart("/", (await cookies()).get(START_COOKIE)?.value);
+  if (data.user) redirect(next);
   const { error, mode } = await searchParams;
   const initialMode = mode === "signup" || mode === "forgot" || mode === "link" ? mode : "signin";
   return (
@@ -40,7 +44,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
             {error === "link" ? "That link did not work. It may be old. Ask for a new one." : error === "google_off" ? "Google sign-in is not switched on yet. Use your e-mail for now." : error === "google" ? "Google sign-in did not finish. Try again, or use your e-mail." : error}
           </p>
         )}
-        <LoginForm initialMode={initialMode} />
+        <LoginForm initialMode={initialMode} next={next} />
       </div>
     </main>
   );
