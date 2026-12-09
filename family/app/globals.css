@@ -333,6 +333,8 @@ h2.section-title { letter-spacing: 0.06em; }
   background: var(--card-2);
   color: var(--fg);
 }
+/* The browser default (half of the text colour) is too faint on the night theme. */
+.input::placeholder { color: var(--muted); opacity: 1; }
 .input:focus { border-color: var(--accent); background: var(--card); outline: none; box-shadow: 0 0 0 3px var(--accent-soft); }
 .card .input { background: var(--bg); }
 .card .input:focus { background: var(--card); }

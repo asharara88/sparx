@@ -4,6 +4,7 @@
 # Lana's demo home (Asia/Dubai) and the four toddler homes, put in a zone where it is about 17:00
 # now, so their "today" has a day in it. LANA_DAYS=<n> sets Lana's age in days (LANA_DAYS=none
 # takes her birth date away). DAYS=1 also loads toddler_days.sql (each toddler home's saved day).
+# kids_homes.sql (the twins' and the siblings' homes) is loaded when the checkout has it.
 # The second name is for a walk with SEED_FROM=new (run.sh): the database is built once, from the
 # new side's migrations and seeds, and copied whole, so both builds read the very same homes.
 set -euo pipefail
@@ -34,6 +35,12 @@ PY
 $P -d "$DB" -v tz="$TZ_PICK" -f "$TREE/supabase/tests/toddler_homes.sql" >/dev/null
 if [ -n "${DAYS:-}" ] && [ -f "$TREE/supabase/tests/toddler_days.sql" ]; then
   $P -d "$DB" -f "$TREE/supabase/tests/toddler_days.sql" >/dev/null
+fi
+# The twins' and the siblings' homes (migration 7099), where the checkout has them. No walker of
+# today's list is in them, and they are made after every other home, so the walk of the one-child
+# homes reads the same with them or without.
+if [ -f "$TREE/supabase/tests/kids_homes.sql" ]; then
+  $P -d "$DB" -v tz="$TZ_PICK" -f "$TREE/supabase/tests/kids_homes.sql" >/dev/null
 fi
 LANA="00000000-0000-4000-8000-00000000a001"
 if [ "${LANA_DAYS:-}" = "none" ]; then
