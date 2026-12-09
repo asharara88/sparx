@@ -24,7 +24,7 @@ interface Picked {
 const atOf = (p: Picked) => (p.day && p.time ? `${p.day}T${p.time}` : "");
 
 /**
- * Past photos from the phone's library (migration 7130). Each is dated by its own time, read on
+ * Past photos from the phone's library (migration 7135). Each is dated by its own time, read on
  * the phone. They are listed by day as rows (DESIGN.md: like things are rows in one white list);
  * a row opens where it stands to change its day or time, or to leave the photo out. A photo with
  * no time of its own opens by itself. They are photos of the child, shown on their day in the

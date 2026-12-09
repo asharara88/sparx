@@ -1,5 +1,5 @@
 /**
- * Past photos in the day's list (migration 7130). Pure, so the unit tests hold it: no "@/" imports.
+ * Past photos in the day's list (migration 7135). Pure, so the unit tests hold it: no "@/" imports.
  *
  * Photos taken within a few minutes of one another are one row ("Photos · 4"), at the time of
  * the first; a row never runs longer than that gap from one photo to the next.

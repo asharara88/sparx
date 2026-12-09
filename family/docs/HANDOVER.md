@@ -238,14 +238,24 @@ Done and live:
   and rows P25 to P28 came after it and **have not been read**, so the switch stays off until they
   are. Under `parents` a carer does not see a meal planned from an idea (question 22 there). Still
   to come: asking the helper to change the week.
-- Past photos (9 December, `…7130`): a parent adds photos from the phone's library under the
+- Past photos (9 December, `…7135`; first merged as a second 7130, which live skipped, so renumbered): a parent adds photos from the phone's library under the
   Log menu, "From earlier", "Photos from your phone" (`components/PastPhotos.tsx`, up to 20 at
   a time). Each goes on the day it was taken (the file's own time, else one the parent sets).
   They are child photos (`attachments` on `care_subjects`, `child_photo_add`), not log entries,
   so no count, cheer or "Days of care" sees them. They ride on `care_entries_list` as
   `moments` (no new call) and show as one row per burst in the day's list
-  (`lib/moments.ts`, `components/MomentSheet.tsx`). Parents only until photos step 3 (who
-  sees what), which must also cover these.
+  (`lib/moments.ts`, `components/MomentSheet.tsx`). Step 3 rules who sees them.
+- Photos, step 3 (9 December, `…7140`): who sees what. A parent sets, per person, on their page
+  under "Photos": every photo, or the days they logged (their own photos and those of any home
+  calendar day on which they logged or were named on an entry), and whether the app offers
+  Save. Defaults by role (`lib/photo-rules.ts`, `private.photo_scope()`): parents and relatives
+  every photo and Save; the helper and the babysitter their days and no Save. A parent's rules
+  cannot be narrowed. Enforced in the database: a restrictive select policy on `attachments`
+  (`private.photo_visible`) rules the log's and the child's photos, and `photos_read` on storage
+  reads a file under an entries folder only through a row the caller may see, so no link is
+  signed for a hidden photo. Someone taken out of the home sees none from that moment. Only a
+  parent changes the rules (`member_photo_rules_save`; a trigger refuses a direct update).
+  Save is only what the app offers: a phone can still keep what is on its screen.
 - Photos, step 2 (9 December, `…7120`): capture. One small camera icon (`components/PhotoButton.tsx`)
   in the quick sheets Home's rows open and in the entry form, with "Library" beside it; never
   on Home's first screen, never a step. A library photo offers its own time (read from the file

@@ -137,7 +137,7 @@ async function TodayTab({ supabase, me, summary, day, today, tz }: { supabase: S
   const stripEntries = ((stripData as { entries?: EntryRow[] })?.entries ?? []) as EntryRow[];
   const [fromMs, toMs] = [Date.parse(from), Date.parse(to)];
   const entries = stripEntries.filter((e) => Date.parse(e.occurred_at) >= fromMs && Date.parse(e.occurred_at) < toMs).sort((a, b) => Date.parse(b.occurred_at) - Date.parse(a.occurred_at));
-  // Past photos taken on this day (migration 7130): rows of the list, never counted as care.
+  // Past photos taken on this day (migration 7135): rows of the list, never counted as care.
   const moments = (((stripData as { moments?: Moment[] } | null)?.moments ?? []) as Moment[]).filter((m) => Date.parse(m.taken_at) >= fromMs && Date.parse(m.taken_at) < toMs);
   const checks = isToday ? checkEntries(week, { ageDays: age }).length : 0;
   const suggestions = (((sugData as { suggestions?: Suggestion[] } | null)?.suggestions ?? []) as Suggestion[]).filter((s) => s.kind === "due" || s.kind === "plan");

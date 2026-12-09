@@ -2,7 +2,9 @@
 import { useEffect, useState } from "react";
 import type { Attachment } from "@/lib/types";
 import { apiFetch, supabaseBrowser } from "@/lib/supabase/client";
-import { uploadPhoto } from "@/lib/photos";
+import { savePhoto, uploadPhoto } from "@/lib/photos";
+import { photoRules } from "@/lib/photo-rules";
+import { useMe } from "@/lib/me-context";
 import { flushPhotos, queuePhoto } from "@/lib/photo-queue";
 import { Photo } from "./Photo";
 import { PhotoPicker } from "./PhotoPicker";
@@ -32,6 +34,8 @@ export function Attachments({
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
   const [open, setOpen] = useState<string | null>(null);
+  // Save is offered to whoever a parent lets save (migration 7140; the role decides by default).
+  const maySave = photoRules(useMe().member).save;
 
   async function load() {
     const { data } = await supabaseBrowser().rpc("attachments_list", { p_table: table, p_entity_id: entityId });
@@ -96,9 +100,16 @@ export function Attachments({
               {open === a.id && (
                 <div className="mt-1 text-sm">
                   {a.ocr_text && <p className="muted whitespace-pre-wrap">{a.ocr_text.slice(0, 300)}</p>}
-                  <button type="button" className="underline" onClick={() => remove(a.id)}>
-                    Remove
-                  </button>
+                  <span className="flex gap-4">
+                    {maySave && (
+                      <button type="button" className="underline" onClick={async () => { setMsg(null); if (!(await savePhoto(a.path, `elnunu-${a.created_at.slice(0, 10)}.jpg`))) setMsg("Could not save the photo."); }}>
+                        Save
+                      </button>
+                    )}
+                    <button type="button" className="underline" onClick={() => remove(a.id)}>
+                      Remove
+                    </button>
+                  </span>
                 </div>
               )}
             </li>

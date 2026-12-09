@@ -24,6 +24,10 @@ export interface Member {
   work_to?: string | null;
   /** Bigger text; null means "the role decides" (carers and staff get it). */
   large_text?: boolean | null;
+  /** Which photos they see (migration 7140); null means the role decides. See lib/photo-rules.ts. */
+  photo_view?: "all" | "own_days" | null;
+  /** Whether the app offers them Save on a photo; null means the role decides. */
+  photo_save?: boolean | null;
 }
 
 export interface Role {
@@ -238,7 +242,7 @@ export interface EntryRow {
   photos?: { id: string; path: string; thumb?: string }[];
 }
 
-/** A past photo of the child, kept beside the log, not in it (care_entries_list's "moments", migration 7130). */
+/** A past photo of the child, kept beside the log, not in it (care_entries_list's "moments", migration 7135). */
 export interface Moment {
   id: string;
   path: string;

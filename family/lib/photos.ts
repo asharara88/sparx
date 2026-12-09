@@ -106,3 +106,33 @@ export async function photoUrl(path: string): Promise<string | null> {
   const { data } = await supabaseBrowser().storage.from(BUCKET).createSignedUrl(path, 60 * 60);
   return data?.signedUrl ?? null;
 }
+
+/**
+ * Save a photo to this phone (migration 7140 says who is offered this): the phone's own share
+ * sheet where it takes files (Save Image), else a download. True when done or closed by the
+ * person; false when the photo could not be fetched.
+ */
+export async function savePhoto(path: string, name: string, url?: string): Promise<boolean> {
+  try {
+    const src = url ?? (await photoUrl(path));
+    if (!src) return false;
+    const res = await fetch(src);
+    if (!res.ok) return false;
+    const blob = await res.blob();
+    if (blob.type && !blob.type.startsWith("image/")) return false;
+    const file = new File([blob], name, { type: blob.type || "image/jpeg" });
+    if (navigator.canShare?.({ files: [file] })) {
+      await navigator.share({ files: [file] });
+      return true;
+    }
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = name;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 10_000);
+    return true;
+  } catch (e) {
+    // Closing the share sheet is not a failure.
+    return (e as Error)?.name === "AbortError";
+  }
+}
