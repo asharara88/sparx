@@ -50,7 +50,8 @@ export interface LoggedAllergen {
   /** A reaction after a meal with this allergen is on record, ever. */
   reacted: boolean;
   /**
-   * The foods it was saved with, the one eaten last at the end, each as last typed: how many
+   * The foods it was saved with, the one eaten last at the end, each as last typed (a meal she
+   * refused is left out: it is in `times`, not here, so it never puts the allergen in her log): how many
    * meals, how many of them clean, and when the first was. The guide reads the names
    * (lib/food/guide.ts `allergenIn`): a meal of "Egg yolk" saved with Egg does not count egg as
    * tried, and the first whole egg after it is still a first taste on its day. A meal with no
@@ -273,7 +274,8 @@ export function foodLog(meals: LogMeal[], reactionRows: LogMeal[], allergenOptio
       const k = m.allergen.toLowerCase();
       const a = allergens.get(k) ?? { allergen: m.allergen, times: 0, cleanTimes: 0, firstAt: m.at, lastAt: m.at, lastCleanAt: null, reacted: false, savedWith: [], t: m.t };
       const w = a.savedWith.find((x) => foodKey(x.food) === m.key) ?? { food: m.food, times: 0, cleanTimes: 0, firstAt: m.at };
-      const savedWith = [...a.savedWith.filter((x) => x !== w), { food: m.food, times: w.times + 1, cleanTimes: w.cleanTimes + (m.clean ? 1 : 0), firstAt: w.firstAt }];
+      // A refused meal is no meal she ate it in: it counts in `times`, never in `savedWith`, which is what puts an allergen in her log for the guide.
+      const savedWith = m.refused ? a.savedWith : [...a.savedWith.filter((x) => x !== w), { food: m.food, times: w.times + 1, cleanTimes: w.cleanTimes + (m.clean ? 1 : 0), firstAt: w.firstAt }];
       allergens.set(k, { ...a, times: a.times + 1, cleanTimes: a.cleanTimes + (m.clean ? 1 : 0), lastAt: m.at, lastCleanAt: m.clean ? m.at : a.lastCleanAt, reacted: a.reacted || !!m.reaction, savedWith, t: m.t });
     }
   }
@@ -289,8 +291,8 @@ export function foodLog(meals: LogMeal[], reactionRows: LogMeal[], allergenOptio
 
   // The moment a meal settles, as `cleanBefore` asks it of now: its home day is over, and it is CLEAN_AFTER_HOURS old.
   const settles = (m: Read) => Math.max(Date.parse(dayRange(addDays(ymdInZone(new Date(m.t), tz), CLEAN_AFTER_DAYS), tz).from), m.t + CLEAN_AFTER_HOURS * 3_600_000);
-  // The meals a reaction also counts against: at or before its time, and not settled when it came. With no home day to hold them against, none.
-  const also = (r: Read) => (YMD.test(today) ? counted.filter((m) => m.id !== r.id && m.t <= r.t && m.t > r.t - SETTLE_MAX_MS && r.t < settles(m)).map((m) => ({ food: m.food, allergen: m.allergen })) : []);
+  // The meals a reaction also counts against: at or before its time, not settled when it came, and not refused (she did not eat it). With no home day to hold them against, none.
+  const also = (r: Read) => (YMD.test(today) ? counted.filter((m) => m.id !== r.id && !m.refused && m.t <= r.t && m.t > r.t - SETTLE_MAX_MS && r.t < settles(m)).map((m) => ({ food: m.food, allergen: m.allergen })) : []);
 
   const newestFirst = <T extends { t: number }>(rows: Map<string, T>): Omit<T, "t">[] => [...rows.values()].sort((x, y) => y.t - x.t).map(({ t: _t, ...row }) => row);
   return {

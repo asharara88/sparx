@@ -97,8 +97,10 @@ An allergen stands in one of three places, and each rule names the one it means.
    first taste, on its own day (rule 6). **Ours** (Mido's rule of 4 December).
    A meal saved with "How it went: Refused" (migration 7140) is never clean: it stays in her
    log and on her foods ("refused twice"), and no allergen saved on it counts as tried, since
-   she may not have eaten any. It holds nothing back either: it is no reaction, and the food
-   can be planned again. **Ours** (9 December, following Mido's "a refusal never blocks
+   she may not have eaten any. Nor does it put that allergen in her log: while new allergens
+   are held (rule 4), an allergen only ever refused stays new, and its ideas stay held. A
+   reaction never counts against a refused meal it was not saved on (rule 3). It holds nothing
+   back either: it is no reaction, and the food can be planned again. **Ours** (9 December, following Mido's "a refusal never blocks
    anything").
 2. **Where a reaction is read from** (P9, P10). Only from a meal's "Any reaction" answer:
    None, Rash, Vomiting, Swelling or Other. A reaction is always saved on a Meal entry, and

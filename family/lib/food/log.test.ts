@@ -9,6 +9,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { allergenReacted, CLEAN_AFTER_DAYS, CLEAN_AFTER_HOURS, cleanMeal, foodKey, foodLog, foodMatches, foodOf, mealTitle, mealWord, reactionAfter, reactionFor, reactionLine, reactionOf, reactionWord, refusedMeal, tummyOf, type LogMeal } from "./log.ts";
 import { prefill } from "./plan.ts";
+import { allergenIn } from "./guide.ts";
 import { addDays, fromLocalInput } from "../time.ts";
 
 const TZ = "Asia/Dubai";
@@ -354,4 +355,17 @@ test("how it went and her tummy after (migration 7140): facts on her foods, and 
   assert.equal(refusedMeal(meal(0, "08:00", { went: "refused" })), true);
   assert.equal(refusedMeal(meal(0, "08:00", {})), false, "a meal saved before 7140 says nothing of how it went");
   for (const none of ["None", "none", "", undefined]) assert.equal(tummyOf(meal(0, "08:00", { tummy: none })), "", `tummy ${String(none)}`);
+});
+
+test("a refused meal never puts an allergen in her log, and a later reaction does not count against it", () => {
+  const refusedEgg = meal(2, "08:00", { food: "Scrambled egg", allergen: "Egg", went: "Refused" });
+  const banana = meal(2, "09:00", { food: "Banana" });
+  const rash = meal(2, "10:30", { food: "Banana", reaction: "Rash" });
+  const l = log([refusedEgg, banana, rash]);
+  const egg = l.allergens.find((a) => a.allergen === "Egg")!;
+  assert.equal(egg.times, 1, "the refused egg meal is still counted as logged");
+  assert.deepEqual(egg.savedWith, [], "but no food counts as eaten with egg");
+  assert.equal(allergenIn(l, "Egg"), false, "so for the guide egg is not in her log: its ideas stay held while new allergens are");
+  assert.equal(egg.reacted, false);
+  assert.deepEqual(l.reactions[0].also, [{ food: "Banana", allergen: null }], "the rash counts against the banana she ate, not the egg she refused");
 });
