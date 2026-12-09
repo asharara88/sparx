@@ -5,7 +5,10 @@ proposes a meal, with where it comes from. It exists for one reader: the paediat
 reads this text before a family sees it (`AGES.md`: "New health text: none until a
 paediatrician has read it").
 
-**Status, 4 December 2026: no row here has been read by a paediatrician.** The food guide and
+**Status, 9 December 2026: Mido says the review is done** and that the switch can go on. Who
+read it, on which day, and whether any line was to change are not written here yet: the last
+column of the table still reads as it did on 4 December, and wants the reader's name against
+each row. The food guide and
 the meal ideas are built and switched off. They are shown only when `MEAL_IDEAS` is set on the
 server (Vercel, Environment Variables): `parents` shows them to a home's parents, `all` to
 everyone who sees the plan; unset, or any other word, shows them to nobody. Mido chose

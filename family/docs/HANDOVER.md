@@ -225,6 +225,23 @@ Done and live:
   from 24 weeks to 12 months. Every line of it is health text in `docs/HEALTH_CLAIMS.md` (24 rows), each with
   its source; **no paediatrician has read it**, and the NHS pages were checked through a search,
   not opened. Still to come: asking the helper to change the week.
+- Photos, step 1 (9 December, `…7100`): privacy, before other families add photos. Every
+  photo is redrawn on the phone before upload, whatever its size (`lib/photos.ts`), so the file
+  kept holds the picture and not where or on which phone it was taken; `lib/jpeg.ts` checks the
+  result and its unit test uses a file with a GPS block. A photo the phone cannot draw is
+  refused, not sent as it is. This cannot be checked on the server: a client that skipped the
+  app could still upload a raw file. Removing a photo, or deleting its entry, lists its file
+  in `photo_removals`; the file is erased at once after a removal from the Photos card or the
+  Photos page, and the daily cron's cleanups job erases whatever is listed (an entry's deletion
+  waits for it) and reports failures. A parent has Members, Photos: how many photos are on the
+  log, download them all as a zip (300 to a file, read as the parent, not with the server's
+  key), delete them all. "On the log" is photos on entries: the day, Firsts, the story. Profile
+  pictures and chat photos are not part of it. **Built and switched off:** the consent screen
+  (`PHOTO_CONSENT=1` on Vercel). Its wording in `lib/photo-consent.ts` is a draft for Mido;
+  it does not say where the storage sits or how long the provider's own backups keep an erased
+  file, because neither is known. The database stores the answer and does not itself refuse a
+  photo without one: the app asks. Not built yet: thumbnails, the library, background upload
+  (step 2), who sees which photos (step 3).
 - The coach plan (27 November): a plan the helper offers and the family starts is a row of
   the child's Today tab ("Coach plan · day 3 of 7"), no longer inside Week's "Coming up".
 - Speed (25 November): a second weekly workflow (`speed-check.yml`, Mondays) serves a
@@ -484,7 +501,7 @@ own data goes through `setup-household.mjs`; the test household lives in `tests/
 - Every schema change is a new migration file. Never edit an applied one.
 - Feeds are counted by one rule, never by counting entries: entries within 30 minutes of
   each other are one feed (`lib/feeds.ts` `feedStarts`; in SQL `private.feed_end` and
-  `private.same_feed_min`, migration 7100). A new count of feeds uses it.
+  `private.same_feed_min`, migration 7110). A new count of feeds uses it.
 - New writes get an RPC with a permission check, not a table policy alone.
 - Pure logic goes in `lib/` with a `.test.ts` beside it and no `@/` imports, so the
   node test runner can execute it directly.

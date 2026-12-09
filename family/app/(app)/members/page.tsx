@@ -83,6 +83,7 @@ export default async function MembersPage({ searchParams }: { searchParams: Prom
           [
             { href: "/members/home", icon: "house", label: "Home settings" },
             { href: "/members/roles", icon: "lock", label: "Roles and permissions" },
+            { href: "/members/photos", icon: "camera", label: "Photos" },
           ] as const
         ).map((r) => (
           <Link prefetch={false} key={r.href} href={r.href} className="row row-link px-4">

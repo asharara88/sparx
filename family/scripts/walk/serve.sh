@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
 # Build (if needed) and serve one checkout in screenshot mode, as a production build (taps work):
 #   serve.sh <family dir> <port> <database>      FORCE=1 rebuilds
-# Stops any next server already running from that directory or on that port first.
+# Stops any next server already running from that directory or on that port first. The port and
+# the database are the caller's (run.sh reads them from WALK_PORT_* and WALK_DB_*), so two
+# checkouts can be served side by side on their own ports.
 set -euo pipefail
 TREE="${1:?family dir}"; PORT="${2:?port}"; DB="${3:?database}"
 OUT="${WALK_OUT:-/tmp/elnunu-walk}"; mkdir -p "$OUT"

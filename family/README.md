@@ -415,8 +415,16 @@ Until they are set the app shows a "Not connected yet" screen.
 One more, optional, for the server only (no `NEXT_PUBLIC_`): `MEAL_IDEAS`. Unset, the food
 guide and the meal ideas under Feeding do not exist. `MEAL_IDEAS=parents` shows them to a
 home's parents; `MEAL_IDEAS=all` to everyone who sees the week's plan. Any other word is off.
-They are health text that no paediatrician has read yet: `docs/HEALTH_CLAIMS.md` is the list
-to hand to one before the switch goes on. Redeploy after a change.
+They are health text: `docs/HEALTH_CLAIMS.md` is the list of every line and says where its
+review stands. Redeploy after a change.
+
+And `PHOTO_CONSENT`, also for the server only. Unset, nothing asks: photos are added as before.
+`PHOTO_CONSENT=1` makes a home's first photo on the log wait for a parent to read and accept
+the consent wording (`lib/photo-consent.ts`); who accepted, when, and which wording are stored
+(`photo_consents`). A home that has photos already is asked at its next photo and keeps the
+ones it has. To undo, remove the variable and redeploy: answers already given stay stored and
+nothing is deleted. The wording is a draft until Mido approves it; leave the switch off until
+then.
 
 Local: `npm run dev` → http://localhost:3000.
 

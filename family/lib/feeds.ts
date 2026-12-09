@@ -5,7 +5,7 @@
  * entries themselves stay as they were saved, each in the day's list, and what went in
  * (millilitres, minutes at the breast, sides) is still summed over all of them.
  *
- * The rule, the same in the database (migration 7100, private.feed_end and the three
+ * The rule, the same in the database (migration 7110, private.feed_end and the three
  * functions that count):
  *   - a feed entry that starts no more than SAME_FEED_MIN minutes after the end of an
  *     earlier one joins it, and so do the ones after it, each measured from the latest end

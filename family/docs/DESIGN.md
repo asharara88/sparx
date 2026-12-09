@@ -1520,7 +1520,7 @@ Use these; extend one before adding a new one, and add any new one here.
   kind, of its first entry. The entries stay as saved, each in the day's list and each a tick
   on the bars, and millilitres, minutes and sides are summed over all of them: a top-up
   reads "60 ml by bottle · 1 breastfeed". The rule is `lib/feeds.ts` in the app and migration
-  7100 in the database, and the two must say the same. When the next feed is due still goes
+  7110 in the database, and the two must say the same. When the next feed is due still goes
   by the last entry alone.
 - Times: 24-hour, the household's time zone. Today and yesterday by name ("today 08:00",
   "yesterday 23:10"); older as "Sat 19 Sept".

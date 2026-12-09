@@ -111,7 +111,7 @@ begin
                where e.subject_id = v_subject and e.deleted_at is null
                order by e.type_id, e.occurred_at desc) l),
     'today_counts', (select coalesce(jsonb_object_agg(c.type_id, c.n), '{}'::jsonb) from (
-                       -- a feed within 30 minutes of the one before is the same feed (migration 7100);
+                       -- a feed within 30 minutes of the one before is the same feed (migration 7110);
                        -- yesterday is read too, so a feed begun before midnight is not counted again
                        select f.type_id, count(*) as n from (
                          select e.type_id, e.occurred_at,
@@ -169,7 +169,7 @@ begin
     ),
     e as (
       select e.type_id, e.occurred_at, coalesce(e.ended_at, e.occurred_at) as ended_at, e.payload,
-             -- a feed within 30 minutes of the one before is the same feed (migration 7100); the
+             -- a feed within 30 minutes of the one before is the same feed (migration 7110); the
              -- day before p_from is read below, so the first day's feeds have what came before them
              e.type_id = 'lana.feed' and coalesce(e.occurred_at <= max(private.feed_end(e.payload, e.occurred_at, e.ended_at))
                filter (where e.type_id = 'lana.feed')
@@ -245,7 +245,7 @@ begin
      where x.subject_id = p_subject_id and x.deleted_at is null and x.occurred_at <= now()
        and (v_birth is null or (x.occurred_at at time zone v_tz)::date >= v_birth)
   ), e as (
-    -- A feed within 30 minutes of the one before is the same feed (migration 7100): among
+    -- A feed within 30 minutes of the one before is the same feed (migration 7110): among
     -- all the child's feeds for the home's total, among her own for hers (the left side and
     -- then the right are one feed she gave; her breastfeed and his top-up are one each).
     select e0.*,
