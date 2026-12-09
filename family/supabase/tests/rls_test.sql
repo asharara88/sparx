@@ -6079,7 +6079,7 @@ rollback;
 select set_config('request.jwt.claims', '', false);
 
 -- ===========================================================================
--- Past photos (migration 7130): photos of the child, kept beside the log, not in it. Rolled back.
+-- Past photos (migration 7135): photos of the child, kept beside the log, not in it. Rolled back.
 -- ===========================================================================
 begin;
 select pg_temp.act_as(:mido); select set_config('fam.m.member', '', true);

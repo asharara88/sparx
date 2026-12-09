@@ -238,7 +238,7 @@ Done and live:
   and rows P25 to P28 came after it and **have not been read**, so the switch stays off until they
   are. Under `parents` a carer does not see a meal planned from an idea (question 22 there). Still
   to come: asking the helper to change the week.
-- Past photos (9 December, `…7130`): a parent adds photos from the phone's library under the
+- Past photos (9 December, `…7135`; first merged as a second 7130, which live skipped, so renumbered): a parent adds photos from the phone's library under the
   Log menu, "From earlier", "Photos from your phone" (`components/PastPhotos.tsx`, up to 20 at
   a time). Each goes on the day it was taken (the file's own time, else one the parent sets).
   They are child photos (`attachments` on `care_subjects`, `child_photo_add`), not log entries,

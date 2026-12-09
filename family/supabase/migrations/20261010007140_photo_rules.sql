@@ -8,7 +8,7 @@
 --   the babysitter (sitter)       the days she logged, no save
 -- "The days she logged": her own photos, and the photos of a home calendar day on which she
 -- logged an entry or was named as the one who did it. This rules the log's photos and the
--- child's past photos (migration 7130); other attachments (a note's, a profile's) are as before.
+-- child's past photos (migration 7135); other attachments (a note's, a profile's) are as before.
 --
 -- Enforced where the data is: a restrictive policy on attachments hides a photo row, and the
 -- storage policy reads a file under a home's entries folder only through a row the caller may

@@ -98,7 +98,7 @@ export function LogMenu({ subjectId, types, timezone, day, isToday, entries, tod
       {open === "earlier" && (
         <Sheet title={forChild(isToday ? "From earlier" : "Add to this day", kidName)} onClose={close}>
           <Backfill bare defaultOpen onSaved={close} subjectId={subjectId} types={types} timezone={timezone} day={day} entries={entries} feedIntervalMin={feedIntervalMin} milkClock={milkClock} plan={plan} />
-          {/* Past photos (migration 7130): a parent's, from the phone's library. Not a log entry, so not one of the kinds above. */}
+          {/* Past photos (migration 7135): a parent's, from the phone's library. Not a log entry, so not one of the kinds above. */}
           {me.role.id === "admin" && !me.preview && can(me, "photos", "add") && (
             <ul className="card mt-3 flex flex-col p-0">
               <li className="row px-4">
