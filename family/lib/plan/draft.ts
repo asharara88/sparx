@@ -7,7 +7,7 @@ import { EVENT_KINDS, can } from "@/lib/types";
 import { addDays, todayYmd } from "@/lib/time";
 import { buildTools, loadContext } from "@/lib/assistant/tools";
 import { stableSystem, volatileSystem } from "@/lib/assistant/prompt";
-import { assistantConfigured, MODEL } from "@/lib/assistant/run";
+import { assistantConfigured, pickModel, routeUsage } from "@/lib/assistant/run";
 import { checkAllowance } from "@/lib/assistant/allowance";
 import { anthropicApiKey, anthropicOptions } from "@/lib/server/anthropic";
 
@@ -67,8 +67,9 @@ export async function draftPlan(supabase: SupabaseClient, me: Me): Promise<{ ok:
   };
 
   const t0 = Date.now();
+  const route = pickModel({ kind: "plan" });
   const res = await client().beta.messages.parse({
-    model: MODEL,
+    model: route.model,
     max_tokens: 2048,
     betas: ["server-side-fallback-2026-07-01"],
     fallbacks: "default",
@@ -85,7 +86,7 @@ export async function draftPlan(supabase: SupabaseClient, me: Me): Promise<{ ok:
     ],
   });
   const parsed = res.parsed_output;
-  const usage = { model: MODEL, input_tokens: res.usage.input_tokens, output_tokens: res.usage.output_tokens, ms: Date.now() - t0 };
+  const usage = { ...routeUsage(route), model: res.model || route.model, input_tokens: res.usage.input_tokens, output_tokens: res.usage.output_tokens, ms: Date.now() - t0 };
   try {
     await supabase.rpc("assistant_audit", { p_kind: "plan", p_question: `plan ${from}..${to}`, p_answer: parsed?.summary ?? "unparsed", p_usage: usage, p_tools: Object.keys(data).map((name) => ({ name, ok: true })) });
   } catch {

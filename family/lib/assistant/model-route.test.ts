@@ -1,0 +1,213 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync, readdirSync, statSync } from "node:fs";
+import { join } from "node:path";
+import { DEFAULT_MODEL, holdsTerm, inEnglish, redFlag, routeConfig, routeModel, ruleTier, validModelId, type RouteInput, type RouteKind } from "./model-route.ts";
+
+const KINDS: RouteKind[] = ["question", "brief", "digest", "story", "week", "plan", "milk_photo"];
+const ON = routeConfig({ ASSISTANT_ROUTING: "1", ASSISTANT_MODEL: "base", ASSISTANT_MODEL_LIGHT: "light-m", ASSISTANT_MODEL_STANDARD: "standard-m", ASSISTANT_MODEL_TOP: "top-m" });
+const ask = (question: string, more: Partial<RouteInput> = {}) => routeModel({ kind: "question", question, turns: 0, lang: "en", skills: [], ...more }, ON);
+
+// --- Routing off is today ----------------------------------------------------------------
+
+/** Every input the rules look at, crossed: kinds, skills, questions, earlier turns, languages. */
+function everyInput(): RouteInput[] {
+  const skills: string[][] = [[], ["sleep"], ["illness"], ["crying"], ["sleep", "feeding"], ["illness", "sleep"]];
+  const questions = ["", "When did she last feed?", "She has a fever of 39", "How do I get her to nap longer?", "متى آخر رضعة؟", "Когда она ела?", "x".repeat(400)];
+  const out: RouteInput[] = [];
+  for (const kind of KINDS) for (const s of skills) for (const question of questions) for (const turns of [0, 1, 6]) for (const lang of ["en", "ar", "ru", null, undefined]) out.push({ kind, skills: s, question, turns, lang });
+  return out;
+}
+
+test("with ASSISTANT_ROUTING unset, every request gets the model main sends today", () => {
+  // Main reads one line: process.env.ASSISTANT_MODEL ?? "claude-opus-5-5".
+  const today = (env: Record<string, string | undefined>) => env.ASSISTANT_MODEL ?? "claude-opus-5-5";
+  const envs: Record<string, string | undefined>[] = [
+    {},
+    { ASSISTANT_MODEL: "claude-sonnet-5-5" },
+    // Tier settings alone change nothing: they wait for the switch.
+    { ASSISTANT_MODEL_LIGHT: "claude-haiku-5-5", ASSISTANT_MODEL_STANDARD: "claude-sonnet-5-5", ASSISTANT_MODEL_TOP: "claude-fable-5-2" },
+    { ASSISTANT_MODEL: "claude-sonnet-5-5", ASSISTANT_MODEL_LIGHT: "claude-haiku-5-5", ASSISTANT_MODEL_TOP: "claude-fable-5-2" },
+    // Only "1" is on.
+    { ASSISTANT_ROUTING: "0", ASSISTANT_MODEL_LIGHT: "claude-haiku-5-5" },
+    { ASSISTANT_ROUTING: "", ASSISTANT_MODEL_LIGHT: "claude-haiku-5-5" },
+    { ASSISTANT_ROUTING: "true", ASSISTANT_MODEL_LIGHT: "claude-haiku-5-5" },
+    { ASSISTANT_ROUTING: "on", ASSISTANT_MODEL_STANDARD: "claude-haiku-5-5" },
+  ];
+  const inputs = everyInput();
+  assert.ok(inputs.length > 4000);
+  for (const env of envs) {
+    const cfg = routeConfig(env);
+    assert.equal(cfg.routing, false);
+    for (const input of inputs) {
+      const r = routeModel(input, cfg);
+      assert.equal(r.model, today(env), `${JSON.stringify(env)} ${JSON.stringify(input).slice(0, 120)}`);
+      assert.equal(r.tier, "top");
+      assert.equal(r.reason, "routing is off");
+    }
+  }
+  assert.equal(DEFAULT_MODEL, "claude-opus-5-5");
+});
+
+test("with routing on and no tier set, every request still gets ASSISTANT_MODEL", () => {
+  for (const env of [{ ASSISTANT_ROUTING: "1" }, { ASSISTANT_ROUTING: "1", ASSISTANT_MODEL: "claude-sonnet-5-5" }] as Record<string, string>[]) {
+    const cfg = routeConfig(env);
+    assert.equal(cfg.routing, true);
+    for (const input of everyInput()) assert.equal(routeModel(input, cfg).model, env.ASSISTANT_MODEL ?? "claude-opus-5-5");
+  }
+});
+
+// --- Every call site asks the function -----------------------------------------------------
+
+const ROOT = join(import.meta.dirname, "..", "..");
+function sources(dir: string, out: string[] = []): string[] {
+  for (const name of readdirSync(dir)) {
+    if (name === "node_modules" || name.startsWith(".")) continue;
+    const p = join(dir, name);
+    if (statSync(p).isDirectory()) sources(p, out);
+    else if (/\.(ts|tsx|mjs|cjs)$/.test(name) && !/\.test\.ts$/.test(name)) out.push(p);
+  }
+  return out;
+}
+const FILES = ["app", "lib", "components", "scripts"].flatMap((d) => sources(join(ROOT, d)));
+const rel = (p: string) => p.slice(ROOT.length + 1);
+const read = (p: string) => readFileSync(join(ROOT, p), "utf8");
+
+test("the model calls in the app are the five known ones", () => {
+  // A new call to the model must be added here, and must take its model from pickModel.
+  const calls = FILES.filter((f) => /\.messages\.(create|stream|parse)\(/.test(readFileSync(f, "utf8"))).map(rel).sort();
+  assert.deepEqual(calls, ["lib/assistant/remember-run.ts", "lib/assistant/run.ts", "lib/milk/scan.ts", "lib/plan/draft.ts"]);
+  const count = (p: string) => (read(p).match(/\.messages\.(create|stream|parse)\(/g) ?? []).length;
+  assert.equal(count("lib/assistant/run.ts"), 2, "the question loop and the brief composer");
+  assert.equal(count("lib/milk/scan.ts"), 1);
+  assert.equal(count("lib/plan/draft.ts"), 1);
+  assert.equal(count("lib/assistant/remember-run.ts"), 1);
+});
+
+test("each of them takes its model from the routing function", () => {
+  for (const p of ["lib/assistant/run.ts", "lib/milk/scan.ts", "lib/plan/draft.ts"]) {
+    const src = read(p);
+    const models = [...src.matchAll(/^\s*model: ([^,\n]+),$/gm)].map((m) => m[1]);
+    const calls = (src.match(/\.messages\.(create|stream|parse)\(/g) ?? []).length;
+    assert.equal(models.length, calls, `${p}: one model line per call`);
+    for (const m of models) assert.equal(m, "route.model", `${p} sends ${m}`);
+    // And `route` is what pickModel returned, for the right kind.
+    assert.match(src, /route = pickModel\(/);
+  }
+  assert.match(read("lib/milk/scan.ts"), /pickModel\(\{ kind: "milk_photo" \}\)/);
+  assert.match(read("lib/plan/draft.ts"), /pickModel\(\{ kind: "plan" \}\)/);
+  const run = read("lib/assistant/run.ts");
+  assert.match(run, /pickModel\(\{ kind: "question", skills: ctx\.selection\.routed\.map/);
+  assert.match(run, /pickModel\(\{ kind \}\)/);
+  // pickModel is routeModel over the server's settings, nothing else.
+  assert.match(run, /routeModel\(input, routeConfig\(process\.env\), override\)/);
+});
+
+test("the three notes and the story name their kind", () => {
+  const brief = read("lib/assistant/brief.ts");
+  const kinds = [...brief.matchAll(/await compose\(\s*([^,\n]+),/g)].map((m) => m[1]);
+  assert.deepEqual(kinds, ['"week"', 'kind === "evening" ? "digest" : "brief"', '"story"']);
+});
+
+test("nothing outside model-route.ts reads the model settings, and the old constant is gone", () => {
+  for (const f of FILES) {
+    const p = rel(f);
+    const src = readFileSync(f, "utf8");
+    if (p !== "lib/assistant/model-route.ts") assert.doesNotMatch(src, /env\.ASSISTANT_(MODEL|ROUTING)/, `${p} reads a model setting itself`);
+    assert.doesNotMatch(src, /\bMODEL\b/, `${p} uses the old MODEL constant`);
+  }
+});
+
+test("the memory suggester keeps its own small model, as on main", () => {
+  const src = read("lib/assistant/remember-run.ts");
+  assert.match(src, /export const REMEMBER_MODEL = process\.env\.ASSISTANT_REMEMBER_MODEL \?\? "claude-haiku-5-5";/);
+  assert.match(src, /^\s*model: REMEMBER_MODEL,$/m);
+});
+
+test("the audit row records the model that answered", () => {
+  const run = read("lib/assistant/run.ts");
+  assert.match(run, /if \(m\.model\) u\.model = m\.model;/);
+  for (const p of ["lib/milk/scan.ts", "lib/plan/draft.ts"]) assert.match(read(p), /\.\.\.routeUsage\(route\), model: res\.model \|\| route\.model,/);
+  assert.match(read("lib/assistant/brief.ts"), /p_model: usage\.model/);
+});
+
+// --- The rules, in order ---------------------------------------------------------------------
+
+test("illness, crying or a red-flag term: top, before anything else", () => {
+  assert.deepEqual(ask("When did she last feed?", { skills: ["illness"] }), { tier: "top", model: "top-m", reason: "the illness skill matched" });
+  assert.equal(ask("How do I settle her?", { skills: ["crying"] }).tier, "top");
+  assert.equal(ask("How do I settle her?", { skills: ["sleep", "crying"] }).reason, "the crying skill matched");
+  const flag = ask("Is she sick today?");
+  assert.equal(flag.tier, "top");
+  assert.match(flag.reason, /^red-flag term: sick$/);
+  // Even a kind that would go lower, were it ever to carry such a question.
+  assert.equal(routeModel({ kind: "brief", question: "she has a fever" }, ON).tier, "top");
+  assert.equal(routeModel({ kind: "milk_photo", skills: ["illness"] }, ON).tier, "top");
+});
+
+test("a milk photo is light; the notes, the story and the plan are standard", () => {
+  assert.deepEqual(routeModel({ kind: "milk_photo" }, ON), { tier: "light", model: "light-m", reason: "a milk photo" });
+  for (const kind of ["brief", "digest", "story", "week", "plan"] as RouteKind[]) {
+    const r = routeModel({ kind }, ON);
+    assert.equal(r.tier, "standard", kind);
+    assert.equal(r.model, "standard-m");
+  }
+  assert.equal(routeModel({ kind: "week" }, ON).reason, "a week note");
+});
+
+test("a short single question about today's log, in English, first in the chat: light", () => {
+  for (const q of ["When did she last feed?", "How many feeds today?", "Is she asleep?", "Who is home today?", "How long has she been awake"]) {
+    assert.deepEqual(ask(q), { tier: "light", model: "light-m", reason: "a short question about today's log" }, q);
+  }
+  assert.equal(ask("When did she last feed?", { lang: null }).tier, "light", "no language set reads as English");
+  assert.equal(ask("When did she last feed?", { turns: 1 }).tier, "top", "an earlier turn");
+  assert.equal(ask("When did she last feed? And how many naps today?").tier, "top", "two questions");
+  assert.equal(ask(`When did she last feed, ${"and tell me more ".repeat(10)}?`).tier, "top", "long");
+  assert.equal(ask("What is the weather tomorrow in Dubai").tier, "top", "not about the log");
+  assert.equal(ask("").tier, "top", "nothing asked");
+});
+
+test("a how-to question with exactly one matched skill, in English: standard", () => {
+  assert.deepEqual(ask("How do I get her to nap longer?", { skills: ["sleep"] }), { tier: "standard", model: "standard-m", reason: "a how-to question, one skill: sleep" });
+  assert.equal(ask("Any tips for starting solids?", { skills: ["solids"] }).tier, "standard");
+  assert.equal(ask("How do I get her to nap longer?", { skills: ["sleep", "habits"] }).tier, "top", "two skills");
+  assert.equal(ask("How do I get her to nap longer?").tier, "top", "no skill");
+  assert.equal(ask("Is this the 4 month regression?", { skills: ["regressions"] }).tier, "top", "one skill, but not a how-to");
+  assert.equal(ask("When did she last feed?", { skills: ["feeding"] }).tier, "top", "a log question with a skill matched is neither");
+});
+
+test("every question not in English: top", () => {
+  assert.deepEqual(ask("متى آخر رضعة؟", { lang: "ar" }), { tier: "top", model: "top-m", reason: "not in English" });
+  assert.equal(ask("Когда она последний раз ела?", { lang: "ru" }).tier, "top");
+  assert.equal(ask("When did she last feed?", { lang: "ar" }).tier, "top", "English words, Arabic member");
+  assert.equal(ask("متى آخر رضعة؟", { lang: "en" }).tier, "top", "Arabic words, English member");
+  assert.equal(ask("How do I get her to nap longer?", { skills: ["sleep"], lang: "ru" }).tier, "top");
+  assert.equal(inEnglish("Café at 3?", "en"), true);
+  assert.equal(inEnglish("спит", null), false);
+});
+
+test("red-flag terms: word starts, temperatures, three languages", () => {
+  for (const q of ["She vomited twice", "there are rashes on her arm", "She feels hot, 38.4", "temp is 39", "she FELL off the bed", "عندها حرارة", "у неё температура", "Only two wet nappies since morning", "can she have medicine"]) {
+    assert.ok(redFlag(q), q);
+  }
+  for (const q of ["When did she last feed?", "She woke at 7:38", "Log a 40 ml bottle", "She is 39 weeks old", "she slept 38 minutes", "Is she still asleep?", "A gift for her", "Refill the nappies"]) {
+    assert.equal(redFlag(q), null, q);
+  }
+  assert.equal(holdsTerm("she is unwell", "ill"), false, "not inside a word");
+  assert.equal(holdsTerm("she is ill", "ill"), true);
+});
+
+test("the eval's model under test replaces the model and keeps the rule's verdict", () => {
+  const r = routeModel({ kind: "milk_photo" }, ON, "claude-haiku-5-5");
+  assert.deepEqual(r, { tier: "light", model: "claude-haiku-5-5", reason: "model under test; a milk photo" });
+  const off = routeModel({ kind: "milk_photo" }, routeConfig({}), "claude-haiku-5-5");
+  assert.deepEqual(off, { tier: "top", model: "claude-haiku-5-5", reason: "model under test; routing is off" });
+  assert.equal(routeModel({ kind: "plan" }, routeConfig({}), null).model, "claude-opus-5-5");
+  for (const id of ["claude-haiku-5-5", "claude-sonnet-5-5", "claude-fable-5-2", "claude-opus-5-5"]) assert.ok(validModelId(id), id);
+  for (const id of ["", "gpt-5", "claude", "claude-", "claude-x y", "Claude-Opus", 5, null, undefined, "claude-" + "a".repeat(80)]) assert.equal(validModelId(id), false, String(id));
+});
+
+test("ruleTier says what the rules would pick while routing is off", () => {
+  assert.equal(ruleTier({ kind: "milk_photo" }).tier, "light");
+  assert.equal(routeModel({ kind: "milk_photo" }, routeConfig({})).tier, "top");
+});

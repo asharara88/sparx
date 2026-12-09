@@ -153,6 +153,27 @@ household*); nothing in the code is tied to these people.
   today's counts, last night, the usual day lately, who is in the house), the earlier turns
   with what happened to each card (saved or not), a digest of a long chat's cut part, and the
   member's earlier chats' recaps (never the chat in progress).
+- **Which model answers** (`lib/assistant/model-route.ts`, a pure function every model call
+  asks): each request gets a tier, light, standard or top, and each tier has its own model
+  setting (`ASSISTANT_MODEL_LIGHT`, `ASSISTANT_MODEL_STANDARD`, `ASSISTANT_MODEL_TOP`), all
+  defaulting to `ASSISTANT_MODEL`. Routing is off unless `ASSISTANT_ROUTING=1`: while off,
+  every request is top tier and goes to `ASSISTANT_MODEL`, exactly as before the function
+  existed (`model-route.test.ts` holds that over every call site). While on, the rules run in
+  this order: (1) the illness or the crying skill matched, or the question holds a red-flag
+  word (fever, a temperature, breathing, vomiting, a rash, a fall, a medicine, and so on, in
+  English, Arabic and Russian): top, whatever else is true; (2) a milk photo: light; a morning
+  brief, evening digest, story, week note or week plan: standard; (3) a question not in English
+  (the member's language is not English, or the words are not in Latin letters): top; (4) a
+  short single question about today's log, under 120 characters, first in its chat, with no
+  skill matched: light; (5) a how-to question with exactly one skill matched: standard;
+  (6) anything else: top. The audit row's `usage` records the model that answered (from the
+  response, so a server-side fallback shows), `asked_model`, `tier`, `reason`, and `rule_tier`:
+  what the rules say for that request even while routing is off. The memory suggester is not
+  routed: it keeps `ASSISTANT_REMEMBER_MODEL`. `docs/queries/assistant_usage.sql` gives calls
+  and tokens in and out per home, tier and day. `npm run eval:assistant -- --model <id>`
+  answers the eval set with one model (`claude-haiku-5-5`, `claude-sonnet-5-5`,
+  `claude-fable-5-2`) without touching the settings; the set's health cases must each reach
+  the top tier, and the unit tests hold the rules to that without a model call.
 - **Spending limit:** before every model call (a question, a brief or story, a chat read, a
   milk photo, a week plan) the server books it with `assistant_reserve()`
   (`lib/assistant/allowance.ts`): the check and the booking are one step under a lock, so

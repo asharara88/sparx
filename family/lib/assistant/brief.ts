@@ -10,7 +10,7 @@ import { ageWords } from "@/lib/norms";
 import { pronouns } from "@/lib/names";
 import { buildTools, childNowOf, loadContext, outlookOf, toddlerHome, type ToolContext } from "./tools";
 import { stableSystem, volatileSystem } from "./prompt";
-import { assistantConfigured, compose, MODEL } from "./run";
+import { assistantConfigured, compose } from "./run";
 import { checkAllowance } from "./allowance";
 
 export type BriefKind = "morning" | "evening" | "week" | "story";
@@ -101,6 +101,7 @@ export async function getBrief(supabase: SupabaseClient, me: Me, kind: BriefKind
     const askWeek = weekAsk(ctx, kids);
     const t0w = Date.now();
     const resW = await compose(
+      "week",
       [
         { type: "text", text: stableSystem(ctx), cache_control: { type: "ephemeral", ttl: "1h" } },
         { type: "text", text: `${volatileSystem(ctx)}\nYou are writing a weekly note, not answering a question. The data below is everything you may use.` },
@@ -109,10 +110,10 @@ export async function getBrief(supabase: SupabaseClient, me: Me, kind: BriefKind
     );
     const contentW = resW.refusal ? "I could not write the weekly note this time." : resW.text || "Nothing to report.";
     const usageW = { ...resW.usage, ms: Date.now() - t0w };
-    const { data: savedW } = await supabase.rpc("assistant_brief_save", { p_day: day, p_kind: kind, p_content: contentW, p_model: MODEL, p_usage: usageW, p_refs: ctx.refs });
+    const { data: savedW } = await supabase.rpc("assistant_brief_save", { p_day: day, p_kind: kind, p_content: contentW, p_model: usageW.model, p_usage: usageW, p_refs: ctx.refs });
     await audit(supabase, { p_question: `week note ${day}`, p_answer: contentW, p_usage: usageW, p_tools: Object.keys(wk).map((name) => ({ name, ok: true })) });
     const idW = ((savedW as { id?: string } | null)?.id ?? "") as string;
-    return { ok: true, fresh: true, brief: { id: idW, day, kind, content: contentW, created_at: new Date().toISOString(), model: MODEL, refs: ctx.refs } };
+    return { ok: true, fresh: true, brief: { id: idW, day, kind, content: contentW, created_at: new Date().toISOString(), model: usageW.model, refs: ctx.refs } };
   }
 
   const yesterday = addDays(day, -1);
@@ -138,6 +139,7 @@ export async function getBrief(supabase: SupabaseClient, me: Me, kind: BriefKind
 
   const t0 = Date.now();
   const res = await compose(
+    kind === "evening" ? "digest" : "brief",
     [
       { type: "text", text: stableSystem(ctx), cache_control: { type: "ephemeral", ttl: "1h" } },
       { type: "text", text: `${volatileSystem(ctx)}\nYou are writing a brief, not answering a question. The data below is everything you may use.` },
@@ -146,10 +148,10 @@ export async function getBrief(supabase: SupabaseClient, me: Me, kind: BriefKind
   );
   const content = res.refusal ? "I could not write the brief this time." : res.text || "Nothing to report.";
   const usage = { ...res.usage, ms: Date.now() - t0 };
-  const { data: saved } = await supabase.rpc("assistant_brief_save", { p_day: day, p_kind: kind, p_content: content, p_model: MODEL, p_usage: usage, p_refs: ctx.refs });
+  const { data: saved } = await supabase.rpc("assistant_brief_save", { p_day: day, p_kind: kind, p_content: content, p_model: usage.model, p_usage: usage, p_refs: ctx.refs });
   await audit(supabase, { p_question: `${kind} brief ${day}`, p_answer: content, p_usage: usage, p_tools: Object.keys(data).map((name) => ({ name, ok: true })) });
   const id = ((saved as { id?: string } | null)?.id ?? "") as string;
-  return { ok: true, fresh: true, brief: { id, day, kind, content, created_at: new Date().toISOString(), model: MODEL, refs: ctx.refs } };
+  return { ok: true, fresh: true, brief: { id, day, kind, content, created_at: new Date().toISOString(), model: usage.model, refs: ctx.refs } };
 }
 
 /** What the morning brief or the evening digest asks of the model. A baby's home as it always was. */
@@ -278,6 +280,7 @@ async function getStory(supabase: SupabaseClient, me: Me, month: number, refresh
   const ask = storyAsk(ctx, kid, month, span.inProgress, toddler ? { feeds: !!(numbers.breastfeeds || numbers.bottles), sleep: !!numbers.sleep_hours_per_day, diapers: !!numbers.diapers } : null);
   const t0 = Date.now();
   const res = await compose(
+    "story",
     [
       { type: "text", text: stableSystem(ctx), cache_control: { type: "ephemeral", ttl: "1h" } },
       { type: "text", text: `${volatileSystem(ctx)}\nYou are writing a keepsake page, not answering a question. The data below is everything you may use.` },
@@ -286,8 +289,8 @@ async function getStory(supabase: SupabaseClient, me: Me, month: number, refresh
   );
   const content = res.refusal ? "I could not write this month's story this time." : res.text || "Nothing to tell yet.";
   const usage = { ...res.usage, ms: Date.now() - t0 };
-  const { data: saved } = await supabase.rpc("assistant_brief_save", { p_day: day, p_kind: "story", p_content: content, p_model: MODEL, p_usage: usage, p_refs: {} });
+  const { data: saved } = await supabase.rpc("assistant_brief_save", { p_day: day, p_kind: "story", p_content: content, p_model: usage.model, p_usage: usage, p_refs: {} });
   await audit(supabase, { p_question: `story month ${month}`, p_answer: content, p_usage: usage, p_tools: [{ name: "care_stats", ok: true }, { name: "activity_done_list", ok: true }] });
   const id = ((saved as { id?: string } | null)?.id ?? "") as string;
-  return { ok: true, fresh: true, brief: { id, day, kind: "story", content, created_at: new Date().toISOString(), model: MODEL, refs: {} } };
+  return { ok: true, fresh: true, brief: { id, day, kind: "story", content, created_at: new Date().toISOString(), model: usage.model, refs: {} } };
 }
