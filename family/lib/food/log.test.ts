@@ -335,7 +335,7 @@ test("the meal box offers a food she has had for what is being typed", () => {
   assert.deepEqual(foodMatches("banana", known), [], "a food she has never had offers nothing");
 });
 
-test("how it went and her tummy after (migration 7140): facts on her foods, and a refusal holds nothing back", () => {
+test("how it went and her tummy after (migration 7145): facts on her foods, and a refusal holds nothing back", () => {
   const egg1 = meal(4, "08:00", { food: "Scrambled egg", allergen: "Egg", went: "Refused" });
   const egg2 = meal(3, "08:00", { food: "scrambled egg", allergen: "Egg", went: "Ate some", tummy: "Gas" });
   const egg3 = meal(2, "08:00", { food: "Scrambled egg", allergen: "Egg", went: "Refused", tummy: "Gas" });
@@ -353,7 +353,7 @@ test("how it went and her tummy after (migration 7140): facts on her foods, and 
   assert.equal(p.lastRefused, false);
   assert.deepEqual(p.tummy, [{ word: "Tummy ache", times: 1 }]);
   assert.equal(refusedMeal(meal(0, "08:00", { went: "refused" })), true);
-  assert.equal(refusedMeal(meal(0, "08:00", {})), false, "a meal saved before 7140 says nothing of how it went");
+  assert.equal(refusedMeal(meal(0, "08:00", {})), false, "a meal saved before 7145 says nothing of how it went");
   for (const none of ["None", "none", "", undefined]) assert.equal(tummyOf(meal(0, "08:00", { tummy: none })), "", `tummy ${String(none)}`);
 });
 

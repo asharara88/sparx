@@ -32,7 +32,7 @@ export interface LoggedFood {
   allergens: string[];
   /** A reaction after this food is on record, ever: whatever was logged since. */
   reacted: boolean;
-  /** How many of its meals she refused ("How it went", migration 7140). A refusal holds nothing back. */
+  /** How many of its meals she refused ("How it went", migration 7145). A refusal holds nothing back. */
   refused: number;
   /** Its newest meal was refused. */
   lastRefused: boolean;
@@ -171,12 +171,12 @@ function cleanBefore(today: string, tz: string, now: number): number {
   return Math.min(Date.parse(dayRange(addDays(today, 1 - CLEAN_AFTER_DAYS), tz).from), now - CLEAN_AFTER_HOURS * 3_600_000 + 1);
 }
 
-/** "How it went" (migration 7140): the answer that says she would not eat it. */
+/** "How it went" (migration 7145): the answer that says she would not eat it. */
 export const REFUSED = "Refused";
 
 /**
  * Nothing of it was eaten: logged, and proof of nothing. A meal she refused ("How it went",
- * migration 7140), or one whose `eaten` says None (the "How much was eaten" answer a toddler's
+ * migration 7145), or one whose `eaten` says None (the "How much was eaten" answer a toddler's
  * meal gains with step 2's second half, docs/ages-step2; no meal has it yet). Never a reaction:
  * a refusal holds nothing back.
  */
@@ -187,7 +187,7 @@ export function refusedMeal(meal: MealRow): boolean {
   return text(meal.payload.went).toLowerCase() === REFUSED.toLowerCase();
 }
 
-/** Her tummy after the meal ("Tummy after", migration 7140): "Gas", "Tummy ache"…; "" for None or no answer. Not a reaction. */
+/** Her tummy after the meal ("Tummy after", migration 7145): "Gas", "Tummy ache"…; "" for None or no answer. Not a reaction. */
 export function tummyOf(meal: MealRow): string {
   const t = text(meal.payload.tummy);
   return isNone(t) ? "" : t;
