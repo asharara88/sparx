@@ -245,6 +245,15 @@ Done and live:
   so no count, cheer or "Days of care" sees them. They ride on `care_entries_list` as
   `moments` (no new call) and show as one row per burst in the day's list
   (`lib/moments.ts`, `components/MomentSheet.tsx`). Step 3 rules who sees them.
+- What to Expect, step 1 (9 December): the heads-up. Four days before a tough stretch of the
+  weeks calendar (`lib/leaps.ts`, eleven of them after the first week) a parent gets one push
+  with the morning job (`lib/push/cron.ts` 2d, key `stretch:<child>:<week>`, once) and Home
+  shows the same stretch until it begins (`app/(app)/page.tsx`, behind the day's asks, ahead of
+  the offers). The calendar's words as written; the one new line is `TIMING_VARIES`. Off unless
+  `STRETCH_HEADS_UP` is set (`platform`, then `all`; `VERCEL_ENV.md`). Not yet: a parent's own
+  off switch (no per-kind notification choices exist), a home's own morning time (the job runs
+  at 02:55 UTC for every home), the push for a second child (the job reads the first, as the
+  story does; Home follows the chosen child), and early babies (step 4 of the spec).
 - Photos, step 3 (9 December, `…7140`): who sees what. A parent sets, per person, on their page
   under "Photos": every photo, or the days they logged (their own photos and those of any home
   calendar day on which they logged or were named on an entry), and whether the app offers
