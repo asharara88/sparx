@@ -5,7 +5,7 @@ import { PageHeader } from "@/components/PageHeader";
 import { Fold } from "@/components/Fold";
 import { Icon } from "@/components/Icon";
 import { foodKey } from "@/lib/food/log";
-import { ALLERGEN_ASK, ALLERGEN_HELD, ALLERGEN_HOW, ALLERGEN_LINES, allergenStatus, GUIDE, GUIDE_ALWAYS, GUIDE_SOURCE, held, holdsNew, NOT_YET } from "@/lib/food/guide";
+import { ALLERGEN_ASK, ALLERGEN_HELD, ALLERGEN_HOW, ALLERGEN_LINES, ALLERGEN_UNPLACED, allergenStatus, GUIDE, GUIDE_ALWAYS, GUIDE_SOURCE, held, holdsNew, NOT_YET, unplaced } from "@/lib/food/guide";
 
 export const dynamic = "force-dynamic";
 
@@ -25,7 +25,8 @@ const listWords = (words: string[]) => {
  * By her age: how many meals a day and what texture (lib/food/guide.ts `GUIDE`). By her log:
  * which allergens have a reaction on record, which are in with none, which were logged too
  * lately to say, which are not logged yet, and how a new one goes in; while a reaction is on record, or her card names an allergy,
- * the line says to ask the doctor instead. Then the ideas for her age, each opening how it is
+ * the line says to ask the doctor instead, and while a reaction cannot be placed (`unplaced`) it says that nothing with an
+ * allergen is offered. Then the ideas for her age, each opening how it is
  * made (an idea that is held is not listed), and a closed list of what waits.
  *
  * Every sentence here is health text, listed in docs/HEALTH_CLAIMS.md. The screen exists only
@@ -79,7 +80,7 @@ export default async function FoodGuidePage() {
             ))}
             {hold ? (
               // Amber words, not a notice: a notice inside a card is a card inside a card.
-              <p className="text-sm font-semibold text-[var(--warn)]">{ALLERGEN_HELD}</p>
+              <p className="text-sm font-semibold text-[var(--warn)]">{log && unplaced(log) ? ALLERGEN_UNPLACED : ALLERGEN_HELD}</p>
             ) : (
               <p className="muted text-sm">
                 {ALLERGEN_HOW} {ALLERGEN_ASK}

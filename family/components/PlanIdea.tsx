@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { dayLabel } from "@/lib/by-day";
 import { ideaDays, ideaOnto, readOf, type IdeaDay, type PlanMeal } from "@/lib/food/plan";
@@ -15,7 +15,9 @@ const CHANGED = "That day changed. Pick again.";
  * "Plan it", on an idea's page, for a parent: one button that opens the plan's seven days.
  * A tap on a day adds the idea to it, after the meals it already holds (the whole day is
  * sent, as "This week's plan" sends it: subject_meal_plan_save), and goes to the plan. A day
- * that already holds the idea says "planned"; a day with no room says "full"; neither can be
+ * that already holds the idea says "planned"; a day with no room says "full"; for a first taste
+ * of an allergen (`first`), a day within three days of another first taste says "too soon",
+ * and one line under the days says why; none of them can be
  * tapped. A refusal stays here and says why, in the database's words or in this sheet's own.
  *
  * The save replaces the whole day, and this page may have been open a while (it is a recipe),
@@ -34,6 +36,20 @@ const CHANGED = "That day changed. Pick again.";
  * parent's save landed in the moment between the reading and this one, nothing is stored, the
  * sheet says the day changed and reads the days again to list them. Only the plan is read
  * again: whether the idea is held is as the page read it, as it is for the idea chips on the plan.
+ *
+ * For a first taste the days that are too soon were worked out on the server from the week the
+ * page read, so the whole week counts, not only the day tapped. If the week read again differs
+ * at all from the page's, nothing is saved, the sheet says the day changed and the page is asked
+ * again (the phone's own check: the page's days are tidied for the screen, and the database
+ * compares a day only as it is stored). And the save carries all seven days as that reading held
+ * them, so the database refuses it if any of them changed in the moment since; the page is
+ * asked again then too.
+ *
+ * The days that are too soon also come from her log, which another phone may have added a first
+ * taste to since this page was made (a recipe stays open a while). So for a first taste the page
+ * is asked again as the sheet opens (her log is read on the server), and no day can be tapped
+ * until it has answered. What is logged while the sheet stays open is not seen until it is
+ * opened again; with no signal nothing is asked, and nothing can be saved either.
  */
 export function PlanIdea({
   subjectId,
@@ -42,6 +58,7 @@ export function PlanIdea({
   days,
   perDay,
   toddler,
+  first,
 }: {
   subjectId: string;
   /** The idea as the plan stores it (lib/food/guide.ts `mealOfRecipe`). */
@@ -52,6 +69,8 @@ export function PlanIdea({
   /** The plan's rows a day at her age, and whether they carry meal words: what `ideaDays` lays a week out with. */
   perDay: number;
   toddler: boolean;
+  /** Only for a first taste of an allergen: the days too close to another first taste (lib/food/guide.ts `gapDays`), and the line that says why (`IDEA_GAP`, health text: docs/HEALTH_CLAIMS.md). */
+  first?: { wait: string[]; why: string };
 }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
@@ -67,6 +86,12 @@ export function PlanIdea({
   const sending = useRef(false);
   // The page is gone (the phone's back, a link): a save that answers after it moves nobody anywhere.
   const gone = useRef(false);
+  // For a first taste: the page, and her log with it, is being read again since the sheet opened.
+  const [refreshing, startRefresh] = useTransition();
+  const openSheet = () => {
+    setOpen(true);
+    if (first && !(typeof navigator !== "undefined" && navigator.onLine === false)) startRefresh(() => router.refresh());
+  };
   useEffect(() => {
     gone.current = false;
     return () => {
@@ -99,10 +124,13 @@ export function PlanIdea({
     if (turn.current !== mine) return;
     const now = reading?.days ?? null;
     if (now) setRead({ under, days: now });
-    const next = now && ideaOnto(now, date, meal);
+    // A first taste: the gap was worked out from the week the page read, so a week that changed since is asked again, not saved onto.
+    const stale = !!first && !!now && JSON.stringify(now.map((d) => d.meals)) !== JSON.stringify(days.map((d) => d.meals));
+    const next = now && !stale && ideaOnto(now, date, meal);
     if (!reading || !next) {
       setBusy(null);
       setRefused(now ? CHANGED : NOT_SAVED);
+      if (stale) router.refresh();
       return;
     }
     sending.current = true;
@@ -110,7 +138,8 @@ export function PlanIdea({
     let message: string | null = NOT_SAVED;
     let changed = false;
     try {
-      const { data, error } = await supabaseBrowser().rpc("subject_meal_plan_save", { p_subject_id: subjectId, p_days: { [date]: next }, p_read: readOf(reading.settings, [date]) });
+      // What was read: the day tapped; for a first taste the whole week, which it was placed by.
+      const { data, error } = await supabaseBrowser().rpc("subject_meal_plan_save", { p_subject_id: subjectId, p_days: { [date]: next }, p_read: readOf(reading.settings, first ? reading.days.map((d) => d.date) : [date]) });
       const res = data as { ok: boolean; message?: string; error?: string } | null;
       changed = !error && res?.error === "changed";
       message = error || !res?.ok ? (changed ? CHANGED : (res?.message ?? NOT_SAVED)) : null;
@@ -125,6 +154,8 @@ export function PlanIdea({
       // The day changed in the moment between the reading and the save: the days are read again,
       // so the sheet lists them as they are now. Dropped if the sheet is closed or tapped meanwhile.
       if (changed && turn.current === mine) {
+        // For a first taste the days that are too soon are the page's: it works them out again.
+        if (first) router.refresh();
         const again = await readDays();
         if (again && turn.current === mine && !gone.current) setRead({ under, days: again.days });
       }
@@ -147,7 +178,7 @@ export function PlanIdea({
 
   return (
     <>
-      <button type="button" className="btn btn-primary btn-lg" onClick={() => setOpen(true)}>
+      <button type="button" className="btn btn-primary btn-lg" onClick={openSheet}>
         Plan it
       </button>
       {open && (
@@ -160,15 +191,17 @@ export function PlanIdea({
           <div className="flex flex-col gap-2">
             {shown.map((d) => {
               // The day tapped says what its tap is doing, where "planned" and "full" stand.
-              const note = busy?.date === d.date ? (busy.step === "reading" ? "Checking…" : "Saving…") : d.state !== "free" ? d.state : null;
+              const soon = d.state === "free" && !!first?.wait.includes(d.date);
+              const note = busy?.date === d.date ? (busy.step === "reading" ? "Checking…" : "Saving…") : d.state !== "free" ? d.state : soon ? "too soon" : null;
               return (
-                <button key={d.date} type="button" className="btn flex w-full items-center justify-between gap-3" disabled={d.state !== "free" || busy !== null} onClick={() => void plan(d.date)}>
+                <button key={d.date} type="button" className="btn flex w-full items-center justify-between gap-3" disabled={d.state !== "free" || soon || busy !== null || refreshing} onClick={() => void plan(d.date)}>
                   <span>{dayLabel(d.date, today)}</span>
                   {note && <span className="text-sm font-normal">{note}</span>}
                 </button>
               );
             })}
           </div>
+          {first && shown.some((d) => d.state === "free" && first.wait.includes(d.date)) && <p className="muted text-sm">{first.why}</p>}
         </Sheet>
       )}
     </>

@@ -3,7 +3,9 @@
 // a carer is shown none of it while the switch says "parents"; and with the switch off nobody is.
 // In Lana's demo home, as Mido (a parent) and Luda (a carer who may log). The other parent's save
 // lands between a reading and the save too, and the database refuses it (migration 7095). Every
-// check prints a line; the script exits 1 if one fails.
+// check prints a line; the script exits 1 if one fails. Parts 8b, 9b and 9c hold the safety fixes
+// of 7 December (docs/HEALTH_CLAIMS.md, P25 to P28): what a food's name holds back, the three days
+// between first tastes, a reaction logged apart from its meal, and one that cannot be placed.
 //
 // Screenshot mode (root CLAUDE.md, "The app") against a production build, where taps work, on a
 // throwaway copy of the demo database (the stub, the migrations, 01_test_household.sql and
@@ -102,6 +104,16 @@ const week = (days) => {
   }
 };
 week({ 0: [{ food: "Carrot" }] });
+/** A meal in her log, `hoursAgo` back, as a parent logs it (the app's own care_entry_log); a payload with no food is a reaction with no food at all: the app's own sheet always asks what was eaten, so only this script saves one (docs/HEALTH_CLAIMS.md, rule 2). */
+const logMeal = (hoursAgo, payload) => {
+  const res = JSON.parse(rpc(MIDO, "care_entry_log", { p_subject_id: LANA, p_type_id: "lana.meal", p_occurred_at: new Date(Date.now() - hoursAgo * 3_600_000).toISOString(), p_payload: { amount: "A few spoons", new_food: "No", allergen: "None", reaction: "None", ...payload } }));
+  if (!res?.ok) {
+    console.error(`A meal could not be logged: ${JSON.stringify(res)}`);
+    process.exit(1);
+  }
+};
+/** And out of her log again, so the next part starts from the log it expects. */
+const unlog = (food) => psql(`update public.care_entries set deleted_at = now() where subject_id = '${LANA}' and type_id = 'lana.meal' and deleted_at is null and payload->>'food' = '${food.replace(/'/g, "''")}';`);
 
 let failed = 0;
 const check = (ok, what, got) => {
@@ -263,6 +275,7 @@ if (MODE === "off") {
   await mido.p.waitForURL("**/baby/meals/guide/broccoli-mash");
   page = await text(mido.p);
   check(/Broccoli mash/.test(await mido.p.locator("h1").first().innerText()) && /You need 3 or 4 broccoli florets/i.test(page) && /How Steam or boil in plain water until very soft, 8 to 10 minutes\./i.test(page) && /At this age: smooth or mashed\. Serve lukewarm\. Stay with the baby for the whole meal\./.test(page) && /Plan it/.test(page), "the idea's page says what is needed, how it is made and how it is served at her age, with Plan it", page);
+  check(/Stay with the baby for the whole meal\. Not yet read by a paediatrician\./.test(page), "under how it is served, the idea's page says that no paediatrician has read it yet", page);
   await shot(mido.p, "idea");
   await mido.p.getByRole("button", { name: "Plan it", exact: true }).click();
   s = await opened(mido.p);
@@ -440,8 +453,9 @@ if (MODE === "off") {
   await go(mido.p, "/baby/meals/guide");
   page = await text(mido.p);
   let listed = await guideIdeas(mido.p);
-  check(/Around 6 months One meal a day to start/i.test(page) && /A reaction on record: egg\./.test(page) && /Ask the doctor before a new allergen: a reaction or an allergy is on record\./.test(page) && !/One new one at a time/.test(page) && /Not yet/.test(page) && /From NHS guidance on first foods\./.test(page), "the guide says her age's lines, that a reaction is on record after egg, and to ask the doctor before a new allergen", page);
+  check(/Around 6 months One meal a day to start/i.test(page) && /A reaction on record: egg\./.test(page) && /Ask the doctor before a new allergen: a reaction or an allergy is on record\./.test(page) && !/One new one at a time/.test(page) && /Not yet/.test(page) && /NHS first foods guidance\./.test(page), "the guide says her age's lines, that a reaction is on record after egg, and to ask the doctor before a new allergen", page);
   check(listed[0] === "Broccoli mash" && listed.length >= 10 && !listed.some((i) => ALLERGEN_IDEA.test(i)) && listed.includes("Carrot mash"), "its ideas, the fold opened: the plain ones for her age, and none with an allergen while the rash is on record", listed);
+  check(/NHS first foods guidance\. Not yet read by a paediatrician\. The doctor knows this child\./.test(page) && !/It is general/.test(page), "the guide's last line credits the NHS and says that no paediatrician has read it yet", page);
   await shot(mido.p, "guide");
   await go(mido.p, "/baby/meals/guide/egg-hard-boiled");
   page = await text(mido.p);
@@ -484,6 +498,42 @@ if (MODE === "off") {
   check(same(form, { box: "Courgette mash", firstTime: true, allergen: "None" }) && meals().length === mealsBefore, "Log it for an idea not in her log opens the sheet with the food and First time filled in, and saves nothing by itself", form);
   await shot(mido.p, "log-idea");
 
+  // ---- 8b. The safety fixes of 7 December, while the egg rash is on record (docs/HEALTH_CLAIMS.md, P9 and P25).
+  // A meal planned before the reaction that now rules it out: the egg idea, and an omelette typed by hand.
+  week({ 0: [{ food: "Carrot" }], 1: [{ food: "Hard-boiled egg, mashed", recipe: "egg-hard-boiled", allergen: "Egg" }], 2: [{ food: "Omelette" }] });
+  await go(mido.p, "/baby/meals/plan");
+  rows = await planRows(mido.p);
+  page = await text(mido.p);
+  check(rows[1] === `${label(1)} Hard-boiled egg, mashed Rash on record` && rows[2] === `${label(2)} Omelette Rash on record` && /To buy this week 1 thing/.test(page), "a meal planned before a reaction that rules it out says Rash on record on its row, where New stood, and is not counted to buy", { rows, page });
+  await shot(mido.p, "planned-before-reaction");
+  await go(mido.p, "/baby/meals/plan/buy");
+  const buyLeft = (await mido.p.locator("main ul.card > li").allInnerTexts()).map(words);
+  check(same(buyLeft, ["Carrot Today"]), "the list to buy leaves out the egg and the omelette, and keeps the carrot", buyLeft);
+  await go(luda.p, "/baby/meals/plan");
+  rows = await planRows(luda.p);
+  check(rows[2] === `${label(2)} Omelette Rash on record`, "a carer reads Rash on record on the omelette typed by hand too", rows);
+  // In her log since yesterday: honey, which the guide's Not yet list rules out, and a mayo sandwich saved with None, whose name holds egg.
+  logMeal(26, { food: "Honey" });
+  logMeal(27, { food: "Mayo sandwich" });
+  week({ 0: [{ food: "Honey" }] });
+  await go(mido.p, "/baby/meals/plan");
+  await planRow(mido.p, 1).click();
+  s = await opened(mido.p);
+  check(!!s && !s.foods.includes("Honey") && !s.foods.includes("Mayo sandwich") && s.foods.includes("Carrot") && s.foods.includes("Banana"), "the day's sheet has no chip of the honey, nor of the mayo sandwich after the egg rash, and still has the carrot and the banana", s?.foods);
+  await go(mido.p, "/baby/meals/plan");
+  await mido.p.getByRole("button", { name: "Fill the week", exact: true }).click();
+  s = await filled(mido.p);
+  check(!!s && s.rows.length === 6 && !s.rows.some((r) => /honey|mayo/i.test(r)) && s.rows.some((r) => /Carrot|Avocado|Banana|Lentils/.test(r)), "Fill the week brings back neither, and still plans the foods she eats", s?.rows);
+  await go(mido.p, "/baby/meals");
+  const heldBefore = meals().length;
+  await mido.p.getByRole("button", { name: "Log it", exact: true }).click();
+  await opened(mido.p);
+  const heldBox = await mido.p.evaluate(() => document.querySelector('.sheet[role="dialog"] input.input')?.value ?? null);
+  check(heldBox === "Honey" && meals().length === heldBefore, "Log it for honey planned today opens the sheet and saves nothing in one tap", { box: heldBox, saved: meals().length - heldBefore });
+  await shot(mido.p, "log-not-yet");
+  unlog("Honey");
+  unlog("Mayo sandwich");
+
   // ---- 9. With nothing on record: the first allergens are offered, and the guide says how one goes in.
   psql(`update public.care_entries set deleted_at = now() where subject_id = '${LANA}' and type_id = 'lana.meal' and payload->>'reaction' <> 'None';`);
   week({ 0: [{ food: "Carrot" }] });
@@ -517,6 +567,72 @@ if (MODE === "off") {
   await go(mido.p, "/baby/meals/guide/plain-yoghurt");
   page = await text(mido.p);
   check(/Stay with the baby for the whole meal\./.test(page) && !/Serve lukewarm|At this age/.test(page), "an idea that is not cooked says neither the age's texture nor to serve it lukewarm", page);
+
+  // ---- 9b. First tastes, with nothing on record (P19, P25, P27).
+  // A food typed on the plan whose name holds an allergen is a first taste on its day.
+  week({ 0: [{ food: "Carrot" }], 1: [{ food: "Peanut butter toast" }] });
+  await go(mido.p, "/baby/meals/plan");
+  await mido.p.getByRole("button", { name: "Fill the week", exact: true }).click();
+  s = await filled(mido.p);
+  const firsts = (s?.rows ?? []).map((r, i) => ({ r, i })).filter((x) => ALLERGEN_IDEA.test(x.r));
+  check(s?.rows.length === 5 && firsts.length === 1 && firsts[0].i >= 2, "with Peanut butter toast typed for tomorrow, Fill the week puts the first allergen three days or more after it", s?.rows);
+  // An egg yolk saved with Egg does not count egg as tried.
+  logMeal(50, { food: "Egg yolk", allergen: "Egg" });
+  await go(mido.p, "/baby/meals/guide");
+  page = await text(mido.p);
+  check(/Logged, too soon to say: egg\./.test(page) && !/Logged, no reaction on record: egg/.test(page), "an egg yolk saved with Egg: the guide does not say egg is in with no reaction", page);
+  await go(mido.p, "/baby/meals/guide/egg-hard-boiled");
+  page = await text(mido.p);
+  check(/The first time: a small taste, early in the day, and no other new food that day\./.test(page), "and the whole egg is still a first time on its page", page);
+  unlog("Egg yolk");
+  // The three days hold on the day's sheet and in Plan it. The egg idea is planned for tomorrow.
+  week({ 0: [{ food: "Carrot" }], 1: [{ food: "Hard-boiled egg, mashed", recipe: "egg-hard-boiled", allergen: "Egg" }] });
+  const PEANUT_IDEA = "Banana with peanut butter";
+  await go(mido.p, "/baby/meals/plan");
+  await planRow(mido.p, 2).click();
+  s = await opened(mido.p);
+  const near = s?.ideas ?? [];
+  await go(mido.p, "/baby/meals/plan");
+  await planRow(mido.p, 4).click();
+  s = await opened(mido.p);
+  check(near.length > 0 && !near.includes(PEANUT_IDEA) && !!s?.ideas.includes(PEANUT_IDEA), `the peanut idea is not offered on ${label(2)}, the day after the first egg, and is on ${label(4)}, three days after`, { [label(2)]: near, [label(4)]: s?.ideas });
+  await go(mido.p, "/baby/meals/guide/banana-peanut-butter");
+  await mido.p.getByRole("button", { name: "Plan it", exact: true }).click();
+  // For a first taste the page is read again as the sheet opens, and no day can be tapped until it lands (components/PlanIdea.tsx).
+  s = await until(() => sheet(mido.p), (x) => !!x?.buttons.some((b) => b.text !== "" && !b.off), 10_000);
+  const gapButtons = s?.buttons.filter((x) => x.text !== "") ?? [];
+  const gapSheet = words(await mido.p.locator('.sheet[role="dialog"]').innerText());
+  check(gapButtons.length === 7 && [0, 1, 2, 3].every((i) => same(gapButtons[i], { text: `${label(i)} too soon`, off: true })) && [4, 5, 6].every((i) => same(gapButtons[i], { text: label(i), off: false })) && /A day within three days of another first taste of an allergen is not offered\./.test(gapSheet), "Plan it for the peanut idea: today and the three days after read too soon and cannot be tapped, the rest can, and one line says why", { gapButtons, gapSheet });
+  await shot(mido.p, "plan-it-too-soon");
+  await mido.p.locator(".sheet button", { hasText: label(4) }).click();
+  await mido.p.waitForURL("**/baby/meals/plan");
+  const peanutDay = await until(() => plan()[day(4)], (d) => !!d);
+  check(same(peanutDay, [{ food: PEANUT_IDEA, recipe: "banana-peanut-butter", allergen: "Peanut" }]), `${label(4)} takes the peanut idea`, peanutDay);
+
+  // ---- 9c. A reaction logged apart from the meal it may belong to (P10), and one that cannot be placed (P26).
+  // A rash after "PB toast", saved with None: the toast does not place what "PB" may be, so every word of the name is read.
+  logMeal(30, { food: "PB toast", reaction: "Rash" });
+  await go(mido.p, "/baby/meals/guide");
+  page = await text(mido.p);
+  listed = await guideIdeas(mido.p);
+  check(/A reaction is on record after a meal that may have held an allergen\. Nothing with an allergen is offered: ask the doctor first\./.test(page) && !listed.some((i) => ALLERGEN_IDEA.test(i)) && listed.includes("Broccoli mash"), "a rash after PB toast, saved with None, cannot be placed: the guide lists nothing with an allergen, and still lists the plain ideas", { page, listed });
+  unlog("PB toast");
+  // Her first egg three hours ago, saved with Egg; a rash logged on a banana half an hour ago.
+  logMeal(3, { food: "Hard-boiled egg, mashed", allergen: "Egg", new_food: "Yes" });
+  logMeal(0.5, { food: "Banana", reaction: "Rash" });
+  await go(mido.p, "/baby/meals/guide");
+  page = await text(mido.p);
+  check(/A reaction on record: egg\./.test(page) && /Ask the doctor before a new allergen: a reaction or an allergy is on record\./.test(page) && !/Logged, (no reaction on record|too soon to say): egg/.test(page), "a rash logged on the next meal counts against the first egg of that morning: the guide says a reaction is on record after egg", page);
+  await go(mido.p, "/baby/meals/guide/egg-hard-boiled");
+  page = await text(mido.p);
+  check(/Not offered: a reaction or an allergy is on record\. Ask the doctor first\./.test(page) && !/Plan it/.test(page), "and the egg idea is no longer offered", page);
+  // A rash logged alone, with no food: it may have been to anything.
+  logMeal(0.25, { reaction: "Rash" });
+  await go(mido.p, "/baby/meals/guide");
+  page = await text(mido.p);
+  listed = await guideIdeas(mido.p);
+  check(/A reaction is on record after a meal that may have held an allergen\. Nothing with an allergen is offered: ask the doctor first\./.test(page) && !/Ask the doctor before a new allergen/.test(page) && !listed.some((i) => ALLERGEN_IDEA.test(i)) && listed.includes("Broccoli mash"), "a rash logged with no food cannot be placed: the guide says nothing with an allergen is offered, lists none, and still lists the plain ideas", { page, listed });
+  await shot(mido.p, "guide-unplaced");
 
   // ---- 10. The day after her first birthday: the guide has ended, and a week planned from ideas still reads for her parents, as plain foods.
   week({ 0: [{ food: "Carrot" }], 1: [{ food: "Broccoli mash", recipe: "broccoli-mash" }] });

@@ -6,7 +6,7 @@ import { Doors } from "@/components/MealDoors";
 import { MealPlanWeek, type PlanIdeas, type WeekDay } from "@/components/MealPlanWeek";
 import { foodKey, reactionFor, reactionWord, type FoodLog } from "@/lib/food/log";
 import { PLAN_FOOD_MAX, planDoneDay, plannedNew, planRows, planWeek, prefill, readPlan } from "@/lib/food/plan";
-import { carrierLogged, buyList, fillWeek, GUIDE, held, holdsNew, pointsAt } from "@/lib/food/guide";
+import { allergenIn, carrierLogged, buyList, fillWeek, gapDays, GUIDE, held, heldBack, holdsNew, noChip, reactionOn, ruledOut, underOne } from "@/lib/food/guide";
 import { recipeById } from "@/lib/food/recipes";
 import { ageInDays } from "@/lib/stage";
 
@@ -60,18 +60,24 @@ export default async function MealPlanPage() {
   const offered = ideasOf(gate);
   const hold = holdsNew(log, summary.subject.profile?.allergies);
   // Her age as her stage counts it (stageFor), so the rows and the meal words turn on the same day; no birth date is null: one row.
-  const perDay = planRows(ageInDays(summary.subject.birth_date, now, tz));
+  const age = ageInDays(summary.subject.birth_date, now, tz);
+  const perDay = planRows(age);
   const week = planWeek(plan, today, perDay, stage.toddler);
+  // While the switch is on for anyone, the ideas' rules hold for every planned meal and for her own foods too (lib/food/guide.ts `heldBack`, `noChip`).
+  const strict = gate.ideasFor !== "off";
+  // The "Not yet" list is read under 12 months: also before 24 weeks and with no birth date, where the guide has no band (`underOne`).
+  const baby = underOne(age);
   const days: WeekDay[] = week.map((day, d) => ({
     date: day.date,
     rows: day.rows.map((row) => {
       if (!row.meal) return { ...row, fact: null };
-      // "On record" means ever: also after the food was logged again with no reaction.
-      const onRecord = reactionFor(log, row.meal.food);
+      // "On record" means ever: also after the food was logged again with no reaction. While the switch is on, also for a
+      // meal planned before a reaction that now rules it out (`reactionOn`): its row says so where "New" would stand.
+      const onRecord = strict ? reactionOn(row.meal, log) : reactionFor(log, row.meal.food);
       // The idea the meal came from, for a viewer who reads such rows; an id that is none of ours is a food like any other.
       const recipe = ideaRows ? recipeById(row.meal.recipe) : null;
-      // No one tap for a held idea, nor, while the switch is on for anyone, for any meal a reaction on record points at (lib/food/guide.ts `pointsAt`).
-      const holdRow = (!!recipe && held(recipe, log, hold)) || (gate.ideasFor !== "off" && pointsAt(row.meal, log));
+      // No one tap for a held idea, nor, while the switch is on for anyone, for any meal a reaction on record points at, one with an allergen while a reaction cannot be placed, or one the guide's "Not yet" list rules out (lib/food/guide.ts `heldBack`).
+      const holdRow = (!!recipe && held(recipe, log, hold)) || (strict && heldBack(row.meal, log, baby));
       // The row leads to how it is made only while the ideas are shown: from her first birthday it is a plain food.
       return { ...row, fact: { isNew: plannedNew(row.meal, log), onRecord: onRecord ? reactionWord(onRecord.reaction) : null, fill: d === 0 && canAdd ? prefill(row.meal, log, recipe, holdRow) : null, recipe: ideas ? (recipe?.id ?? null) : null } };
     }),
@@ -87,14 +93,16 @@ export default async function MealPlanPage() {
     const chips = [...fresh.filter((r) => !r.allergen).slice(0, IDEA_CHIPS.plain), ...fresh.filter((r) => r.allergen).slice(0, IDEA_CHIPS.allergen)];
     // Meals logged today that no planned row counts: that many of today's empty rows are behind her.
     const counted = planDoneDay(week[0]?.rows.map((r) => r.meal) ?? [], todayMeals).filter(Boolean).length;
-    planIdeas = { chips: chips.map((r) => ({ id: r.id, title: r.title, allergen: r.allergen })), fill: fillWeek(week, offered, log, { hold, tz, eatenToday: Math.max(0, todayMeals.length - counted) }) };
+    // A first taste of an allergen is offered only on the days the three-day gap allows (`gapDays`).
+    planIdeas = { chips: chips.map((r) => ({ id: r.id, title: r.title, allergen: r.allergen, ...(r.allergen && !allergenIn(log, r.allergen) ? { notOn: gapDays(r, log, plan, today, tz) } : {}) })), fill: fillWeek(week, offered, log, { hold, tz, eatenToday: Math.max(0, todayMeals.length - counted) }) };
   }
-  const toBuy = ideas ? buyList(plan, today).length : 0;
+  // A meal a reaction on record rules out is not shopped for.
+  const toBuy = ideas ? buyList(plan, today, (m) => ruledOut(m, log)).length : 0;
   // A parent's chips: foods she has logged, newest first. Never one with a reaction on record, nor one
   // longer than the plan takes (a meal's food may be logged at any length): a tap on a chip saves and closes.
-  // While the switch is on for anyone, nor one a reaction on record points at (`pointsAt`): the ideas' rule, for her own foods too.
-  const strict = gate.ideasFor !== "off";
-  const chips = parent ? log.foods.filter((f) => !f.reacted && [...f.food].length <= PLAN_FOOD_MAX && !(strict && pointsAt({ food: f.food }, log))).slice(0, SHEET_CHIPS).map((f) => f.food) : [];
+  // While the switch is on for anyone, nor one whose Log it is not one tap (`heldBack`), nor, under 12 months, one whose name may hold
+  // an allergen that is not in her log, a first taste the three days could not hold (`noChip`): the ideas' rules, for her own foods too.
+  const chips = parent ? log.foods.filter((f) => !f.reacted && [...f.food].length <= PLAN_FOOD_MAX && !(strict && noChip(f.food, log, baby))).slice(0, SHEET_CHIPS).map((f) => f.food) : [];
 
   return (
     <div className="flex flex-col gap-4">

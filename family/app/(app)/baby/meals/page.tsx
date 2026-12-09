@@ -11,8 +11,9 @@ import { MealDoors } from "@/components/MealDoors";
 import { dayNav } from "@/lib/day-nav";
 import { reactionFor, reactionWord, type FoodLog } from "@/lib/food/log";
 import { nextPlanned, PLAN_DAYS, plannedWords, prefill, readPlan } from "@/lib/food/plan";
-import { held, holdsNew, pointsAt } from "@/lib/food/guide";
+import { held, heldBack, holdsNew, reactionOn, underOne } from "@/lib/food/guide";
 import { recipeById } from "@/lib/food/recipes";
+import { ageInDays } from "@/lib/stage";
 
 export const dynamic = "force-dynamic";
 
@@ -59,11 +60,15 @@ export default async function MealsPage({ searchParams }: { searchParams: Promis
   const next = nav.isToday && mealType ? nextPlanned(plan, today, dayMeals) : null;
   // Her whole log, only for Log it: what one tap may write, and whether a reaction is on record for the food.
   const log = next && canAdd ? await readMealLog(gate) : null;
-  const onRecord = next && log ? reactionFor(log, next.food) : null;
+  // While the switch is on for anyone, also a reaction that rules out a meal planned before it (lib/food/guide.ts `reactionOn`).
+  const strict = gate.ideasFor !== "off";
+  const onRecord = next && log ? (strict ? reactionOn(next, log) : reactionFor(log, next.food)) : null;
   // The idea it came from: Log it fills in its allergen, and never saves a held one in one tap. Nor, while the
-  // switch is on for anyone, any meal a reaction on record points at (lib/food/guide.ts `pointsAt`).
+  // switch is on for anyone, any meal a reaction on record points at, one with an allergen while a reaction cannot be placed, or one the
+  // guide's "Not yet" list rules out (lib/food/guide.ts `heldBack`);
+  // that list is read under 12 months, also before 24 weeks and with no birth date (`underOne`).
   const recipe = next && gate.ideaRows ? recipeById(next.recipe) : null;
-  const holdIt = (!!recipe && held(recipe, log ?? UNREAD, holdsNew(log ?? UNREAD, summary.subject.profile?.allergies))) || (!!next && !!log && gate.ideasFor !== "off" && pointsAt(next, log));
+  const holdIt = (!!recipe && held(recipe, log ?? UNREAD, holdsNew(log ?? UNREAD, summary.subject.profile?.allergies))) || (!!next && !!log && strict && heldBack(next, log, underOne(ageInDays(summary.subject.birth_date, now, tz))));
 
   return (
     <div className="flex flex-col gap-4">

@@ -23,7 +23,7 @@ export type WeekRow = PlanRow & { fact: PlanFact | null };
 export type WeekDay = { date: string; rows: WeekRow[] };
 
 /** One idea offered in the day's sheet: what a tap stores (lib/food/guide.ts `mealOfRecipe`). */
-export type IdeaChip = { id: string; title: string; allergen: string | null };
+export type IdeaChip = { id: string; title: string; allergen: string | null; /** Only for a first taste of an allergen: the days it is not offered on, too close to another first taste (lib/food/guide.ts `gapDays`). */ notOn?: string[] };
 /**
  * What a parent is handed where the ideas are on (docs/HEALTH_CLAIMS.md; off unless MEAL_IDEAS
  * is set): a few ideas for the day's sheet, and meals proposed for the week's empty rows
@@ -132,7 +132,8 @@ export function MealPlanWeek({
     if (refused) refusal.current?.scrollIntoView({ block: "center" });
   }, [refused]);
   // The day's sheet: which row it was opened from, and whether it now adds a meal to that day.
-  const [open, setOpen] = useState<{ date: string; row: number; adding: boolean } | null>(null);
+  // `ideas`: the idea chips on offer as the sheet opened, kept in place while it is open (`ideaChips`).
+  const [open, setOpen] = useState<{ date: string; row: number; adding: boolean; ideas: IdeaChip[] } | null>(null);
   const [typed, setTyped] = useState("");
   // "Fill the week": the proposals are on screen, waiting for "Use these".
   const [filling, setFilling] = useState(false);
@@ -253,7 +254,8 @@ export function MealPlanWeek({
     startRefresh(() => router.refresh());
   }
 
-  const save = (day: WeekDay, row: number, meal: PlanMeal | null) => store({ [day.date]: withMeal(day, row, meal) }, { [day.date]: rowMeals(day) }, DAY_CHANGED);
+  // `week`: a first taste of an allergen was placed by the days around it, so the whole week is checked, as for "Use these".
+  const save = (day: WeekDay, row: number, meal: PlanMeal | null, week = false) => store({ [day.date]: withMeal(day, row, meal) }, week ? Object.fromEntries(days.map((d) => [d.date, rowMeals(d)])) : { [day.date]: rowMeals(day) }, week ? WEEK_CHANGED : DAY_CHANGED);
 
   // "Fill the week": the proposals that still have an empty row to go to, as the week stands on
   // this phone, and the days they would save.
@@ -280,11 +282,21 @@ export function MealPlanWeek({
     void store(next, Object.fromEntries(days.map((d) => [d.date, rowMeals(d)])), WEEK_CHANGED);
   };
 
+  // A first taste of an allergen (`notOn`) is offered only on a day the three-day gap allows, and only while the week on screen is the one the server worked that out from.
+  const offered = (c: IdeaChip, date: string) => !c.notOn || (Object.keys(changes).length === 0 && !c.notOn.includes(date));
+
   const openSheet = (day: WeekDay, row: number) => {
     const food = day.rows[row]?.meal?.food ?? "";
     // A food typed by hand is in the box, to be fixed there; one of the chips is the chip that is pressed.
     setTyped(food && !chips.some((c) => foodKey(c) === foodKey(food)) ? food : "");
-    setOpen({ date: day.date, row, adding: false });
+    setOpen({ date: day.date, row, adding: false, ideas: (ideas?.chips ?? []).filter((c) => offered(c, day.date)) });
+    // First-taste chips are placed by her log, which another phone may have added a first taste to
+    // since this page was made: the page is read again as the sheet opens, as for "Fill the week",
+    // and those chips wait for it, dimmed in their place (`ideaChips`). With no signal nothing is asked, and a save would be refused.
+    if (parent && (ideas?.chips ?? []).some((c) => c.notOn) && !(typeof navigator !== "undefined" && navigator.onLine === false)) {
+      catching.current = true;
+      startRefresh(() => router.refresh());
+    }
   };
 
   // With one meal a day the row leads with the day; with more, the day is a small label over its rows.
@@ -423,6 +435,12 @@ export function MealPlanWeek({
   const current = open && !open.adding ? (sheetDay?.rows[open.row]?.meal ?? null) : null;
   const sheetRow = open ? sheetDay?.rows[open.row] : undefined;
   const close = () => setOpen(null);
+  // The chips drawn are those on offer as the sheet opened, in their places: nothing arrives or moves under a finger.
+  // A first taste waits, dimmed, while the page is read again (`openSheet`); a chip the new reading no longer offers stays dimmed.
+  const ideaChips = (open?.ideas ?? []).map((c) => {
+    const now = (ideas?.chips ?? []).find((x) => x.id === c.id);
+    return { ...c, off: !now || (!!now.notOn && refreshing) || !offered(now, open?.date ?? "") };
+  });
 
   return (
     <>
@@ -446,14 +464,14 @@ export function MealPlanWeek({
               })}
             </div>
           )}
-          {ideas && ideas.chips.length > 0 && (
+          {ideaChips.length > 0 && (
             <div className="flex flex-col gap-2">
               <h2 className="section-title px-0">Ideas</h2>
               <div className="flex flex-wrap gap-2" role="group" aria-label="Ideas">
-                {ideas.chips.map((c) => {
+                {ideaChips.map((c) => {
                   const pressed = current?.recipe === c.id;
                   return (
-                    <button key={c.id} type="button" className="chip" aria-pressed={pressed} onClick={() => (pressed ? close() : void save(sheetDay, open.adding ? sheetDay.rows.length : open.row, { food: c.title, recipe: c.id, ...(c.allergen ? { allergen: c.allergen } : {}) }))}>
+                    <button key={c.id} type="button" className="chip" aria-pressed={pressed} disabled={c.off} onClick={() => (pressed ? close() : void save(sheetDay, open.adding ? sheetDay.rows.length : open.row, { food: c.title, recipe: c.id, ...(c.allergen ? { allergen: c.allergen } : {}) }, !!c.notOn))}>
                       <span className="min-w-0 truncate">{c.title}</span>
                     </button>
                   );

@@ -3,7 +3,7 @@ import { ideasOf, mealsGate, readMealLog } from "@/lib/server/meals";
 import { PageHeader } from "@/components/PageHeader";
 import { PlanIdea } from "@/components/PlanIdea";
 import { ideaDays, planRows, readPlan, type IdeaDay } from "@/lib/food/plan";
-import { ALLERGEN_FIRST, carrierLogged, held, holdsNew, IDEA_HELD, IDEA_WAITS, mealOfRecipe, SERVE_WARM, STAY, TEXTURE } from "@/lib/food/guide";
+import { ALLERGEN_FIRST, allergenIn, carrierLogged, gapDays, GUIDE_READER, held, holdsNew, IDEA_GAP, IDEA_HELD, IDEA_WAITS, mealOfRecipe, SERVE_WARM, STAY, TEXTURE } from "@/lib/food/guide";
 import { ageInDays } from "@/lib/stage";
 
 export const dynamic = "force-dynamic";
@@ -14,8 +14,10 @@ export const dynamic = "force-dynamic";
  * "This week's plan", and from a planned row. The question: how do I make this?
  *
  * Its allergen, if it holds one, is a pill under the title; then what is needed, the steps,
- * and how it is served at her age. An idea whose allergen is not in her log yet says how a
- * first time goes. A parent plans it from here, onto one of the plan's seven days; an idea
+ * and how it is served at her age, with the line that no paediatrician has read it yet. An
+ * idea whose allergen is not in her log yet says how a first time goes. A parent plans it from
+ * here, onto one of the plan's seven days (a first taste only onto a day three days from any
+ * other first taste, logged or planned: lib/food/guide.ts `gapDays`); an idea
  * that is held (lib/food/guide.ts `held`: a reaction or an allergy on record) says so and has
  * no button, and neither has one that would bring a first allergen with a food that is not
  * in her log either (`carrierLogged`).
@@ -37,14 +39,17 @@ export default async function IdeaPage({ params }: { params: Promise<{ id: strin
   const log = await readMealLog(gate);
   // Without her log nothing is known of what is on record: the idea is read, not planned from here, and nothing is said of a reaction.
   const isHeld = !!log && held(recipe, log, holdsNew(log, summary.subject.profile?.allergies));
-  const firstTime = !!recipe.allergen && !!log && log.complete && !log.allergens.some((a) => a.allergen.toLowerCase() === recipe.allergen?.toLowerCase());
+  const firstTime = !!recipe.allergen && !!log && log.complete && !allergenIn(log, recipe.allergen);
   // A first allergen with another food that is not in her log either: that food goes first, on its own.
   const waits = !!log && !isHeld && !carrierLogged(recipe, log);
 
   // The plan's seven days, for a parent: which already hold this idea, and which are full.
   const idea = mealOfRecipe(recipe);
   const perDay = planRows(ageInDays(summary.subject.birth_date, now, tz));
-  const days: IdeaDay[] = parent && log && !isHeld && !waits ? ideaDays(readPlan(summary.subject.settings, today, { recipeRows: true }), today, perDay, stage.toddler, idea) : [];
+  const plan = readPlan(summary.subject.settings, today, { recipeRows: true });
+  const days: IdeaDay[] = parent && log && !isHeld && !waits ? ideaDays(plan, today, perDay, stage.toddler, idea) : [];
+  // A first taste of an allergen: the days too close to another one are listed and cannot be tapped.
+  const first = log && recipe.allergen && !allergenIn(log, recipe.allergen) ? { wait: gapDays(recipe, log, plan, today, tz), why: IDEA_GAP } : undefined;
 
   return (
     <div className="flex flex-col gap-4">
@@ -72,7 +77,11 @@ export default async function IdeaPage({ params }: { params: Promise<{ id: strin
           ))}
         </ol>
       </section>
-      <p className="px-1">{[recipe.asIs ? null : TEXTURE[band], recipe.cold ? null : SERVE_WARM, STAY].filter(Boolean).join(" ")}</p>
+      {/* One block: how it is served, and under it that no paediatrician has read the idea yet. */}
+      <p className="px-1">
+        {[recipe.asIs ? null : TEXTURE[band], recipe.cold ? null : SERVE_WARM, STAY].filter(Boolean).join(" ")}
+        <span className="muted block text-sm">{GUIDE_READER}</span>
+      </p>
       {!log ? (
         <p className="muted px-1">Could not read the meals. Try again in a moment.</p>
       ) : isHeld ? (
@@ -82,7 +91,7 @@ export default async function IdeaPage({ params }: { params: Promise<{ id: strin
       ) : (
         <>
           {firstTime && <p className="notice">{ALLERGEN_FIRST}</p>}
-          {parent && <PlanIdea subjectId={summary.subject.id} meal={idea} today={today} days={days} perDay={perDay} toddler={stage.toddler} />}
+          {parent && <PlanIdea subjectId={summary.subject.id} meal={idea} today={today} days={days} perDay={perDay} toddler={stage.toddler} first={first} />}
         </>
       )}
     </div>
