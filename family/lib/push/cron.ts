@@ -24,6 +24,7 @@ import { draftPlan } from "@/lib/plan/draft";
 import { memberClient, serviceClient } from "@/lib/server/member";
 import { childName, childPronouns } from "@/lib/names";
 import { notifyMember, plain } from "./send";
+import { headsUpFor, headsUpNotice, headsUpOn } from "@/lib/stretch-heads-up";
 
 /**
  * The scheduled jobs. Each member with a phone switched on is visited with a
@@ -241,9 +242,11 @@ export async function runDaily(): Promise<CronReport> {
       }
 
       // 2c. The child's monthly birthday: the month's story, written now and pushed to everyone who sees the log.
+      // The child's summary, read once for 2c and 2d, and only when one of them needs it.
+      let sumRead: Promise<HomeSummary | RpcError | null> | null = null;
+      const summaryOnce = () => (sumRead ??= Promise.resolve(client.rpc("home_summary")).then(({ data }) => data as HomeSummary | RpcError | null));
       if (can(me, "assistant", "view") && can(me, "lana", "view")) {
-        const { data: sumData } = await client.rpc("home_summary");
-        const sum = sumData as HomeSummary | RpcError | null;
+        const sum = await summaryOnce();
         const birth = sum?.ok ? sum.subject.birth_date : null;
         const m = birth ? birthdayMonth(birth, today) : null;
         if (m) {
@@ -259,6 +262,19 @@ export async function runDaily(): Promise<CronReport> {
             log.push(`story ${m} ${r.sent ? "sent" : r.skipped}`);
             r.sent ? (report.sent += 1) : (report.skipped += 1);
           } else log.push(`story: ${st.message}`);
+        }
+      }
+
+      // 2d. What to Expect, step 1: a parent hears a few days ahead of a tough stretch, once
+      // per child and stretch (lib/stretch-heads-up.ts; off unless STRETCH_HEADS_UP is set).
+      if (me.member.role_id === "admin" && can(me, "lana", "view") && headsUpOn(process.env, !!me.platform)) {
+        const sum = await summaryOnce();
+        const birth = sum?.ok ? sum.subject.birth_date : null;
+        const h = sum?.ok && birth ? headsUpFor(ageDaysOf(birth, today)) : null;
+        if (h && sum?.ok) {
+          const r = await notifyMember(service, t.member_id, headsUpNotice(h, sum.subject.id, sum.subject.name));
+          log.push(`stretch ${h.band.fromWeek} ${r.sent ? "sent" : r.skipped}`);
+          r.sent ? (report.sent += 1) : (report.skipped += 1);
         }
       }
 

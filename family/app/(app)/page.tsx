@@ -48,6 +48,7 @@ import type { SwitchRow } from "@/components/ChildSwitch";
 import { defaultMilk } from "@/lib/milk-take";
 import { dayFacts, dayOffer, dayPlan, readDay } from "@/lib/day";
 import { homeSummary } from "@/lib/server/child";
+import { headsUpFor, headsUpOn, whenWords } from "@/lib/stretch-heads-up";
 
 export const dynamic = "force-dynamic";
 
@@ -215,6 +216,9 @@ export default async function HomePage() {
   // Effort, counted (DESIGN.md): on a monthly birthday and the two days after, one line that
   // leads to "Since {Name} was born". It reads nothing new: the birth date and today.
   const effortMonths = summary && summary.ok && !me.preview && isFirst ? effortMonth(summary.subject.birth_date, today) : null;
+  // What to Expect, step 1: a tough stretch of the weeks calendar begins in the next few days.
+  // A parent's, the same words as the morning push; it reads nothing new: the age already here.
+  const stretch = parent && headsUpOn(process.env, !!me.platform) ? headsUpFor(age) : null;
   // The question, on her own Home, until she answers it: only where there is another parent to
   // tell, in the daytime, and only once a real night of hers would give a line to show her.
   // Her answer comes back null again when a new parent joins: a yes was to the names she saw.
@@ -324,7 +328,7 @@ export default async function HomePage() {
   // queue is shown and counted, the other is neither (Home A, 6 December). A red tip leads, a
   // yellow one waits behind the due line.
   const gapSaid = feedIsDue && !!tip?.gap;
-  const known = [vaccine?.overdue, !!tip, mamaAway && !!milkOk && plan.milkNotices, feedIsDue, checks > 0, !!offer, vaccine && !vaccine.overdue, fridgeLow, sitter, !!keep, !!morning, !!ask, effortMonths != null, !!otherLine].filter(Boolean).length - (gapSaid ? 1 : 0);
+  const known = [vaccine?.overdue, !!tip, mamaAway && !!milkOk && plan.milkNotices, feedIsDue, checks > 0, !!offer, vaccine && !vaccine.overdue, fridgeLow, sitter, !!keep, !!morning, !!ask, effortMonths != null, !!otherLine, !!stretch].filter(Boolean).length - (gapSaid ? 1 : 0);
 
   // The Now slot's candidates, in rule 3's order. The slot shows the first that renders
   // anything (.now-queue); "More" beside it lists them all in a sheet (NowMore).
@@ -378,6 +382,19 @@ export default async function HomePage() {
       )}
     </div>,
     across?.line && !across.line.overdue ? <div key="other-due">{otherLine}</div> : null,
+    // A heads-up: it asks for nothing today, so it waits behind what does, and ahead of the offers.
+    stretch ? (
+      <div key="stretch">
+        <Link prefetch={false} href={`/baby/weeks?stretch=${stretch.band.fromWeek}`} className="notice flex items-center gap-2 no-underline">
+          <Icon name="calendar" size={20} />
+          <span className="min-w-0 flex-1">
+            <span className="block truncate font-semibold">{stretch.band.title}</span>
+            <span className="muted block text-sm">Begins {whenWords(stretch.inDays)}</span>
+          </span>
+          <Icon name="forward" size={18} />
+        </Link>
+      </div>
+    ) : null,
     offer && !offer.early ? <div key="offer">{offerNotice}</div> : null,
     <div key="n10">
       {milkOk && fridgeLow && (
