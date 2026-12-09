@@ -221,14 +221,15 @@ export function Trends({ stats, today, birthDate, subjectId, chart, range: asked
       node: changed ? (
         <Chart
           title={`Diapers: ${n1(Math.round(per("diapers") * 10) / 10)} a day`}
-          subtitle="Dirty darker, wet lighter."
+          subtitle="Dirty darker (with both), wet lighter."
           days={days}
-          max={Math.max(8, ...days.map((d) => d.diapers_wet + d.diapers_dirty))}
+          max={Math.max(8, ...days.map((d) => d.diapers))}
           ticks={[2, 4, 6, 8, 10]}
           fmt={(v) => `${v}`}
           series={[
             { key: "diapers_dirty", color: "var(--diaper-fg)", label: "dirty" },
-            { key: "diapers_wet", color: "var(--diaper)", stroke: "var(--diaper-fg)", label: "wet" },
+            // A "Both" is in the dirty bar once; the wet bar is the rest, so the stack is the day's diapers.
+            { key: "diapers_wet", color: "var(--diaper)", stroke: "var(--diaper-fg)", label: "wet", value: (d) => Math.max(0, d.diapers - d.diapers_dirty) },
           ]}
         />
       ) : (
