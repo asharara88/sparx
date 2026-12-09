@@ -76,6 +76,32 @@ function segments(b: Uint8Array): { list: Segment[]; end: number } | null {
   return null;
 }
 
+/**
+ * The blocks before the picture itself, as far as the bytes given go. Unlike segments() this
+ * does not need the whole file: the caller may hand over only the file's first part (the
+ * camera's notes sit at the front), and a block cut off by that is simply not listed.
+ */
+function headerBlocks(b: Uint8Array): Segment[] {
+  const list: Segment[] = [];
+  if (b.length < 4 || b[0] !== 0xff || b[1] !== SOI) return list;
+  let i = 2;
+  while (i + 3 < b.length && b[i] === 0xff) {
+    while (i + 1 < b.length && b[i + 1] === 0xff) i++;
+    const marker = b[i + 1];
+    if (marker === EOI || marker === SOS) break;
+    if ((marker >= 0xd0 && marker <= 0xd7) || marker === 0x01) {
+      i += 2;
+      continue;
+    }
+    if (i + 3 >= b.length) break;
+    const len = (b[i + 2] << 8) | b[i + 3];
+    if (len < 2 || i + 2 + len > b.length) break;
+    list.push({ marker, start: i, end: i + 2 + len });
+    i += 2 + len;
+  }
+  return list;
+}
+
 function ascii(b: Uint8Array, at: number, text: string): boolean {
   for (let k = 0; k < text.length; k++) if (b[at + k] !== text.charCodeAt(k)) return false;
   return true;
@@ -156,9 +182,7 @@ export function stripJpeg(bytes: Uint8Array): Uint8Array | null {
  * when the file is not a JPEG or says nothing usable.
  */
 export function exifTakenAt(bytes: Uint8Array): { wall: string; offset: string | null } | null {
-  const s = segments(bytes);
-  if (!s) return null;
-  for (const g of s.list) {
+  for (const g of headerBlocks(bytes)) {
     if (g.marker !== APP1 || !ascii(bytes, g.start + 4, "Exif\0\0")) continue;
     const t = bytes.subarray(g.start + 10, g.end);
     if (t.length < 8) return null;

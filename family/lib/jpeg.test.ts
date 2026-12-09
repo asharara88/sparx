@@ -133,6 +133,13 @@ test("a photo says when it was taken, with the camera's offset when it wrote one
   assert.deepEqual(exifTakenAt(withExif(exifWithTime("2026:11:30 23:59:59", "-05:00", true))), { wall: "2026-11-30T23:59:59", offset: "-05:00" }, "little-endian, as most phones write it");
 });
 
+test("the time is read from the file's first part alone (a big photo is not read whole)", async () => {
+  const { exifTakenAt } = await import("./jpeg.ts");
+  const whole = withExif(exifWithTime("2026:12:01 14:05:09", "+04:00"));
+  // Cut inside the picture data, as a 256 kB slice of a 3 MB photo is.
+  assert.deepEqual(exifTakenAt(whole.subarray(0, whole.length - 3)), { wall: "2026-12-01T14:05:09", offset: "+04:00" });
+});
+
 test("a photo that says nothing usable gives no time", async () => {
   const { exifTakenAt } = await import("./jpeg.ts");
   assert.equal(exifTakenAt(plain()), null, "no EXIF at all");

@@ -262,17 +262,19 @@ export function LanaNow({
     if (r.status === "error") throw new Error(r.message);
     if (r.status === "queued") queuedRef.current = true;
     logged.current.push(r.status === "saved" ? r.id : null);
-    // The sheet's photo goes with the first entry it logs; the save never waits for the upload.
-    const shot = photoRef.current;
-    if (shot) {
-      photoRef.current = null;
-      setPhoto(null);
-      void queuePhoto(supabaseBrowser(), { file: shot, entryId: r.status === "saved" ? r.id : null, clientId }).catch((e: unknown) => {
-        afterRef.current = e instanceof Error ? e.message : "The photo could not be added.";
-        setMsg((m) => (m ? `${m} ${afterRef.current}` : afterRef.current));
-      });
-    }
+    sendPhoto(r.status === "saved" ? r.id : null, clientId);
     return r;
+  }
+  /** The sheet's photo goes with the first entry the sheet logs or ends; the save never waits for the upload. */
+  function sendPhoto(entryId: string | null, clientId: string | null) {
+    const shot = photoRef.current;
+    if (!shot) return;
+    photoRef.current = null;
+    setPhoto(null);
+    void queuePhoto(supabaseBrowser(), { file: shot, entryId, clientId }).catch((e: unknown) => {
+      afterRef.current = e instanceof Error ? e.message : "The photo could not be added.";
+      setMsg((m) => (m ? `${m} ${afterRef.current}` : afterRef.current));
+    });
   }
   async function end(entry: OngoingEntry) {
     if (Date.parse(whenIso) < Date.parse(entry.occurred_at)) {
@@ -282,6 +284,8 @@ export function LanaNow({
     const r = await endOrQueue(supabaseBrowser(), entry.id, whenIso);
     if (r.status === "error") throw new Error(r.message);
     if (r.status === "queued") queuedRef.current = true;
+    // A photo chosen in the running feed's sheet belongs to that feed.
+    sendPhoto(entry.id, null);
     return r;
   }
   async function run(label: string, fn: () => Promise<unknown>, sayTime = true, undoable = true) {

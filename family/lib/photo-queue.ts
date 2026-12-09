@@ -218,8 +218,9 @@ async function flushOnce(supabase: SupabaseClient): Promise<{ sent: number; drop
     if (step.step === "drop") {
       refuse(step.message);
       out.dropped += 1;
-      // The files went up but no row holds them: take them down again (best effort; the daily job has no list of them).
-      void supabase.storage.from(BUCKET).remove([path, thumb]).catch(() => undefined);
+      // The files may be up with no row holding them. A member cannot delete from storage, so the
+      // database lists them and the daily job erases them (best effort: a miss leaves two small files).
+      void Promise.resolve(supabase.rpc("entry_photo_discard", { p_path: path, p_thumb_path: p.thumb ? thumb : null }).setHeader(HOME_HEADER, p.home)).catch(() => undefined);
     } else {
       out.sent += 1;
       // The screen under the member may show the entry: tell it a photo has arrived (OfflineFlusher refreshes the page).

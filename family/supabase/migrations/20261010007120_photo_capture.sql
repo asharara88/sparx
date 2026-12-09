@@ -8,7 +8,8 @@
 --    Asking twice with the same file adds it once: the phone may retry freely. The files
 --    must be in the home's own entries folder.
 -- 3. The files to erase: a removed row's small picture goes with its photo.
--- 4. care_entries_list carries each entry's photos, so the day's list shows them without a
+-- 4. entry_photo_discard: files that went up and no row took are listed for erasing.
+-- 5. care_entries_list carries each entry's photos, so the day's list shows them without a
 --    call of its own.
 --
 -- No new table and no new policy: a photo row is read, added and removed under the policies
@@ -57,6 +58,8 @@ begin
      or (p_thumb_path is not null and (left(p_thumb_path, length(v_prefix)) <> v_prefix or position('..' in p_thumb_path) > 0)) then
     return jsonb_build_object('ok', false, 'error', 'bad_input', 'message', 'That photo is not in this home''s folder.');
   end if;
+  -- Two tabs sending the same waiting photo at once: the second waits here, then finds the first's row.
+  perform pg_advisory_xact_lock(hashtextextended('entry_photo:' || p_path, 0));
   -- The same file on the same entry: already added (a retry from the phone).
   select id into v_id from public.attachments where path = p_path and entity_table = 'care_entries' and entity_id = v_entry.id and deleted_at is null;
   if v_id is not null then return jsonb_build_object('ok', true, 'id', v_id, 'entry_id', v_entry.id, 'again', true); end if;
@@ -93,6 +96,12 @@ $$;
 alter function private.photo_file_free(uuid, text, uuid) owner to app_rls;
 revoke execute on function private.photo_file_free(uuid, text, uuid) from public, anon;
 
+-- The functions below ask whether a file is already listed, so their owner must be able to
+-- read the list (7100 let it add only, and a list it cannot read looks empty).
+grant select on public.photo_removals to app_rls;
+drop policy if exists photo_removals_app_read on public.photo_removals;
+create policy photo_removals_app_read on public.photo_removals for select to app_rls using (true);
+
 create or replace function private.photo_removed() returns trigger
 language plpgsql security definer set search_path = public as $$
 declare v_path text;
@@ -109,6 +118,35 @@ begin
 end $$;
 alter function private.photo_removed() owner to app_rls;
 revoke execute on function private.photo_removed() from public, anon;
+
+-- A photo the phone sent whose row was then refused (its entry was removed meanwhile, the entry
+-- is full, the phone gave up after a week): the files are up and nothing holds them. The phone
+-- cannot take a file down itself (storage lets no member delete), so it names them here and the
+-- daily job erases them, as it does a removed row's. Only files in this home's own log-photo
+-- folder that nothing uses are listed.
+create or replace function public.entry_photo_discard(p_path text, p_thumb_path text default null) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare
+  v_home uuid := private.current_household_id();
+  v_path text;
+  v_n int := 0;
+begin
+  if v_home is null or public.current_member_id() is null or not public.has_permission('photos', 'add') then
+    return jsonb_build_object('ok', false, 'error', 'not_allowed', 'message', 'You are not allowed to do that.');
+  end if;
+  foreach v_path in array array[p_path, p_thumb_path] loop
+    if v_path is not null and v_path like 'home-' || v_home::text || '/entries/%'
+       and private.photo_file_free(v_home, v_path, null)
+       and not exists (select 1 from public.photo_removals r where r.path = v_path and r.done_at is null) then
+      insert into public.photo_removals (household_id, path) values (v_home, v_path);
+      v_n := v_n + 1;
+    end if;
+  end loop;
+  return jsonb_build_object('ok', true, 'listed', v_n);
+end $$;
+alter function public.entry_photo_discard(text, text) owner to app_rls;
+revoke execute on function public.entry_photo_discard(text, text) from public, anon;
+grant execute on function public.entry_photo_discard(text, text) to authenticated, service_role;
 
 -- ---------------------------------------------------------------------------
 -- The day's list carries its photos

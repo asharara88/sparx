@@ -5206,6 +5206,32 @@ insert into public.attachments (household_id, module_id, entity_table, entity_id
 update public.attachments set deleted_at = now() where path = :'cdir' || 'own.jpg';
 select pg_temp.assert((select count(*) from public.photo_removals where path = :'cdir' || 'own.jpg') = 1 and (select count(*) from public.photo_removals where path = :'cdir' || 'future.jpg') = 0,
   'a small picture that is another row''s photo is not erased with the row that borrowed it');
+-- Files that went up and no row took (migration 7120, entry_photo_discard): listed for erasing, once, and only this home's unused log photos.
+select pg_temp.assert(not has_function_privilege('anon', 'public.entry_photo_discard(text, text)', 'execute') and not has_function_privilege('public', 'public.entry_photo_discard(text, text)', 'execute'), 'nobody signed out can list a file for erasing');
+select count(*) as c_removals2 from public.photo_removals \gset
+select pg_temp.act_as(:wafa); select set_config('fam.m.member', '', true);
+set local role authenticated;
+select pg_temp.assert(((public.entry_photo_discard(:'cdir' || 'orphan.jpg', :'cdir' || 'orphan.t.jpg'))->>'listed')::int = 2, 'Wafa''s two files that no row took are listed');
+select pg_temp.assert(((public.entry_photo_discard(:'cdir' || 'orphan.jpg', :'cdir' || 'orphan.t.jpg'))->>'listed')::int = 0, 'asked again: nothing more');
+select pg_temp.assert(((public.entry_photo_discard(:'cdir' || 'future.jpg', :'cdir' || 'n1.jpg'))->>'listed')::int = 0, 'a file a photo row still uses is not listed');
+select pg_temp.assert(((public.entry_photo_discard(:'chome' || 'members/mido.jpg', :'chome' || 'chat/a.jpg'))->>'listed')::int = 0
+  and ((public.entry_photo_discard('home-' || :'khan_home_c' || '/entries/theirs.jpg', :'cdir' || '../members/mido.jpg'))->>'listed')::int = 0, 'nor a member''s picture, a chat photo, another home''s file, or a path that climbs out');
+reset role;
+select pg_temp.act_as(:haitham); select set_config('fam.m.member', '', true);
+set local role authenticated;
+select pg_temp.assert(coalesce(((public.entry_photo_discard(:'cdir' || 'his.jpg'))->>'listed')::int, 0) = 0, 'another home''s parent lists none of our files');
+reset role;
+update public.members set is_active = false where id = :wafa;
+select pg_temp.act_as(:wafa); select set_config('fam.m.member', '', true);
+set local role authenticated;
+select pg_temp.assert((public.entry_photo_discard(:'cdir' || 'gone.jpg'))->>'ok' = 'false', 'Wafa, taken out of the home, lists nothing');
+reset role;
+update public.members set is_active = true where id = :wafa;
+set local role anon;
+select pg_temp.assert(pg_temp.fails($q$select public.entry_photo_discard('x')$q$), 'signed out: no');
+reset role;
+select pg_temp.assert((select count(*) from public.photo_removals) = :c_removals2 + 2 and (select count(*) from public.photo_removals where path in (:'cdir' || 'orphan.jpg', :'cdir' || 'orphan.t.jpg') and done_at is null) = 2,
+  'two files listed in all, both Wafa''s own');
 rollback;
 
 
