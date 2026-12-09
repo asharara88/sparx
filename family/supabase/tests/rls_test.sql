@@ -1085,6 +1085,21 @@ select pg_temp.assert((public.care_entry_log(:lana, 'lana.diaper', now() - inter
 select pg_temp.assert(pg_temp.entry_refused(:lana, '{"kind":"Wet"}', repeat('n', 1201)), 'a note past 1200 characters is refused');
 select pg_temp.assert(pg_temp.entry_refused(:lana, jsonb_build_object('kind', 'Wet', 'x', repeat('p', 8200)), null), 'a payload past 8 KB is refused');
 reset role;
+-- A new entry is held whoever writes it: medicine_give runs as its owner and logs the dose and note it is given.
+create function pg_temp.sql_refused(p_sql text) returns boolean language plpgsql as $f$
+begin
+  execute p_sql;
+  return false;
+exception when check_violation then return true;
+end $f$;
+select pg_temp.act_as(:mido);
+set role authenticated;
+create temp table med7150 as select ((public.medicine_save(null, :lana, 'Limit syrup', 6, '2.5 ml', null))->>'id')::uuid as id;
+select pg_temp.assert(pg_temp.sql_refused(format('select public.medicine_give(%L, null, now(), %L, true)', (select id from med7150), repeat('n', 1300)))
+  and pg_temp.sql_refused(format('select public.medicine_give(%L, %L, now(), null, true)', (select id from med7150), repeat('d', 9000))),
+  'a dose given with a note past 1200 characters, or a dose past 8 KB, is refused though medicine_give runs as its owner');
+select pg_temp.assert((public.medicine_remove((select id from med7150)))->>'ok' = 'true', 'the test medicine goes');
+reset role;
 select pg_temp.assert((select char_length(note) = 1000 from public.care_entries where client_id = 'aaaaaaaa-0000-4000-8000-000000007150'), 'the long note is whole');
 -- The system's own additions are never refused: a note past the limit, as the timer cap's line would make it.
 update public.care_entries set note = repeat('n', 1200) || ' Timer left on; end set to 12 h.', payload = payload || '{"checked": true}'

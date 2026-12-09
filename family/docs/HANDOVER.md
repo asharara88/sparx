@@ -502,8 +502,9 @@ Open:
 - **A home too big to back up (narrowed).** `care_entries.note` had no length limit, so one
   account could make its own home slow or too large for the nightly backup (a probe stored
   2 MB notes as an ordinary new account). Since migration 7150 (9 December) the database refuses a
-  signed-in person's write that makes a note longer than 1200 characters or a payload longer
-  than 8 KB (a trigger, so the system's own additions, such as the timer cap's line, never fail),
+  new entry with a note past 1200 characters or a payload past 8 KB, whoever writes it, and a
+  signed-in person's edit that makes them longer than that (a trigger, so the system's own
+  additions to an entry, such as the timer cap's line, never fail),
   and the app stops a note at 1000 (`NOTE_MAX` in `lib/offline.ts`: the inputs stop there;
   dictation and the helper are cut before sending). Other tables' free text is not limited by it. What else holds: that home may use at most
   45 seconds of the night, fails alone and, once two days old with no finished backup,

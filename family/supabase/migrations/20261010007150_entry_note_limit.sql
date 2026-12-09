@@ -10,15 +10,19 @@
 --
 -- A trigger, not a check constraint: the system adds to entries itself (the 12-hour timer cap
 -- appends "Timer left on; end set to ..." to the note, jobs add timer_ok and checked to the
--- payload), and those writes run in definer functions as their owner. A check would make such a
--- write fail on an entry already at the limit, and the overdue-timer close is one statement for
--- every home. So only the signed-in roles are held, and only when a write makes the note or
--- payload longer than it was: an edit that leaves them as they were, or shortens them, passes.
+-- payload), and a check would make such a write fail on an entry already at the limit; the
+-- overdue-timer close is one statement for every home. So:
+--   - a new entry is held whoever writes it, the definer functions too (medicine_give logs the
+--     dose and note a person gives it, as its owner); nothing the system logs comes near the limit;
+--   - an update is held for the signed-in roles (care_entry_update, the meal merge), and only
+--     when it makes the note or payload longer than it was: an edit that leaves them as they were,
+--     or shortens them, passes. The definer functions that update an entry only add the system's
+--     own small keys or take the timer line away, so they are not held.
 
 create or replace function private.care_entry_limits() returns trigger
 language plpgsql set search_path = public as $$
 begin
-  if current_user not in ('authenticated', 'anon') then
+  if tg_op = 'UPDATE' and current_user not in ('authenticated', 'anon') then
     return new;
   end if;
   if new.note is not null and char_length(new.note) > 1200
