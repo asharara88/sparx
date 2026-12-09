@@ -64,7 +64,7 @@ export function EntryList({ entries, types, timezone, canEdit, canDelete, bare =
                     <Icon name="camera" size={17} />
                   </span>
                   <span className="min-w-0 flex-1">
-                    <span className="block truncate font-semibold">{g.items.length > 1 ? `Photos · ${g.items.length}` : "Photo"}</span>
+                    <span className="block truncate font-semibold">{g.items.length > 1 ? `${g.items.length} photos` : "Photo"}</span>
                     <span className="muted block truncate text-sm">{g.items[0].by_name ?? ""}</span>
                   </span>
                   <span className="h-9 w-9 shrink-0 overflow-hidden rounded-lg bg-[var(--card-2)]">

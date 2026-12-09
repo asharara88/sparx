@@ -100,7 +100,7 @@ export function LogMenu({ subjectId, types, timezone, day, isToday, entries, tod
             <ul className="card mt-3 flex flex-col p-0">
               <li className="row px-4">
                 <button type="button" className="flex w-full items-center gap-3 text-left" onClick={() => setOpen("photos")}>
-                  <span aria-hidden className="icon-disc" style={{ width: 36, height: 36 }}>
+                  <span aria-hidden className="icon-disc tint-notes" style={{ width: 36, height: 36 }}>
                     <Icon name="camera" size={19} />
                   </span>
                   <span className="flex-1 font-semibold">Photos from your phone</span>
@@ -112,7 +112,7 @@ export function LogMenu({ subjectId, types, timezone, day, isToday, entries, tod
         </Sheet>
       )}
       {open === "photos" && (
-        <Sheet title="Past photos" onClose={close}>
+        <Sheet title="Photos from your phone" onClose={close}>
           <PastPhotos subjectId={subjectId} timezone={timezone} onDone={close} />
         </Sheet>
       )}

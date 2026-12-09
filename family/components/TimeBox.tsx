@@ -22,6 +22,7 @@ export function TimeBox({
   yesterday: showYesterday = true,
   autoFocus = false,
   disabled = false,
+  labelClassName = "",
 }: {
   /** Local "YYYY-MM-DDTHH:MM", or null for none yet. */
   value: string | null;
@@ -39,6 +40,8 @@ export function TimeBox({
   yesterday?: boolean;
   autoFocus?: boolean;
   disabled?: boolean;
+  /** Extra classes for the label, e.g. a width that lines it up with a box above it. */
+  labelClassName?: string;
 }) {
   const nowLocal = toLocalInput(new Date().toISOString(), timezone);
   const limit = max ?? nowLocal;
@@ -72,7 +75,7 @@ export function TimeBox({
     <div className="flex flex-col gap-1">
       <div className="flex items-center gap-2">
         <label className="flex min-w-0 flex-1 items-center gap-2">
-          <span className="shrink-0 whitespace-nowrap font-semibold">{label}</span>
+          <span className={`shrink-0 whitespace-nowrap font-semibold ${labelClassName}`}>{label}</span>
           <input
             className="input min-w-0 flex-1 text-center text-lg tabular-nums"
             inputMode="numeric"
