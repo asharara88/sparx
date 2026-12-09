@@ -143,9 +143,17 @@ export function PastPhotos({ subjectId, timezone, onDone }: { subjectId: string;
                   <li key={p.key} className="row flex-col items-stretch px-4">
                     <button type="button" className="flex min-h-[48px] w-full items-center gap-3 text-left" aria-expanded={isOpen} disabled={busy} onClick={() => toggle(p.key)}>
                       {/* eslint-disable-next-line @next/next/no-img-element */}
-                      <img src={p.preview} alt="" className="h-11 w-11 shrink-0 rounded-lg bg-[var(--card-2)] object-cover" />
+                      <img src={p.preview} alt="" className="h-11 w-11 shrink-0 rounded-[var(--radius-sm)] bg-[var(--card-2)] object-cover" />
                       <span className="min-w-0 flex-1 font-semibold">
-                        {at ? <span className="tabular-nums">{p.time}</span> : <span className="text-[var(--warn)]">When was it taken?</span>}
+                        {at ? (
+                          <span className="tabular-nums">{p.time}</span>
+                        ) : (
+                          // Needs a look, said quietly: an amber dot, not a loud line (BRAND.md).
+                          <span className="flex items-center gap-2 font-normal">
+                            <span aria-hidden className="dot dot-warn" />
+                            <span className="muted">No time yet</span>
+                          </span>
+                        )}
                       </span>
                       <Icon name="forward" size={18} className={`muted shrink-0 transition-transform ${isOpen ? "rotate-90" : ""}`} />
                     </button>
@@ -173,8 +181,8 @@ export function PastPhotos({ subjectId, timezone, onDone }: { subjectId: string;
                           disabled={busy}
                           onChange={(local) => set(p.key, { time: local ? local.slice(11, 16) : "", day: p.day || (local ? local.slice(0, 10) : "") })}
                         />
-                        <button type="button" className="min-h-[44px] self-end px-1 font-bold text-[var(--danger)]" disabled={busy} onClick={() => setItems((cur) => cur.filter((x) => x.key !== p.key))}>
-                          Leave this one out
+                        <button type="button" className="muted min-h-[44px] self-end px-1 font-semibold" disabled={busy} onClick={() => setItems((cur) => cur.filter((x) => x.key !== p.key))}>
+                          Leave out
                         </button>
                       </div>
                     )}

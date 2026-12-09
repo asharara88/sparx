@@ -45,17 +45,14 @@ export function MomentSheet({ items, timezone, canEdit, onClose }: { items: Mome
   const shown = items.filter((m) => !gone.has(m.id));
   return (
     <Sheet title={shown.length > 1 ? `${shown.length} photos` : "Photo"} onClose={onClose}>
-      <ul className="flex flex-col gap-4">
+      <ul className="flex flex-col gap-5">
         {shown.map((m) => (
-          <li key={m.id} className="flex flex-col gap-1">
-            <span className="block aspect-[4/3] w-full overflow-hidden rounded-xl bg-[var(--card-2)]">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              {urls.get(m.path) && <img src={urls.get(m.path)} alt={`Photo from ${fmtWhen(m.taken_at, timezone)}`} className="h-full w-full object-contain" />}
-            </span>
+          <li key={m.id} className="flex flex-col gap-1.5">
+            <PhotoFrame src={urls.get(m.path)} alt={`Photo from ${fmtWhen(m.taken_at, timezone)}`} />
             <span className="flex min-h-[44px] items-center gap-2 text-sm">
               <span className="muted flex-1">{[fmtWhen(m.taken_at, timezone), m.by_name].filter(Boolean).join(" · ")}</span>
               {!me.preview && (canEdit || m.by === me.member.id) && (
-                <button type="button" className="min-h-[44px] px-2 font-bold text-[var(--danger)]" disabled={busy} onClick={() => void remove(m.id)}>
+                <button type="button" className={`min-h-[44px] px-2 font-semibold ${armed === m.id ? "text-[var(--danger)]" : "muted"}`} disabled={busy} onClick={() => void remove(m.id)}>
                   {armed === m.id ? "Tap again to delete" : "Delete"}
                 </button>
               )}
@@ -65,5 +62,29 @@ export function MomentSheet({ items, timezone, canEdit, onClose }: { items: Mome
         ))}
       </ul>
     </Sheet>
+  );
+}
+
+/**
+ * One photo at its own shape, framed like a card (BRAND.md: calm, nothing loud). A 4:3 space
+ * holds the place until the picture has loaded, so the sheet does not jump, and stays a quiet
+ * placeholder if it never does (no broken-image mark, no alt text in a sliver).
+ */
+function PhotoFrame({ src, alt }: { src: string | undefined; alt: string }) {
+  const [shown, setShown] = useState<string | null>(null);
+  const ready = !!src && shown === src;
+  return (
+    <span className={`relative block w-full overflow-hidden rounded-[var(--radius)] bg-[var(--card-2)] shadow-[var(--shadow)] ${ready ? "" : "aspect-[4/3]"}`}>
+      {src && (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img
+          src={src}
+          alt={alt}
+          decoding="async"
+          onLoad={() => setShown(src)}
+          className={ready ? "block h-auto max-h-[70vh] w-full object-cover" : "absolute inset-0 h-full w-full object-cover opacity-0"}
+        />
+      )}
+    </span>
   );
 }
