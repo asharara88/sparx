@@ -79,7 +79,8 @@ export default async function StoryPage({ params }: { params: Promise<{ month: s
     if (bottleMl) numbers.push(["From bottles", bottleMl >= 1000 ? `${(bottleMl / 1000).toFixed(1).replace(/\.0$/, "")} l` : `${Math.round(bottleMl)} ml`]);
     if (sleepPerDay) numbers.push(["Sleep a day", hm(sleepPerDay)]);
     if (longest) numbers.push(["Longest stretch", hm(longest)]);
-    const nappies = sum("diapers_wet") + sum("diapers_dirty");
+    // Every diaper once: a "Both" is in the wet and the dirty count alike.
+    const nappies = sum("diapers");
     if (nappies) numbers.push(["Diapers", String(nappies)]);
     if (w1) numbers.push(["Weight", `${w1.weight_kg} kg${w0 && w0.day !== w1.day ? `, from ${w0.weight_kg} kg` : ""}`]);
   }
