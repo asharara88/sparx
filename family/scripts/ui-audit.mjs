@@ -35,7 +35,7 @@ const ALL = [
   "/baby/trends?chart=diapers", "/baby/trends?chart=weight", "/baby/trends?chart=length", "/baby/trends?chart=head", "/baby/trends?chart=firsts",
   "/baby/doctor", "/baby/emergency", "/baby/when-to-call", "/baby/vaccines", "/baby/medicine", "/baby/milestones",
   "/baby/weeks", "/baby/activities", "/baby/story", "/baby/handover", "/calendar", "/notes", "/chat", "/ask",
-  "/ask/memory", "/ask/skills", "/achievements", "/members", "/members/home", "/members/home/codes", "/members/roles", "/members/types",
+  "/ask/memory", "/ask/skills", "/achievements", "/members", "/members/children", "/members/home", "/members/home/codes", "/members/roles", "/members/types",
   "/me", "/me/you", "/me/display", "/me/homes", "/me/homes/new", "/me/install", "/me/notifications", "/me/password", "/me/presence",
 ];
 const routes = process.argv.slice(2).length ? process.argv.slice(2) : ALL;

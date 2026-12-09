@@ -149,6 +149,11 @@ says how) and, if the budget must rise, raise it there with the reason.
 - Model routing for the helper (9 December) is built and off: `ASSISTANT_ROUTING=1` and the
   three tier settings are Mido's to set in Vercel (`family/VERCEL_ENV.md`). Every model call
   takes its model from `family/lib/assistant/model-route.ts`; a unit test fails when one does not.
+- More than one child (December, migration 7099): a home can now hold up to 4 children, added,
+  put away and brought back by parents under Members, "Add a child" (`/members/children`). The
+  one order is `sort, created_at, id`, read only through `me().subjects`; a child row is never
+  added, removed or reordered by table, only through `subject_add`, `subject_archive`,
+  `subject_restore`. With one child nothing changes but that row.
 
 ## How to behave
 

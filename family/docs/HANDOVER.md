@@ -469,6 +469,18 @@ Open:
   number is the family's own (new homes get it from the time zone where certain, else they type
   it). Still shared by every home and editable only from the first: roles and permissions, entry
   types, the UAE vaccine schedule and the helper's skills.
+- **More than one child** (December, migration `…7099`; `docs/DESIGN.md`, "More than one
+  child"). A home holds up to 4 children. Only parents add one (Members, "Add a child",
+  `/members/children`: name, birth date, girl or boy), put one away after typing its name (only
+  with two or more; never the last; not while its timer runs) and bring one back. Nothing is
+  deleted: a put-away child keeps its whole log and its place in the order, and is listed under
+  "Put away:". The database holds every rule (`subject_add`, `subject_archive`,
+  `subject_restore`, `subjects_archived`) and says each refusal in words the screen shows as
+  they are; the table paths are closed, for admins too. The one order is `sort, created_at, id`,
+  read by the app only through `me().subjects`; the first child stays first. With one child no
+  screen, call or word changes but the parents' row on Members. With two or more the child's
+  name at the top switches, the phone remembers per home, and the story, the pushes, the night
+  and the round-number marks stay with the first child. What is left for later: root `LATER.md`.
 - **A home too big to back up (open).** `care_entries.note` has no length limit, so one
   account can make its own home slow or too large for the nightly backup (a probe stored
   2 MB notes as an ordinary new account). What holds it for now: that home may use at most
