@@ -74,6 +74,33 @@ export async function uploadPhoto(file: File, folder: "entries" | "subjects" | "
   return path;
 }
 
+const signed = new Map<string, { url: string; until: number }>();
+
+/**
+ * Short-lived URLs for many photos in one request (a day's list signs all its small pictures
+ * at once), remembered for the page so a list that re-renders asks nothing again. A path
+ * that could not be signed (the file is gone, or not this member's to see) is left out.
+ */
+export async function photoUrls(paths: string[]): Promise<Map<string, string>> {
+  const now = Date.now();
+  const out = new Map<string, string>();
+  const ask: string[] = [];
+  for (const p of new Set(paths)) {
+    const hit = signed.get(p);
+    if (hit && hit.until > now + 60_000) out.set(p, hit.url);
+    else ask.push(p);
+  }
+  if (ask.length) {
+    const { data } = await supabaseBrowser().storage.from(BUCKET).createSignedUrls(ask, 60 * 60);
+    for (const d of (data ?? []) as { path: string | null; signedUrl: string | null; error: string | null }[]) {
+      if (!d.path || !d.signedUrl || d.error) continue;
+      signed.set(d.path, { url: d.signedUrl, until: now + 60 * 60_000 });
+      out.set(d.path, d.signedUrl);
+    }
+  }
+  return out;
+}
+
 /** A short-lived URL to show a private photo. */
 export async function photoUrl(path: string): Promise<string | null> {
   const { data } = await supabaseBrowser().storage.from(BUCKET).createSignedUrl(path, 60 * 60);

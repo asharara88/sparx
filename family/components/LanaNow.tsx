@@ -26,6 +26,8 @@ import { homeRows, readDay } from "@/lib/day";
 import { foodKey, foodOf } from "@/lib/food/log";
 import type { MealRow } from "@/lib/food-day";
 import type { Prefill } from "@/lib/food/plan";
+import { queuePhoto } from "@/lib/photo-queue";
+import { PhotoButton } from "./PhotoButton";
 
 /**
  * What "This week's plan" is handed to draw its rows inside this log (`section="plan"`): the
@@ -130,6 +132,11 @@ export function LanaNow({
   const [milk, setMilk] = useState<string | null>(defaultMilk);
   // "When": now by default; a clock time when the tap comes late. Every tap in a sheet honours it.
   const [when, setWhen] = useState<When>(NOW);
+  // A photo chosen in the open sheet: it goes with the next entry logged there, in the
+  // background (lib/photo-queue.ts), and is dropped when the sheet closes without a save.
+  const [photo, setPhoto] = useState<File | null>(null);
+  const photoRef = useRef<File | null>(null);
+  photoRef.current = photo;
   // The sheet a tile opened (feed, diaper, pump, or a sleep from earlier); closes when the tap saves.
   const [sheet, setSheet] = useState<"feed" | "diaper" | "pump" | "sleep" | "meal" | null>(null);
   // The sheet a refused tap was made in: the sheet covers the notice above the buttons (on Feeds,
@@ -182,6 +189,7 @@ export function LanaNow({
   const canAdd = can(me, "lana", "add");
   const canEdit = can(me, "lana", "edit");
   const canDelete = can(me, "lana", "delete");
+  const canPhoto = canAdd && can(me, "photos", "add") && !me.preview;
   const flags = me.member as unknown as Record<string, boolean>;
   const feedType = types.find((t) => t.key === "feed");
   const sleepType = types.find((t) => t.key === "sleep");
@@ -254,6 +262,16 @@ export function LanaNow({
     if (r.status === "error") throw new Error(r.message);
     if (r.status === "queued") queuedRef.current = true;
     logged.current.push(r.status === "saved" ? r.id : null);
+    // The sheet's photo goes with the first entry it logs; the save never waits for the upload.
+    const shot = photoRef.current;
+    if (shot) {
+      photoRef.current = null;
+      setPhoto(null);
+      void queuePhoto(supabaseBrowser(), { file: shot, entryId: r.status === "saved" ? r.id : null, clientId }).catch((e: unknown) => {
+        afterRef.current = e instanceof Error ? e.message : "The photo could not be added.";
+        setMsg((m) => (m ? `${m} ${afterRef.current}` : afterRef.current));
+      });
+    }
     return r;
   }
   async function end(entry: OngoingEntry) {
@@ -340,11 +358,13 @@ export function LanaNow({
     setClash(null);
     setWhenBad(false);
     setRefusedIn(null);
+    setPhoto(null);
     setSheet(k);
   };
   // Closing a sheet without saving drops a "when" picked inside it, so the next one-tap
   // tile (Asleep) is never quietly backdated.
   const closeSheet = () => {
+    setPhoto(null);
     setWhen(NOW);
     setSheet(null);
     setClash(null);
@@ -689,7 +709,7 @@ export function LanaNow({
       )}
 
       {sheet === "feed" && (
-        <Sheet title={feedName} onClose={closeSheet} when={when} onWhen={setWhen} onWhenValid={(ok) => setWhenBad(!ok)} timezone={timezone} busy={busy}>
+        <Sheet title={feedName} onClose={closeSheet} when={when} onWhen={setWhen} onWhenValid={(ok) => setWhenBad(!ok)} timezone={timezone} busy={busy} photo={canPhoto ? { file: photo, onFile: setPhoto } : null}>
           {breastfeeds && (
             <div className="segmented" role="group" aria-label="Breast or bottle">
               {(["breast", "bottle"] as const).map((t) => (
@@ -773,7 +793,7 @@ export function LanaNow({
         </Sheet>
       )}
       {sheet === "diaper" && (
-        <Sheet title="Diaper" onClose={closeSheet} when={when} onWhen={setWhen} onWhenValid={(ok) => setWhenBad(!ok)} timezone={timezone} busy={busy}>
+        <Sheet title="Diaper" onClose={closeSheet} when={when} onWhen={setWhen} onWhenValid={(ok) => setWhenBad(!ok)} timezone={timezone} busy={busy} photo={canPhoto ? { file: photo, onFile: setPhoto } : null}>
           <div className="grid grid-cols-3 gap-2">
             {(diaperType?.fields.find((f) => f.key === "kind")?.options ?? ["Wet", "Dirty", "Both"]).map((k) => (
               <button key={k} type="button" className="action action-col tint-diaper items-center text-center" disabled={off} onClick={() => run(`Diaper (${k.toLowerCase()}) saved.`, () => start(diaperType, { kind: k }, nowIso))}>
@@ -788,7 +808,7 @@ export function LanaNow({
         </Sheet>
       )}
       {sheet === "meal" && mealType && (
-        <Sheet title="Meal" onClose={closeSheet} when={when} onWhen={setWhen} onWhenValid={(ok) => setWhenBad(!ok)} timezone={timezone} busy={busy}>
+        <Sheet title="Meal" onClose={closeSheet} when={when} onWhen={setWhen} onWhenValid={(ok) => setWhenBad(!ok)} timezone={timezone} busy={busy} photo={canPhoto ? { file: photo, onFile: setPhoto } : null}>
           <MealForm types={mealType} value={meal} onChange={setMeal} disabled={off} chips={foodChips}
             onSave={() =>
               run(`${meal.food.trim()} saved.`, async () => {
@@ -800,7 +820,7 @@ export function LanaNow({
         </Sheet>
       )}
       {sheet === "pump" && pumpType && (
-        <Sheet title="Pump, to the fridge" onClose={closeSheet} when={when} onWhen={setWhen} onWhenValid={(ok) => setWhenBad(!ok)} timezone={timezone} busy={busy}>
+        <Sheet title="Pump, to the fridge" onClose={closeSheet} when={when} onWhen={setWhen} onWhenValid={(ok) => setWhenBad(!ok)} timezone={timezone} busy={busy} photo={canPhoto ? { file: photo, onFile: setPhoto } : null}>
           <div className="grid grid-cols-4 gap-2">
             {[90, 120, 150, 180].map((ml) => (
               <button
@@ -927,10 +947,12 @@ function Refused({ msg }: { msg: string }) {
 
 /** The bottom sheet a row opens: the shared sheet with the "when" chips on top. Defined
  *  at module level so the clock tick does not remount it (and lose a half-picked time). */
-function Sheet({ title, onClose, when, onWhen, onWhenValid, timezone, busy, whenOpen = false, children }: { title: string; onClose: () => void; when: When; onWhen: (w: When) => void; onWhenValid?: (ok: boolean) => void; timezone: string; busy: boolean; whenOpen?: boolean; children: React.ReactNode }) {
+function Sheet({ title, onClose, when, onWhen, onWhenValid, timezone, busy, whenOpen = false, photo = null, children }: { title: string; onClose: () => void; when: When; onWhen: (w: When) => void; onWhenValid?: (ok: boolean) => void; timezone: string; busy: boolean; whenOpen?: boolean; /** The sheet's optional photo (null: this member may not add photos). */ photo?: { file: File | null; onFile: (f: File | null) => void } | null; children: React.ReactNode }) {
   return (
     <BaseSheet title={title} onClose={onClose}>
       <WhenChips value={when} onChange={onWhen} onValid={onWhenValid} timezone={timezone} disabled={busy} defaultOpen={whenOpen} />
+      {/* Optional: one small icon, chosen before the tap that logs. Never a step. */}
+      {photo && <PhotoButton file={photo.file} onFile={photo.onFile} timezone={timezone} disabled={busy} onOwnTime={(iso) => onWhen({ kind: "at", local: toLocalInput(iso, timezone) })} />}
       {children}
     </BaseSheet>
   );

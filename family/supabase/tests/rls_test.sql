@@ -5110,5 +5110,98 @@ select pg_temp.assert((select count(*) from public.attachments where id = :'p_ou
   and (select count(*) from public.photo_removals) = :removals_mid, 'our photo, our consent and the list of files are as they were');
 rollback;
 
-\echo 'All Step 1 to 6 database checks passed (view-as, adoptions, finishing, perf, chat, vaccines, end_if, milk, parity, smart care, coach, skills, week, helper skills, entry checks, memory, sprouty, timers, preview guards, signed out, end once, many homes, definer scope, home ops, homes per account, home on screen, invite links, helper cards, diaper, family words, milk past its time, after the first birthday, the child''s facts, the answer follows the member, the family''s day, the meal plan, before others join, more children, photo privacy).'
+-- ===========================================================================
+-- Photos, step 2: capture (migration 7110). Everything here is rolled back.
+-- ===========================================================================
+begin;
+select 'home-' || id || '/entries/' as cdir, 'home-' || id || '/' as chome from public.household where name = 'Our home' \gset
+\set khan_home_c '00000000-0000-4000-8000-00000000b000'
+\set cid_late '00000000-0000-4000-8000-0000000c0001'
+\set cid_now '00000000-0000-4000-8000-0000000c0002'
+select pg_temp.assert(not has_function_privilege('anon', 'public.entry_photo_add(uuid, uuid, text, text, timestamptz, text)', 'execute')
+  and not has_function_privilege('public', 'public.entry_photo_add(uuid, uuid, text, text, timestamptz, text)', 'execute'), 'nobody signed out can add a log photo');
+update public.attachments set deleted_at = now() where entity_table = 'care_entries' and deleted_at is null;
+select count(*) as c_removals from public.photo_removals \gset
+
+select pg_temp.act_as(:wafa); select set_config('fam.m.member', '', true);
+set local role authenticated;
+-- The photo arrives before its entry (both were waiting on the phone): not yet, and nothing is kept.
+select pg_temp.assert((public.entry_photo_add(null, :'cid_late', :'cdir' || 'late.jpg', :'cdir' || 'late.t.jpg'))->>'error' = 'not_yet', 'a photo for an entry that has not arrived is told "not yet"');
+select (public.care_entry_log(:lana, 'lana.note', now(), null, '{}', 'Late', :'cid_late'))->>'id' as c1 \gset
+select (public.entry_photo_add(null, :'cid_late', :'cdir' || 'late.jpg', :'cdir' || 'late.t.jpg', now() - interval '2 hours'))->>'id' as ph1 \gset
+select pg_temp.assert(:'ph1' is not null, 'once the entry is there, the same call adds it, by the entry''s client id');
+select pg_temp.assert((public.entry_photo_add(null, :'cid_late', :'cdir' || 'late.jpg', :'cdir' || 'late.t.jpg'))->>'again' = 'true'
+  and (public.entry_photo_add(:'c1', null, :'cdir' || 'late.jpg', null))->>'id' = :'ph1', 'asked again (a retry), by client id or by id: the same row');
+select (public.care_entry_log(:lana, 'lana.feed', now(), null, '{"method":"Bottle","amount_ml":60}', null, :'cid_now'))->>'id' as c2 \gset
+select pg_temp.assert((public.entry_photo_add(:'c2', null, :'cdir' || 'future.jpg', null, now() + interval '3 days'))->>'ok' = 'true', 'a photo by the entry''s id, with a time from a wrong clock');
+-- What is refused.
+select pg_temp.assert((public.entry_photo_add(null, null, :'cdir' || 'x.jpg'))->>'error' = 'bad_input', 'no entry named: refused');
+select pg_temp.assert((public.entry_photo_add(:'c2', null, 'home-' || :'khan_home_c' || '/entries/theirs.jpg'))->>'error' = 'bad_input', 'a file in another home''s folder: refused');
+select pg_temp.assert((public.entry_photo_add(:'c2', null, :'chome' || 'members/mido.jpg'))->>'error' = 'bad_input' and (public.entry_photo_add(:'c2', null, :'chome' || 'chat/a.jpg'))->>'error' = 'bad_input',
+  'a member''s picture or a chat photo: refused');
+select pg_temp.assert((public.entry_photo_add(:'c2', null, :'cdir' || '../members/mido.jpg'))->>'error' = 'bad_input' and (public.entry_photo_add(:'c2', null, 'entries/old.jpg'))->>'error' = 'bad_input'
+  and (public.entry_photo_add(:'c2', null, null))->>'error' = 'bad_input', 'a path that climbs out, an old-style path, no path: refused');
+select pg_temp.assert((public.entry_photo_add(:'c2', null, :'cdir' || 'ok.jpg', 'home-' || :'khan_home_c' || '/entries/t.jpg'))->>'error' = 'bad_input'
+  and (public.entry_photo_add(:'c2', null, :'cdir' || 'same.jpg', :'cdir' || 'same.jpg'))->>'error' = 'bad_input', 'a small picture elsewhere, or the same file twice: refused');
+select pg_temp.assert((public.entry_photo_add(:'c2', null, :'cdir' || 'late.jpg'))->>'error' = 'bad_input' and (public.entry_photo_add(:'c2', null, :'cdir' || 'late.t.jpg'))->>'error' = 'bad_input'
+  and (public.entry_photo_add(:'c2', null, :'cdir' || 'mine.jpg', :'cdir' || 'late.jpg'))->>'error' = 'bad_input', 'a file another entry''s photo already uses, as photo or as small picture: refused');
+select pg_temp.assert((public.entry_photo_add('00000000-0000-4000-8000-0000000c00ff', null, :'cdir' || 'x.jpg'))->>'error' = 'not_found', 'an entry that is not there: not found');
+reset role;
+select pg_temp.assert((select count(*) from public.attachments where entity_table = 'care_entries' and deleted_at is null) = 2, 'two photo rows, no more');
+select pg_temp.assert((select thumb_path = :'cdir' || 'late.t.jpg' and taken_at < now() - interval '1 hour' and created_by = :wafa from public.attachments where id = :'ph1'), 'the row keeps the small picture, when it was taken, and who added it');
+select pg_temp.assert((select taken_at <= now() from public.attachments where path = :'cdir' || 'future.jpg'), 'a time in the future is brought back to now');
+
+-- The day's list carries the photos; an entry without one has no such key.
+select pg_temp.act_as(:mido); select set_config('fam.m.member', '', true);
+set local role authenticated;
+select public.care_entries_list(:lana, now() - interval '1 day', now() + interval '1 hour') as c_list \gset
+select pg_temp.assert((select e->'photos'->0->>'thumb' = :'cdir' || 'late.t.jpg' and e->'photos'->0->>'path' = :'cdir' || 'late.jpg' and e->'photos'->0->>'id' = :'ph1' and jsonb_array_length(e->'photos') = 1
+    from jsonb_array_elements((:'c_list')::jsonb->'entries') e where e->>'id' = :'c1'), 'the list shows the entry''s photo with its small picture');
+select pg_temp.assert((select jsonb_array_length(e->'photos') = 1 and not (e->'photos'->0 ? 'thumb') from jsonb_array_elements((:'c_list')::jsonb->'entries') e where e->>'id' = :'c2'), 'a photo with no small picture has none named');
+select pg_temp.assert((select count(*) > 0 and bool_and(not (e ? 'photos')) from jsonb_array_elements((:'c_list')::jsonb->'entries') e where e->>'id' not in (:'c1', :'c2')), 'and entries without a photo carry no photos key');
+-- Up to six on one entry.
+select pg_temp.assert((select bool_and((public.entry_photo_add(:'c2', null, :'cdir' || 'n' || g || '.jpg'))->>'ok' = 'true') from generate_series(1, 5) g), 'five more on the bottle');
+select pg_temp.assert((public.entry_photo_add(:'c2', null, :'cdir' || 'n7.jpg'))->>'error' = 'too_many', 'the seventh is refused');
+reset role;
+
+-- Who may not: no view of the child, another home, someone taken out of the home, nobody signed in.
+select pg_temp.act_as(:lilly); select set_config('fam.m.member', '', true);
+set local role authenticated;
+select pg_temp.assert((public.entry_photo_add(:'c1', null, :'cdir' || 'lilly.jpg'))->>'ok' = 'false', 'Lilly (no view of the child yet) cannot add a photo to the entry');
+reset role;
+select pg_temp.act_as(:haitham); select set_config('fam.m.member', '', true);
+set local role authenticated;
+select pg_temp.assert((public.entry_photo_add(:'c1', null, 'home-' || :'khan_home_c' || '/entries/h.jpg'))->>'error' = 'not_found'
+  and (public.entry_photo_add(null, :'cid_late', 'home-' || :'khan_home_c' || '/entries/h.jpg'))->>'error' = 'not_yet', 'another home''s parent: our entry is not there for him, by id or by client id');
+select pg_temp.assert((select count(*) = 0 from jsonb_array_elements(coalesce((public.care_entries_list(:lana, now() - interval '1 day', now() + interval '1 hour'))->'entries', '[]'::jsonb))), 'and our list, photos and all, is not his to read');
+reset role;
+update public.members set is_active = false where id = :wafa;
+select pg_temp.act_as(:wafa); select set_config('fam.m.member', '', true);
+set local role authenticated;
+select pg_temp.assert((public.entry_photo_add(:'c1', null, :'cdir' || 'after.jpg'))->>'ok' = 'false' and (public.entry_photo_add(null, :'cid_late', :'cdir' || 'after.jpg'))->>'ok' = 'false',
+  'Wafa, taken out of the home, can add no photo, even to her own entry');
+select pg_temp.assert((public.care_entries_list(:lana, now() - interval '1 day', now() + interval '1 hour'))->>'ok' = 'false', 'nor read the list that carries them');
+reset role;
+update public.members set is_active = true where id = :wafa;
+set local role anon;
+select pg_temp.assert(pg_temp.fails($q$select public.entry_photo_add(null, '00000000-0000-4000-8000-0000000c0001', 'x')$q$), 'signed out: no');
+reset role;
+select pg_temp.assert((select count(*) from public.attachments where entity_table = 'care_entries' and deleted_at is null) = 7, 'seven photo rows in all: none of the refused ones');
+
+-- Removing: the small picture is erased with its photo; a file another row still shows is left.
+select pg_temp.act_as(:mido); select set_config('fam.m.member', '', true);
+set local role authenticated;
+select pg_temp.assert((public.attachment_remove(:'ph1'))->>'ok' = 'true', 'Mido removes the first photo');
+reset role;
+select pg_temp.assert((select count(*) from public.photo_removals where path in (:'cdir' || 'late.jpg', :'cdir' || 'late.t.jpg') and done_at is null) = 2
+  and (select count(*) from public.photo_removals) = :c_removals + 2, 'its file and its small picture are both listed for erasing, once each');
+-- A row written around the function, whose small picture is another row's photo: removing it leaves that photo alone.
+insert into public.attachments (household_id, module_id, entity_table, entity_id, path, thumb_path, created_by)
+  select household_id, 'lana', 'care_entries', :'c1', :'cdir' || 'own.jpg', :'cdir' || 'future.jpg', :wafa from public.members where id = :wafa;
+update public.attachments set deleted_at = now() where path = :'cdir' || 'own.jpg';
+select pg_temp.assert((select count(*) from public.photo_removals where path = :'cdir' || 'own.jpg') = 1 and (select count(*) from public.photo_removals where path = :'cdir' || 'future.jpg') = 0,
+  'a small picture that is another row''s photo is not erased with the row that borrowed it');
+rollback;
+
+\echo 'All Step 1 to 6 database checks passed (view-as, adoptions, finishing, perf, chat, vaccines, end_if, milk, parity, smart care, coach, skills, week, helper skills, entry checks, memory, sprouty, timers, preview guards, signed out, end once, many homes, definer scope, home ops, homes per account, home on screen, invite links, helper cards, diaper, family words, milk past its time, after the first birthday, the child''s facts, the answer follows the member, the family''s day, the meal plan, before others join, more children, photo privacy, photo capture).'
 select count(*) as audit_rows, sum(case when allowed then 0 else 1 end) as denied from public.audit_log;

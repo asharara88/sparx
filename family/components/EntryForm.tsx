@@ -6,9 +6,9 @@ import { fromLocalInput, toLocalInput } from "@/lib/time";
 import { supabaseBrowser } from "@/lib/supabase/client";
 import { newClientId, sendOrQueue } from "@/lib/offline";
 import { useMe } from "@/lib/me-context";
-import { CANNOT_READ, uploadPhoto } from "@/lib/photos";
-import { PhotoPicker } from "./PhotoPicker";
-import { PhotoGate } from "./PhotoConsent";
+import { CANNOT_READ } from "@/lib/photos";
+import { NOT_KEPT, queuePhoto } from "@/lib/photo-queue";
+import { PhotoButton } from "./PhotoButton";
 import { Attachments } from "./Attachments";
 import { PageHeader } from "@/components/PageHeader";
 import { WhenChips } from "./WhenChips";
@@ -98,8 +98,9 @@ export function EntryForm(props: {
     setMsg(null);
     const supabase = supabaseBrowser();
     if (mode === "create") {
+      const clientId = newClientId();
       const r = await sendOrQueue(supabase, {
-        client_id: newClientId(),
+        client_id: clientId,
         subject_id: subject.id,
         type_id: t.id,
         occurred_at: occurredIso,
@@ -111,23 +112,19 @@ export function EntryForm(props: {
         setBusy(false);
         return setMsg(r.message);
       }
-      // The entry is saved either way; a photo that did not go with it is said on this
-      // screen (leaving straight away would hide the message), and Done then goes home.
+      // The entry is saved (or kept on the phone) first, always. Its photo is then kept on the
+      // phone and sent in the background (lib/photo-queue.ts): Save never waits for an upload,
+      // and with no signal the photo follows its entry later. Only a photo the phone could not
+      // redraw or keep is said here (leaving straight away would hide the message).
       let photoMsg: string | null = null;
-      if (photo && r.status === "saved") {
+      if (photo) {
         try {
-          const path = await uploadPhoto(photo, "entries");
-          const { data, error } = await supabase.rpc("attachment_add", { p_module: subject.module_id, p_table: "care_entries", p_entity_id: r.id, p_path: path, p_caption: null, p_ocr_text: photoText || null });
-          const res = data as { ok?: boolean; message?: string } | null;
-          if (error || !res?.ok) photoMsg = `Saved, but the photo was not added${res?.message ? `: ${res.message}` : "."} Open the entry to try again.`;
+          await queuePhoto(supabase, { file: photo, entryId: r.status === "saved" ? r.id : null, clientId, ocrText: photoText || null });
         } catch (e) {
-          // A photo the phone could not redraw is never sent as it is (lib/photos.ts): say that, not "did not upload".
-          photoMsg = e instanceof Error && e.message === CANNOT_READ ? `Saved, without the photo. ${CANNOT_READ}` : "Saved, but the photo did not upload. Open the entry to add it again.";
+          const why = e instanceof Error ? e.message : "";
+          photoMsg = why === CANNOT_READ ? `Saved, without the photo. ${CANNOT_READ}` : why === NOT_KEPT ? NOT_KEPT : "Saved, but the photo could not be added. Open the entry to add it again.";
         }
-      } else if (photo && r.status === "queued") {
-        photoMsg = "Saved on this phone; the photo can be added once you are back online.";
       }
-      setBusy(false);
       if (photoMsg) {
         setMsg(photoMsg);
         setSavedAway(true);
@@ -314,13 +311,8 @@ export function EntryForm(props: {
 
       <fieldset className="card flex flex-col p-0" disabled={readOnly}>
         {mode === "create" && (
-          <div className="row flex-col px-4" role="group" aria-label="Photo">
-            <span className="font-semibold">
-              Photo <span className="muted font-normal">(optional)</span>
-            </span>
-            <PhotoGate label="Take a photo" disabled={busy}>
-              <PhotoPicker file={photo} onFile={setPhoto} withText onText={setPhotoText} disabled={busy} />
-            </PhotoGate>
+          <div className="row flex-col items-stretch px-4">
+            <PhotoButton file={photo} onFile={setPhoto} timezone={tz} disabled={busy} withText onText={setPhotoText} onOwnTime={(iso) => setWhen({ kind: "at", local: toLocalInput(iso, tz) })} />
             {photoText && <p className="muted max-h-24 overflow-auto whitespace-pre-wrap text-sm">{photoText}</p>}
           </div>
         )}
