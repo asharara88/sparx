@@ -701,6 +701,10 @@ are one place, as Feeds and Sleep are.
   On both, from the second letter typed, up to three foods logged before that match it show
   as chips under the box ("zucc": "Zucchini"), so a food is saved under the name it already
   has. Her foods are read once, on the first letter (`meal_foods`), never when the sheet opens.
+  Under "How much", "How it went" (Ate it, Ate some, Refused; migration 7140) is one row of
+  three chips, none picked by default; "Any reaction" and "Tummy after" (Tummy fine, Gas,
+  Tummy ache, Constipation, Loose stool) share the last row as two menus. The sheet grew by
+  that one row (672 to 724 px at 390, 720 to 777 at 320).
 - **{Name}'s foods** (`/baby/meals/foods`) is what her log holds, as facts: the word is
   always "logged", never "tried" or "had", and no line says what to do about a food.
   Reactions, only if there are any: each a row ("Rash after egg" over "Mon 30 Nov") that
@@ -713,7 +717,12 @@ are one place, as Feeds and Sleep are.
   parent, an opened food also has "Same as another food…": pick one, and one button ("Call it
   Zucchini", "Call all 3 Zucchini") gives every meal of this food that name
   (`meal_food_merge`; a parent only, nothing else of a meal changes); the last line then adds
-  "open it to say which food it is". The
+  "open it to say which food it is". A food whose newest meal she refused wears the pill
+  "refused" in place of "a taste"; opened, the row says how often ("refused twice") and her
+  tummy after it ("tummy: gas twice") before the last day. A refusal and a tummy answer are
+  facts, never a hold (HEALTH_CLAIMS.md, rules 1 and 2). The doctor's printout has a "Meals"
+  part: only the meals in the range she refused or that have a reaction or a tummy answer, one
+  line each ("Tue 8 Dec 07:40 · Banana · refused"). The
   last line, muted, says what a log cannot know: "From what was logged. A food typed another
   way counts as another." (past the newest 1,000 meals it starts "From the last 1,000
   meals."). Nothing logged: "No meals logged yet." and, for someone who may add, a plain

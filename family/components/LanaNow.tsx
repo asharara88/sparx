@@ -156,7 +156,7 @@ export function LanaNow({
     openNow.current = sheet;
   }, [sheet]);
   // The Meal sheet: what was eaten, how much, and whether it was new or held an allergen.
-  const [meal, setMeal] = useState<{ food: string; amount: string | null; isNew: boolean; allergen: string; reaction: string }>({ food: "", amount: null, isNew: false, allergen: "None", reaction: "None" });
+  const [meal, setMeal] = useState<MealValue>({ food: "", amount: null, went: null, isNew: false, allergen: "None", reaction: "None", tummy: "None" });
   // The time last used for an entry from earlier: the next sheet opened within a minute
   // starts on it (a bottle and a nappy from the same moment). One-tap tiles never use it.
   const lastEarlier = useRef<{ when: When; at: number } | null>(null);
@@ -499,7 +499,7 @@ export function LanaNow({
   }
   // The meal sheet, opened filled in. An allergen its menu cannot show is not filled in: nothing is saved unseen.
   const openMeal = (v: { food: string; isNew: boolean; allergen: string }) => {
-    setMeal({ food: v.food, amount: null, isNew: v.isNew, allergen: mealType?.fields.find((f) => f.key === "allergen")?.options?.includes(v.allergen) ? v.allergen : "None", reaction: "None" });
+    setMeal({ food: v.food, amount: null, isNew: v.isNew, allergen: mealType?.fields.find((f) => f.key === "allergen")?.options?.includes(v.allergen) ? v.allergen : "None", reaction: "None", went: null, tummy: "None" });
     openSheet("meal");
   };
   // Log it (`planned`): one tap writes the food as planned, the allergen as it was last logged with
@@ -860,8 +860,8 @@ export function LanaNow({
           <MealForm types={mealType} value={meal} onChange={setMeal} disabled={off} chips={foodChips} childName={kidName} subjectId={subject.id}
             onSave={() =>
               run(`${meal.food.trim()} saved.`, async () => {
-                await start(mealType, { food: meal.food.trim(), ...(meal.amount ? { amount: meal.amount } : {}), new_food: meal.isNew ? "Yes" : "No", allergen: meal.allergen, reaction: meal.reaction }, nowIso);
-                setMeal({ food: "", amount: null, isNew: false, allergen: "None", reaction: "None" });
+                await start(mealType, { food: meal.food.trim(), ...(meal.amount ? { amount: meal.amount } : {}), new_food: meal.isNew ? "Yes" : "No", allergen: meal.allergen, reaction: meal.reaction, ...(meal.went ? { went: meal.went } : {}), ...(mealType.fields.some((f) => f.key === "tummy") ? { tummy: meal.tummy } : {}) }, nowIso);
+                setMeal({ food: "", amount: null, went: null, isNew: false, allergen: "None", reaction: "None", tummy: "None" });
               })
             } />
           {refusal && <Refused msg={refusal} />}
@@ -1007,7 +1007,8 @@ function Sheet({ title, onClose, when, onWhen, onWhenValid, timezone, busy, when
 }
 
 /** The Meal sheet's form: food first (the keyboard opens on it), then one tap per detail. */
-type MealValue = { food: string; amount: string | null; isNew: boolean; allergen: string; reaction: string };
+/** `went` and `tummy` are migration 7140's "How it went" and "Tummy after"; the form shows each only where the Meal type has it. */
+type MealValue = { food: string; amount: string | null; went: string | null; isNew: boolean; allergen: string; reaction: string; tummy: string };
 /** A food logged this week, offered in the Meal sheet on Meals: a tap fills it in. */
 type FoodChip = { food: string; allergen: string };
 function MealForm({ types, value, onChange, onSave, disabled, chips, childName = null, subjectId }: { types: EntryType; value: MealValue; onChange: (v: MealValue) => void; onSave: () => void; disabled: boolean; chips: FoodChip[]; /** Two or more children only. */ childName?: string | null; subjectId: string }) {
@@ -1025,6 +1026,7 @@ function MealForm({ types, value, onChange, onSave, disabled, chips, childName =
   const matches = known ? foodMatches(value.food, known) : [];
   const opts = (k: string, dflt: string[]) => (types.fields.find((f) => f.key === k)?.options as string[] | undefined) ?? dflt;
   const set = (p: Partial<MealValue>) => onChange({ ...value, ...p });
+  const has = (k: string) => types.fields.some((f) => f.key === k);
   return (
     <form className="flex flex-col gap-3" onSubmit={(e) => { e.preventDefault(); if (value.food.trim()) onSave(); }}>
       {/* Meals only. A chip fills the food and, since the allergen is on this form, the allergen last logged with it. With chips the box does not take focus by itself: a repeat needs no keyboard. */}
@@ -1055,22 +1057,48 @@ function MealForm({ types, value, onChange, onSave, disabled, chips, childName =
           </button>
         ))}
       </div>
+      {/* How it went (7140). A refusal is a fact on her foods, never a hold: nothing is kept from her for it. */}
+      {has("went") && (
+        <div className="grid grid-cols-3 gap-2" role="group" aria-label="How it went">
+          {opts("went", []).map((w) => (
+            <button key={w} type="button" className="chip" aria-pressed={value.went === w} disabled={disabled} onClick={() => set({ went: value.went === w ? null : w })}>
+              {w}
+            </button>
+          ))}
+        </div>
+      )}
       <div className="grid grid-cols-2 gap-2">
         <button type="button" className="chip" aria-pressed={value.isNew} disabled={disabled} onClick={() => set({ isNew: !value.isNew })}>
           First time
         </button>
-        <select className="input" value={value.allergen} aria-label="Allergen in it" disabled={disabled} onChange={(e) => set({ allergen: e.target.value })}>
+        <select className="input input-half" value={value.allergen} aria-label="Allergen in it" disabled={disabled} onChange={(e) => set({ allergen: e.target.value })}>
           {opts("allergen", ["None"]).map((a) => (
             <option key={a} value={a}>{a === "None" ? "No allergen" : a}</option>
           ))}
         </select>
       </div>
-      {/* Always shown: a reaction to a familiar food matters as much as to a new one. */}
-      <select className="input" value={value.reaction} aria-label="Any reaction" disabled={disabled} onChange={(e) => set({ reaction: e.target.value })}>
-        {opts("reaction", ["None"]).map((r) => (
-          <option key={r} value={r}>{r === "None" ? "No reaction" : `Reaction: ${r.toLowerCase()}`}</option>
-        ))}
-      </select>
+      {/* Always shown: a reaction to a familiar food matters as much as to a new one. With "Tummy after" (7140) the two share a row,
+          each answer as it is ("Rash", "Gas"), the first saying what the menu is; the tummy is not a reaction and holds nothing back. */}
+      {has("tummy") ? (
+        <div className="grid grid-cols-2 gap-2">
+          <select className="input input-half" value={value.reaction} aria-label="Any reaction" disabled={disabled} onChange={(e) => set({ reaction: e.target.value })}>
+            {opts("reaction", ["None"]).map((r) => (
+              <option key={r} value={r}>{r === "None" ? "No reaction" : r}</option>
+            ))}
+          </select>
+          <select className="input input-half" value={value.tummy} aria-label="Tummy after" disabled={disabled} onChange={(e) => set({ tummy: e.target.value })}>
+            {opts("tummy", ["None"]).map((t) => (
+              <option key={t} value={t}>{t === "None" ? "Tummy fine" : t}</option>
+            ))}
+          </select>
+        </div>
+      ) : (
+        <select className="input" value={value.reaction} aria-label="Any reaction" disabled={disabled} onChange={(e) => set({ reaction: e.target.value })}>
+          {opts("reaction", ["None"]).map((r) => (
+            <option key={r} value={r}>{r === "None" ? "No reaction" : `Reaction: ${r.toLowerCase()}`}</option>
+          ))}
+        </select>
+      )}
       <button type="submit" className="btn btn-primary btn-lg" disabled={disabled || !value.food.trim()}>
         {saveFor("Save the meal", childName)}
       </button>

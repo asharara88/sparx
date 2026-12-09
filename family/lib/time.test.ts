@@ -69,6 +69,8 @@ test("a meal reads plainly: no 'No' or 'None', the new food and an allergen name
   const { describePayload } = await import("./time.ts");
   assert.equal(describePayload({ food: "Avocado", amount: "A few spoons", new_food: "No", allergen: "None", reaction: "None" }), "Avocado · A few spoons");
   assert.equal(describePayload({ food: "Egg", new_food: "Yes", allergen: "Egg", reaction: "Rash" }), "Egg · first time · allergen: egg · reaction: rash");
+  assert.equal(describePayload({ food: "Peas", went: "Refused", amount: "A taste", tummy: "None" }), "Peas · Refused · A taste", "a tummy of None says nothing");
+  assert.equal(describePayload({ food: "Peas", went: "Ate it", reaction: "None", tummy: "Loose stool" }), "Peas · Ate it · tummy: loose stool");
 });
 
 test("dayRange runs midnight to midnight, also on a clock-change day", () => {
