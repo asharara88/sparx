@@ -230,7 +230,7 @@ household*); nothing in the code is tied to these people.
 ## 0. Brand
 
 The app is **elnunu** (النونو, "the little one"): the little one's day, in everyone's
-hands. The mark (the Arabic noon as a cradle with the little one above it, on clay), the
+hands. The logo (a sitting teddy bear above the name, cocoa on ivory; `npm run icons` redraws every image of it), the
 colour tokens, the display faces and the voice are described in `docs/BRAND.md`; the
 components are in `components/Brand.tsx`, the files in `public/brand/` and `public/icons/`.
 
@@ -275,7 +275,53 @@ Auth settings in the Supabase dashboard (Authentication → URL configuration):
 - Redirect URLs: `https://elnunu.com/auth/callback`, `https://sparx-tsom.vercel.app/auth/callback`
   and `http://localhost:3000/auth/callback`
 
+And under Authentication → Sign In / Providers → Email: **"Confirm email" ON**, with custom
+SMTP set first (Authentication → Emails → SMTP Settings; Supabase's built-in sender is for
+testing and sends only a few mails an hour). The order is custom SMTP, then "Confirm email"
+ON, then the Google provider, all **before other families join**. Leave Google off until
+then.
+
+Why. Joining a home is by invite link only (migration 7097), but anyone can register an
+address that is not theirs, with a password. While "Confirm email" is off, that account is
+confirmed at once. When the real owner of the address later signs in with Google or an
+e-mail link, Supabase puts her on that same account and the stranger's password still
+works: once she accepts her invite, the stranger is that person in her home.
+
+**ON narrows this. It does not close it.**
+
+- What ON covers. The stranger's account stays unconfirmed, and an unconfirmed account
+  cannot sign in. When the real person signs in with Google, with an e-mail link or through
+  "Forgot password", Supabase removes a password that was set before the address was
+  confirmed. (Google: Supabase's own docs. The e-mail link and "Forgot password": read in
+  the auth server's source on 7 December 2026, not tested on the live project.) This is for
+  accounts made after the switch: one made while it was off is confirmed already and stays
+  so.
+- What ON does not cover (read in the same source, not tested). If a stranger registered
+  the address first and the real person then taps "Create account" with her own password,
+  Supabase keeps the first password, not hers, and sends her a confirmation mail; her tap
+  on it confirms the account with the stranger's password on it. The same if she taps the
+  confirmation mail the stranger's sign-up caused. After either tap the stranger can sign
+  in to her account.
+
+The app does not close this yet. What would: the join page asking anyone who did not type
+her password in that visit to choose one (put to Mido, not built). Until then, tell every
+invited person:
+
+- After joining, set your password once more under More → Password (`/me/password`). That
+  replaces whatever password was on the account and signs every other device out (read,
+  not tested; a device that is already signed in can go on until its sign-in runs out, an
+  hour by default). If it answers that the new password must be different from the old
+  one, the password on the account is already yours and there is nothing more to do (not
+  tested on the live project).
+- Do not tap a confirmation mail you did not ask for.
+- An admin who joined this way also looks once at Members and the Audit screen for a
+  person or an invite link they did not make: the new password does not undo what a
+  stranger did while signed in.
+
 #### Google sign-in
+
+**Not before "Confirm email" is on** (just above, with what ON still leaves open). Leave the
+Google provider off in Supabase until then.
 
 "Continue with Google" on the login and invite screens: one tap, no password. It is
 Google's own button (Google Identity Services) drawn on elnunu.com, so Google's screen
@@ -305,8 +351,10 @@ a session. The Supabase project's address never appears. Three places to set up,
 Fallback: without that variable, or when Google's script cannot load, the button uses
 Supabase's own redirect flow instead. It works the same, but Google's screen then shows
 the Supabase project's address. Until the provider is on in Supabase, either way, the
-button says so and the e-mail ways still work. A Google account joins a home exactly like
-an e-mail one: through an invite link, or by the e-mail an admin listed.
+button says so and the e-mail ways still work. A Google account joins a home through an
+invite link, like any other. Google puts a person on the account that already has their
+address, which is why "Confirm email" comes first: with it on, a password a stranger set on
+that address before it was confirmed is removed when the real person signs in with Google.
 
 ### Set up the household (once per family)
 
@@ -330,9 +378,8 @@ sign-in account keeps that link unless the file says `"relink": true`; a deactiv
 comes back only with `"active": true`; members in the home but not in the file are listed
 and left alone unless `household.deactivate_missing` is true. With `--accounts` the script creates a sign-in account for every member
 with an e-mail and links it; each person then uses "Forgot password" on the sign-in screen to
-choose their first password. Without it, anyone who creates an account with a listed e-mail is
-linked on first sign-in; an e-mail that is not on the list sees "Your e-mail is not on the
-household list yet" and nothing else.
+choose their first password. Without it, each person joins with an invite link from the Members
+screen: since migration 7097 an e-mail on the list links no account by itself.
 
 The child's log keeps the internal module key `lana` (the first household's name, now just
 an id in SQL and permission checks); every screen shows the name from the data.
@@ -426,7 +473,11 @@ row carries its `household_id`, row security keeps each home to itself, and a
 signed-in account that is in no home gets the "Not in a home yet" screen: ask for an
 invite link, or start a home. An admin invites people from the Members screen: add
 the name and role, then *Send an invite link* (any e-mail they sign in with joins
-them as that member; migration 5300), or list their e-mail as before.
+them as that member; migration 5300). That is the only way in: an e-mail on the row
+links nothing (migration 7097). Before other families join, "Confirm email" must be on
+(section 1, Auth settings, which also says what it leaves open and what to tell each
+invited person). One account keeps at most 3 homes it started and starts at most 3 in a
+day; everyone together starts at most 10 in a day.
 Since migration 4300 one account can be in several homes (a grandmother helping two
 families): the Me screen lists them with a switcher and "Create another home", and
 an admin can delete a home from the Members screen by typing its name. The setup
@@ -445,8 +496,9 @@ when two families must never share a database at all:
    household.json --accounts` with that project's values in `.env.local`.
 3. **Auth.** Authentication → URL configuration: Site URL and the `/auth/callback`
    redirect for the address the app will live at. Authentication → Providers → Email:
-   keep "Confirm email" on, or switch sign-ups off and rely on `--accounts`. Google
-   sign-in: the provider setup above, optional.
+   keep "Confirm email" on (custom SMTP first), or switch sign-ups off and rely on
+   `--accounts`. Google sign-in: the provider setup above, optional, and only once
+   "Confirm email" is on.
 4. **Vercel.** New project from the repo, root directory `family`, the variables in
    `VERCEL_ENV.md` (the two public Supabase values at least; the assistant, push and cron
    ones to taste), then a domain if they want one.

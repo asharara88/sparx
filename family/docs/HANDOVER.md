@@ -99,7 +99,7 @@ Done and live:
   feeds, diapers), one alert (the guide's top tip among the candidates) and the log rows.
   Below the rows: sleep today, feeds today, food once she eats, pumping while it goes on.
   `/baby/dashboard` sends to `/#today`; Milk's Pumping row goes there too.
-- Branding as elnunu, plum and ivory, self-hosted fonts, icons and manifest.
+- Branding as elnunu: the teddy bear logo, cocoa and ivory across the app and the landing page since 8 December (`docs/BRAND.md`), self-hosted fonts, icons and manifest.
 - The full Lovable history, 5 June to 20 October, imported as real entries
   (migration `…3200` at the time; the data is in the project and its nightly
   backups, the file is now a stub). The family's earlier playground app can be closed.
@@ -135,8 +135,9 @@ Done and live:
   the wake-up eval checks the record.
 - Google sign-in: "Continue with Google" on the login and invite screens
   (`components/GoogleButton.tsx`, through `/auth/callback` like an e-mail link, so invites
-  and e-mail linking apply). Works once the Google provider is on in Supabase (README,
-  "Auth settings"); until then the button says so.
+  apply). Works once the Google provider is on in Supabase (README,
+  "Auth settings"); until then the button says so. Not to be switched on before
+  "Confirm email" is on (Open, below).
 - Dependencies: a weekly audit workflow at the repo root checks this app and opens
   an issue when something is found; what was upgraded and when is in
   `docs/SECURITY_UPDATES.md` (repo root).
@@ -176,6 +177,38 @@ Done and live:
   day, and the "with ..." switch would move 12 hours of care to someone who was never asked)
   and a weekly recap (a week's count falls in a hard week, and she would see it fall; every
   number the app shows as a reward only ever grows).
+- Before other families join (December, `…7097`): the first home is stored
+  (`private.platform`), not "the oldest by created_at", and signed-in users no longer write
+  `household` directly (`household_save` runs as `app_rls`); an invite never deletes an
+  account that signed in or is in any home; an e-mail on a member row links no account
+  (the auth trigger does nothing, `link_current_user` only reads), and editing a member
+  leaves the stored e-mail as it is; one account keeps at most 3 homes it started
+  (`private.home_makers`) and starts at most 3 in any 24 hours, and everyone together starts
+  at most 10 in any 24 hours (both day limits count `private.home_starts`, which a deleted
+  home does not leave); signed out, only `member_invite_peek` runs, and neither the signed
+  out nor an account in no home writes an audit row; a new function is no longer granted to
+  anon by name, so its own "revoke execute ... from public" is now enough to close it to the
+  signed out; it still needs that line. The helper's handover examples use the home's own
+  names, the assistant eval runs only as members of the first home, and the daily cron runs
+  the backup first and the pushes last (backup, file cleanups, timers, pushes). The backup
+  stops starting new homes after 150 seconds and says how many were left
+  (`lib/backup/budget.ts`), so many homes cannot stop the other jobs. It does the first home
+  first, then one new home never backed up, then the homes that have a backup, longest ago
+  first (so they take turns when not all fit in a night), then the other new homes (only one
+  goes in front, so new homes cannot keep the others out); last come the homes with no
+  finished backup that are more than two days old (tried, and did not finish). Each home lists its own
+  photos in its own turn (its `home-<id>/` folder; the first home also what lies outside
+  any `home-*` folder), so one home's folders cost only that home's turn, and the photo
+  count in the report is the sum over the homes backed up. A home other than the first
+  may use at most 45 seconds: past that it has failed and the next one starts (the first home
+  is the operator's own and is never capped). A home whose
+  backup fails or runs out of time does not stop the others (the job still shows as failed,
+  with its error; a time-out's line names the home). With one home, as on live, there is no
+  cap and nothing changes. On live, once the migration is
+  applied, expect: `private.platform` 1 row ("Our home"); `private.home_makers` 0 rows and
+  `private.home_starts` 0 rows (live's home was made by the setup script, not by Start a
+  new home); `member_invite_peek` the only definer function anon may run; the policy
+  `household_edit` gone.
 - Feeding (30 November): the fourth tab is "Feeding" (it was "Milk"). Two screens that are
   one place: Milk (`/baby/milk`, unchanged) and Meals (`/baby/meals`, new: her meals a day at
   a time, a Log a meal button), with a Milk | Meals switch once the child eats. A home whose
@@ -312,17 +345,67 @@ Open:
   closes one left on since yesterday instead of handing it back.
 - **The assistant eval has never been run** against the deployed app. It costs
   real model calls: `EVAL_URL=… npm run eval:assistant` with `CRON_SECRET` set.
-- **Confirm e-mail.** Since migration `…5700` a member row is linked to an account by
-  e-mail only once that e-mail is confirmed (`auth.users.email_confirmed_at`). On
-  6 November "Confirm email" was still OFF in Supabase Auth: every account is confirmed
-  the moment it is made, so anyone signing up with an address on a member list joins that
-  home. Turning it on closes that; the sign-up form already says "check your e-mail".
-  Invite links (migration 5300) work either way.
-- **Other families.** Anyone can sign up and start a home. The helper is capped per home and
-  per member each day (README, "Spending limit"); the child's emergency number is the
+- **Confirm e-mail: ON before Google, and before other families join. It narrows the hole;
+  it does not close it.** Since migration `…7097` joining a home is by invite link only
+  (migration 5300): no account is linked to a member row by its e-mail. But "Confirm email"
+  was still OFF in Supabase Auth on 6 November, so anyone can register an address that is
+  not theirs, with a password, and the account is confirmed at once. When the real owner of
+  that address later signs in with Google, or with an e-mail link, Supabase puts them on
+  that same account and the stranger's password still works: once they accept their invite,
+  the stranger is that person in their home.
+  - What ON covers. The stranger's account stays unconfirmed, and an unconfirmed account
+    cannot sign in. When the real person signs in with Google, with an e-mail link or
+    through "Forgot password", Supabase removes a password that was set before the address
+    was confirmed. Google is in Supabase's own docs; the other two were read in the auth
+    server's source on 7 December, not tested on the live project. This is for accounts
+    made after the switch: one made while it was off is confirmed already and stays so
+    (look through Authentication → Users once, when switching it on).
+  - What ON does not cover (read in the same source, not tested). If a stranger registered
+    the address first and the real person then taps "Create account" with her own password,
+    Supabase keeps the first password and sends her a confirmation mail, and her tap on it
+    confirms the account with the stranger's password on it. The same if she taps the
+    confirmation mail the stranger's sign-up caused. After either tap the stranger can sign
+    in to her account.
+  - Until the app closes this (the join page asking anyone who did not type her password in
+    that visit to choose one: put to Mido, not built), tell every invited person: after
+    joining, set your password once more under More → Password (`/me/password`), which
+    replaces whatever password was on the account and signs every other device out (read,
+    not tested; a device already signed in can go on until its sign-in runs out, an hour by
+    default); and do not tap a confirmation mail you did not ask for. If it answers that
+    the new password must be different from the old one, the password on the account is
+    already yours and there is nothing more to do (not tested on the live project). An
+    admin who joined this way also looks once at Members and the Audit screen for a person
+    or an invite link they did not make: the new password does not undo what a stranger
+    did while signed in.
+  - The order: custom SMTP (Supabase's built-in sender is for testing, a few mails an
+    hour), then "Confirm email" ON, and only then the Google provider. Leave Google off
+    until then. On 7 December the live project had one Google identity, so the provider has
+    been on: check it. If "Confirm email" is still off, switch Google off, but first check
+    that each admin can sign in with a password (one live account has a Google identity).
+    The sign-up form already says "check your e-mail".
+- **Other families.** Anyone can sign up and start a home (an account keeps at most 3 it
+  started and starts at most 3 in a day; everyone together 10 a day: migration `…7097`).
+  A stranger with several accounts (four are enough) can still use up the day's 10 places,
+  and a family is then told to try tomorrow; no screen shows it. Who used them:
+  `select user_id, count(*) from private.home_starts where made_at > now() - interval '24 hours' group by 1;`
+  To free them:
+  `delete from private.home_starts where user_id = '<that id>' and made_at > now() - interval '24 hours';`
+  and ban the account in Supabase Auth. The real cure is a start code Mido gives to
+  families (put to him, not built). The helper is capped per home and per member each day
+  (README, "Spending limit"); the child's emergency number is the
   family's own (new homes get it from the time zone where certain, else they type it). Still
   shared by every home and editable only from the first: roles and permissions, entry types,
   the UAE vaccine schedule and the helper's skills.
+- **A home too big to back up (open).** `care_entries.note` has no length limit, so one
+  account can make its own home slow or too large for the nightly backup (a probe stored
+  2 MB notes as an ordinary new account). What holds it for now: that home may use at most
+  45 seconds of the night, fails alone and, once two days old with no finished backup,
+  goes last (`lib/backup/budget.ts`). The cap cannot stop work in the middle of one large
+  table (it is checked between tables), and a home that is last can be left every night
+  when the homes before it fill the 150 seconds. A backup that is stopped or fails leaves
+  the files it had written in a partial folder (`home-<id>/run-<stamp>/`, no manifest, no
+  row in `backups`) that nothing removes until the home is deleted. The real cure is a length limit on the
+  note: a migration, not written.
 - **View-as** is read only everywhere since migration `…3600` (the own-row RPCs
   carry `private.read_only_preview()`), a preview token the database stops
   accepting ends the preview instead of looking like a sign-out, and the

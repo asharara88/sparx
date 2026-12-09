@@ -36,7 +36,7 @@ From top to bottom, always in this order:
    the meals (30 November; the tab was "Milk", and was gone where no milk is stored). It opens
    on Milk, or on Meals where the child's day says no milk is stored (`feedingTab` in
    `lib/day.ts`), and both screens light it. Nothing else is fixed to the
-   screen but **the helper's button** (Mido, 12 November): round, plum, above the tab bar on the
+   screen but **the helper's button** (Mido, 12 November): round, dark cocoa, above the tab bar on the
    right, on every screen but Home (its "Tell me" is in the log card), the helper's own screen,
    the family chat and More (its helper rows come first). It opens the helper in a sheet over the
    screen; it steps aside while a sheet is open or the keyboard is up, and moves up clear of a
@@ -173,8 +173,9 @@ does not see):
   them were time zones in a menu nobody had opened. It reads 50.
 - **A tick box or a radio is as tall as the label it sits in**, which is what the finger meets.
   The label must still be 44 px (`min-h-[44px]`): on Display and Entry types it was 24.
-- **The wordmark is a picture of letters**: its small "el" (`.wordmark`, `.wordmark-ar`) is
-  not counted as tiny text. Nothing else is let off: a chart's labels still count.
+- **The wordmark is a picture of letters** (`.wordmark`, `.wordmark-ar`): nothing inside it is
+  counted as tiny text. Since 8 December both names are drawings and hold no text at all.
+  Nothing else is let off: a chart's labels still count.
 
 `AUDIT_CUT=1` also lists the one-line labels that end in "…". It is not a check (a list row's
 detail is cut on purpose); it is the list to compare before and after a change to margins or
@@ -306,7 +307,7 @@ bottom bar as a grid of tiles.
    a bedtime window it is the plain "Awake for", never "if she napped since".
 3. **Today strip**: up to three counts in one white bar, one number over one word (3 naps ›
    · 4 feeds › · 3 diapers). "naps ›" opens the Sleep section and "feeds ›" the Feeds section:
-   they are links and are drawn as links (rose, with the arrow); diapers is plain. Until 24
+   they are links and are drawn as links (cocoa, with the arrow); diapers is plain. Until 24
    November the bar scrolled to the day's cards and the way to the two sections was below the
    first screen. The last of each is on the rows, so the strip gives the day's totals instead.
    When she woke is on the Sleep today card below; what is usual at her age ("of 3–4") is on
@@ -354,7 +355,7 @@ bottom bar as a grid of tiles.
    running feed's line is "Feeding, left": the card above has the running time (6 December;
    it read "Feeding, left · 12 min", the third place the feed was said). The
    button's look says what a tap does (24 November: one solid ▶ used to start sleep at once
-   and open a sheet for a feed): **solid rose ▶** starts the Sleep timer at once, the **dark
+   and open a sheet for a feed): **solid cocoa ▶** starts the Sleep timer at once, the **dark
    ■** stops a running timer at once, a **soft ＋** opens the row's sheet (Feed, Diaper, the
    fourth row). The Sleep row's line says so in words, "Asleep? Tap to start" and "Awake? Tap
    to stop"; someone who may not log reads "Last sleep 15 min" or "since 13:10" there
@@ -1418,16 +1419,23 @@ before → after:
 ### The landing page (`/welcome`)
 
 What someone who is not in a home sees at elnunu.com (signed out, `/` goes there; deeper links
-still go to sign-in). It is the one page that is not a phone screen of the app: it explains,
-so it may scroll and run long, but it keeps the app's voice and tokens. One column on a phone,
-copy beside a phone picture from 840 px. Each feature block is: a tinted label, a title that
-says the benefit, at most two short paragraphs, one real screen. Two buttons only, the same
-two everywhere: "Start your family's home" and "Sign in".
+still go to sign-in). Since 7 December (Mido: "forget the design rules, they're limiting") it is
+exempt from this document and from the app's tokens: it has its own look in
+`app/welcome/welcome.css` (since 8 December the colours of the logo: cocoa, ivory and caramel; its
+own dark variant), scoped under `.welcome` so none of it reaches the app. Only the mark and the
+name are shared. Hero with three phones, a strip of facts, the features as a grid of cards (the
+four small ones swipe sideways on a phone), how it works with the three roles (each card with
+one of the app's line icons: heart, people, clock), what it keeps as
+the baby grows, privacy, and a closing band. Two buttons only, the same two everywhere: "Start
+your family's home" and "Sign in". Motion is CSS only and off under reduced motion;
+`components/Reveal` fades a block in as it scrolls into view.
 
-The pictures are real screens taken in screenshot mode on a made-up family (Mia, Sara, Omar),
-never the live family. Retake them when a screen they show changes: rename the demo family in
-a copy of the database, shift the demo day so it ends mid-afternoon, and match the server and
-browser clocks (`scripts/fake-clock.cjs`, Playwright's `clock.install`).
+The phone pictures are real screens taken in screenshot mode on a made-up family (Mia, Sara,
+Omar), never the live family. Retake them when a screen they show changes: rename the demo
+family in a copy of the database, shift the demo day so it ends mid-afternoon, and match the
+server and browser clocks (`scripts/fake-clock.cjs`, Playwright's `clock.install`). The
+hero's background is drawn in CSS with the bear large and faint behind the phones; the page
+has no generated pictures. The page still adds no health text (`docs/HEALTH_CLAIMS.md`).
 
 ## The parts to build with
 

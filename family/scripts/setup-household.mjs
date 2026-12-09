@@ -159,7 +159,8 @@ if (withAccounts) {
       console.log(`- ${m.display_name}: deactivated, no account made`);
       continue;
     }
-    // The database trigger links a new auth user to the member row by e-mail.
+    // The account is linked to this home's row here, by the service role: an e-mail on a row
+    // links nothing by itself any more (migration 7097).
     const { data: created, error } = await admin.auth.admin.createUser({ email: m.email, email_confirm: true });
     if (error && !/already|exists|registered/i.test(error.message)) throw new Error(error.message);
     let userId = created?.user?.id;
@@ -167,7 +168,7 @@ if (withAccounts) {
       const { data: list } = await admin.auth.admin.listUsers({ perPage: 1000 });
       userId = list?.users?.find((u) => u.email?.toLowerCase() === m.email)?.id;
     }
-    // The trigger may have linked it already; read the row again and say what really happened.
+    // Read the row again and say what really happened (a row linked before keeps its account).
     const fresh = await ok(admin.from("members").select("user_id").eq("id", m.id).single());
     const outcome = linkOutcome(fresh, userId);
     if (outcome.link) await ok(admin.from("members").update({ user_id: userId }).eq("id", m.id).is("user_id", null));
@@ -175,5 +176,5 @@ if (withAccounts) {
   }
   console.log("\nEach person signs in with their e-mail: \"Forgot password\" on the sign-in screen sets their first password.");
 } else {
-  console.log("\nNo accounts made (add --accounts). Anyone who creates an account with a listed e-mail is linked on first sign-in.");
+  console.log("\nNo accounts made (add --accounts). Each person joins with an invite link from the Members screen.");
 }

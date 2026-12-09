@@ -18,7 +18,6 @@ export function MemberForm({ member, roles, isSelf, children }: { member: Member
   const router = useRouter();
   const formId = useId();
   const [name, setName] = useState(member?.display_name ?? "");
-  const [email, setEmail] = useState(member?.email ?? "");
   // A new member starts with no role: Save would otherwise make the nanny an Admin.
   const [role, setRole] = useState(member?.role_id ?? "");
   const [relationship, setRelationship] = useState(member?.relationship ?? "");
@@ -37,7 +36,9 @@ export function MemberForm({ member, roles, isSelf, children }: { member: Member
     const { data, error } = await supabaseBrowser().rpc("member_save", {
       p_id: member?.id ?? null,
       p_display_name: name,
-      p_email: email || null,
+      // No e-mail field: an address links no account (an invite link does). member_save leaves the stored
+      // one alone on an edit (migration 7097); the one loaded is still sent for a database older than that.
+      p_email: member?.email ?? null,
       p_role_id: role,
       p_birth_date: birth || null,
       p_relationship: relationship || null,
@@ -64,11 +65,6 @@ export function MemberForm({ member, roles, isSelf, children }: { member: Member
         <label className="flex flex-col gap-1">
           <span className="font-semibold">Name</span>
           <input className="input" value={name} onChange={(e) => setName(e.target.value)} required />
-        </label>
-        <label className="flex flex-col gap-1">
-          <span className="font-semibold">E-mail (optional)</span>
-          <input className="input" type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoCapitalize="none" />
-          <span className="muted text-sm">If they sign in with this address, they land here without a link.</span>
         </label>
         <label className="flex flex-col gap-1">
           <span className="font-semibold">Role</span>

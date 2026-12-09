@@ -1,32 +1,43 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import Link from "next/link";
-import { Mark, Name, NameArabic } from "@/components/Brand";
+import { Bear, Mark, Name, NameArabic } from "@/components/Brand";
 import { HashSession } from "@/components/HashSession";
+import { Icon } from "@/components/Icon";
+import { Reveal } from "@/components/Reveal";
+import "./welcome.css";
 
 /**
  * The front door for someone who is not in a home yet (Mido, 10 November: "a good landing
  * page to get a full view on the product"). Signed-out visits to elnunu.com land here
  * (proxy.ts); a family member whose session ran out taps Sign in at the top.
  *
- * Static, no data: the pictures are real screens of the app, taken in screenshot mode on a
- * made-up family (Mia, Sara, Omar), never the live family's names. Brand and voice as in
- * docs/BRAND.md: tokens only, no exclamation marks, plain words.
+ * Revamped on 7 December at Mido's ask: the page has its own look (welcome.css; since
+ * 8 December the logo's colours: cocoa, ivory and caramel, titles in the app's Fredoka) and is
+ * not held to docs/DESIGN.md or the app's tokens; only the mark and the name stay. Static, no
+ * data. The phone pictures are real screens of the app, taken in screenshot mode on a made-up
+ * family (Mia, Sara, Omar), never the live family's names. Nothing on the page is a generated
+ * picture: the backdrop is CSS and the bear, and each role card carries one of the app's own
+ * line icons. It says nothing about a baby's health beyond naming what the app keeps.
  */
 export const metadata: Metadata = {
   title: "elnunu: care, together",
-  description: "A shared view of your baby's day. Log a feed, a nap or a diaper with one tap, ask the helper in your own words, and everyone who looks after your baby sees the same day.",
+  description: "Everyone who looks after your baby, on the same page. Log a feed, a nap or a diaper with one tap, ask the helper in your own words, and the whole family sees the same day.",
   alternates: { canonical: "/welcome" },
   openGraph: {
     title: "elnunu: care, together",
-    description: "A shared view of your baby's day, on every phone in the family.",
+    description: "Everyone who looks after your baby, on the same page.",
     url: "/welcome",
     siteName: "elnunu",
-    images: [{ url: "/welcome/og.png", width: 1200, height: 630, alt: "elnunu on a phone: the baby's day at a glance" }],
+    images: [{ url: "/welcome/og.png", width: 1200, height: 630, alt: "elnunu: everyone who looks after your baby, on the same page" }],
     type: "website",
   },
 };
 
+export const viewport: Viewport = { themeColor: "#2f170a" };
+
 const SIGN_UP = "/login?mode=signup";
+
+const FACTS = ["One tap to log", "Multiple languages", "Any phone, no app store", "Saves without signal", "Invite with a link", "A night screen for 3 am", "No ads"];
 
 export default function Welcome() {
   return (
@@ -34,192 +45,260 @@ export default function Welcome() {
       {/* A sign-in link Supabase could not send to /auth/callback lands on the Site URL with the
           session in the hash; "/" now brings a signed-out visitor here, so it is picked up here too. */}
       <HashSession />
-      <header className="welcome-bar">
-        <Link href="/welcome" className="inline-flex min-h-[44px] items-center gap-2" aria-label="elnunu">
-          <Mark size={32} />
-          <Name className="text-3xl" />
+      <header className="w-bar">
+        <Link href="/welcome" className="w-brand" aria-label="elnunu">
+          <Mark size={34} />
+          <Name />
         </Link>
-        <Link href="/login" className="btn btn-ghost">
+        <Link href="/login" className="w-btn w-btn-ghost w-btn-sm">
           Sign in
         </Link>
       </header>
 
       <main>
-        <section className="welcome-hero">
-          <div className="welcome-copy">
-            <p className="tagline text-xl">Care, together.</p>
-            <h1 className="welcome-title">Your baby&apos;s day, shared with everyone who looks after them.</h1>
-            <p className="welcome-lead">
-              Log a feed, a nap or a diaper with one tap. Parents, grandparents and the nanny see the same day on their own phones, so nobody has to ask &ldquo;when did the baby last eat?&rdquo;
-            </p>
-            <div className="welcome-actions">
-              <Link href={SIGN_UP} className="btn btn-primary btn-lg">
-                Start your family&apos;s home
-              </Link>
-              <Link href="/login" className="btn btn-secondary btn-lg">
-                Sign in
-              </Link>
+        <section className="w-hero">
+          <Bear size={600} className="w-hero-bear" />
+          <div className="w-wrap w-hero-grid">
+            <div className="w-hero-copy">
+              <p className="w-pill">Care, together.</p>
+              <h1 className="w-h1">
+                Everyone who looks after your baby, <em>on the same page.</em>
+              </h1>
+              <p className="w-lead">
+                <strong>One tap</strong> logs a feed, a nap or a diaper. Mum, dad, grandma and the nanny all see it on their own phones, the moment it happens.
+              </p>
+              <div className="w-actions">
+                <Link href={SIGN_UP} className="w-btn w-btn-primary">
+                  Start your family&apos;s home
+                </Link>
+                <Link href="/login" className="w-btn w-btn-ghost">
+                  Sign in
+                </Link>
+              </div>
+              <p className="w-note">No app store. It runs in the browser and sits on your home screen like an app.</p>
             </div>
-            <p className="muted text-sm">Works on any phone, in the browser. Add it to your home screen like an app.</p>
+            <div className="w-phones">
+              <Phone className="w-phone-left" src="/welcome/day.webp" alt="Mia's day: sleep, breastfeeds, bottles and diapers in four tiles, and today's sleep on one bar" />
+              <Phone className="w-phone-right" src="/welcome/sleep.webp" alt="Sleep: one big button to say she woke up, with a feed and a diaper button under it" />
+              <Phone className="w-phone-mid" src="/welcome/home.webp" alt="Home: Mia asleep for half an hour, today's naps, feeds and diapers, and the four log buttons" priority />
+            </div>
           </div>
-          <Phone src="/welcome/home.webp" alt="Home: Mia asleep for 26 minutes, today's wake-up, naps, feeds and diapers, and the four log buttons" priority />
         </section>
 
-        <Feature
-          tint="sleep"
-          kicker="One tap"
-          title="Log it with the baby in your other arm"
-          image={{ src: "/welcome/sleep.webp", alt: "Sleep: one big button to say she woke up, today's naps on a bar from midnight to midnight, and last night's sleep" }}
-        >
-          <p>Start a feed or a nap with one tap and stop it with another. Forgot to press it? Say when it happened instead.</p>
-          <p>No signal in the nursery? It saves on the phone and sends when you are back online.</p>
-        </Feature>
+        <div className="w-strip">
+          <div className="w-strip-track">
+            <ul className="w-strip-set">
+              {FACTS.map((f) => (
+                <li key={f}>{f}</li>
+              ))}
+            </ul>
+            <ul className="w-strip-set" aria-hidden="true">
+              {FACTS.map((f) => (
+                <li key={f}>{f}</li>
+              ))}
+            </ul>
+          </div>
+        </div>
 
-        <Feature tint="guide" kicker="The helper" title="Just say it" flip visual={<Chat />}>
-          <p>Type or speak the way you would to a person: &ldquo;120 ml bottle 20 min ago&rdquo;, &ldquo;wet diaper&rdquo;, &ldquo;she woke up at 6:40&rdquo;. The everyday ones are saved at once, with Undo.</p>
-          <p>Ask &ldquo;how did she sleep last night?&rdquo; or &ldquo;who&apos;s home on Thursday?&rdquo;. Every answer links to the entry it came from. In multiple languages.</p>
-        </Feature>
+        <section className="w-section">
+          <div className="w-wrap">
+            <Reveal className="w-head">
+              <p className="w-eyebrow">What it does</p>
+              <h2 className="w-h2">Less asking. More knowing.</h2>
+              <p className="w-sub">No more &ldquo;when did she last eat?&rdquo; in the family group chat. The answer is already on everyone&apos;s phone.</p>
+            </Reveal>
+            <div className="w-bento">
+              <Reveal className="w-card w-card-a" style={tint("--w-blush")}>
+                <div className="w-card-text">
+                  <span className="w-tag">One tap</span>
+                  <h3>Log it with the baby in your other arm.</h3>
+                  <p>Tap to start a feed or a nap, tap again to stop. Forgot to press it? Say when it happened instead.</p>
+                  <p>No signal in the nursery? It saves on the phone and sends itself later.</p>
+                </div>
+                <Peek src="/welcome/sleep.webp" alt="Sleep: one big button to say she woke up, with a feed and a diaper button under it" />
+              </Reveal>
 
-        <Feature
-          tint="feed"
-          kicker="At a glance"
-          title="Know what's next, not just what happened"
-          image={{ src: "/welcome/day.webp", alt: "Mia's day: sleep, breastfeeds, bottles and diapers in four tiles, and today's sleep on one bar" }}
-        >
-          <p>Today in four numbers, the week in seven columns, and the next nap window worked out from her own rhythm and her age.</p>
-          <p>Gentle tips when something looks off, one at a time, and a plain list of when to call the doctor.</p>
-        </Feature>
+              <Reveal className="w-card w-card-b w-card-dark" delay={80}>
+                <span className="w-tag">The helper</span>
+                <h3>Just say it.</h3>
+                <p>Type or speak like you would to a person. It saves the everyday things at once, with Undo, and answers questions about her day. In multiple languages.</p>
+                <Chat />
+              </Reveal>
 
-        <Feature
-          tint="milk"
-          kicker="Milk"
-          title="The fridge and freezer, counted for you"
-          flip
-          image={{ src: "/welcome/milk.webp", alt: "Milk: two bottles in the fridge, two in the freezer, how long it will last, and today's pumping against the goal" }}
-        >
-          <p>Every bottle put away is counted, oldest first, with how many days it has left. A bottle given comes out of the right place on its own.</p>
-          <p>Pumping has a daily goal, and the stash tells you how long it will last.</p>
-        </Feature>
-
-        <Feature
-          tint="pump"
-          kicker="For the grown-ups"
-          title="A little motivation on the hard days"
-          image={{ src: "/welcome/badges.webp", alt: "Achievements: medals for pumping goals met in a row, goals beaten, and a growing freezer stash" }}
-        >
-          <p>Medals for pumping goals met and beaten, and for a freezer stash that grows. They are for the people doing the work, never for the baby&apos;s numbers.</p>
-        </Feature>
-
-        <Feature
-          tint="sleep"
-          kicker="At 3 am"
-          title="Made for one hand in the dark"
-          flip
-          image={{ src: "/welcome/home-dark.webp", alt: "Home in the night theme: dark plum, large text and the same four log buttons" }}
-        >
-          <p>A dark, gentle screen at night, big buttons where the thumb already is, and nothing to read that you do not need.</p>
-          <p>A simple mode with large text for grandparents who just want the one button.</p>
-        </Feature>
-
-        <section className="welcome-section">
-          <p className="welcome-kicker">Everyone on the same page</p>
-          <h2 className="welcome-h2">Invite the family with a link</h2>
-          <ul className="welcome-roles">
-            <Role tint="feed" who="Parents" what="See and change everything, invite people and choose what each one can do." />
-            <Role tint="guide" who="Family" what="Grandparents and relatives log, read the day and use the calendar and chat." />
-            <Role tint="milk" who="The nanny or helper" what="Clocks in and out, and sees today&apos;s calendar and the family chat, in their own language." />
-          </ul>
-          <p className="muted mt-3">One tap shows who has the baby right now, and who is home today.</p>
+              <div className="w-row">
+                <Reveal className="w-card" style={tint("--w-honey")}>
+                  <span className="w-tag">What&apos;s next</span>
+                  <h3>See the next nap coming.</h3>
+                  <p>Today in four numbers, and the next nap window worked out from her own rhythm.</p>
+                  <Peek src="/welcome/day.webp" alt="Mia's day: sleep, breastfeeds, bottles and diapers in four tiles" />
+                </Reveal>
+                <Reveal className="w-card" style={tint("--w-sage")} delay={80}>
+                  <span className="w-tag">Milk</span>
+                  <h3>Fridge and freezer, counted.</h3>
+                  <p>Every bottle tracked, oldest first, with the days it has left and how long the stash will last.</p>
+                  <Peek src="/welcome/milk.webp" alt="Milk: two bottles in the fridge, two in the freezer, and how long it will last" />
+                </Reveal>
+                <Reveal className="w-card" style={tint("--w-clay")} delay={160}>
+                  <span className="w-tag">For the grown-ups</span>
+                  <h3>Medals for the hard days.</h3>
+                  <p>For pumping goals met and a freezer stash that grows. For the people doing the work, never the baby&apos;s numbers.</p>
+                  <Peek src="/welcome/badges.webp" alt="Achievements: medals for pumping goals met in a row and a growing freezer stash" />
+                </Reveal>
+                <Reveal className="w-card" style={tint("--w-accent")} delay={240}>
+                  <span className="w-tag">At 3 am</span>
+                  <h3>One hand, in the dark.</h3>
+                  <p>A dark, gentle screen and big buttons where your thumb already is. A simple mode with large text for grandparents.</p>
+                  <Peek src="/welcome/home-dark.webp" alt="Home in the night theme: dark, with the same four log buttons" />
+                </Reveal>
+              </div>
+            </div>
+          </div>
         </section>
 
-        <section className="welcome-section">
-          <p className="welcome-kicker">Grows with your baby</p>
-          <h2 className="welcome-h2">From the first night to the first steps</h2>
-          <ul className="welcome-list">
-            <li>Vaccines on the schedule, with what is due next</li>
-            <li>Meals and new foods from six months, allergens noted</li>
-            <li>Milestones with photos, and a story of each month</li>
-            <li>Medicine with doses and the gap before the next one</li>
-            <li>The emergency number one tap away</li>
-          </ul>
+        <section className="w-section w-alt">
+          <div className="w-wrap">
+            <Reveal className="w-head">
+              <p className="w-eyebrow">How it works</p>
+              <h2 className="w-h2">One link, and the whole family is in.</h2>
+            </Reveal>
+            <Reveal className="w-steps">
+              <div className="w-step">
+                <div>
+                  <h3>Start your home</h3>
+                  <p>It takes about a minute.</p>
+                </div>
+              </div>
+              <div className="w-step">
+                <div>
+                  <h3>Send a link</h3>
+                  <p>To everyone who helps. No passwords to hand out.</p>
+                </div>
+              </div>
+              <div className="w-step">
+                <div>
+                  <h3>Share the day</h3>
+                  <p>Whatever one of you logs, all of you see.</p>
+                </div>
+              </div>
+            </Reveal>
+            <div className="w-roles">
+              <Role icon="heart" tint="var(--w-honey)" who="Parents" what="See and change everything, invite people and choose what each one can do." />
+              <Role icon="users" tint="var(--w-sage)" who="Family" what="Grandparents and relatives log, read the day, and use the calendar and the family chat." delay={80} />
+              <Role icon="clock" tint="var(--w-clay)" who="The nanny or helper" what="Clocks in and out, and sees today's calendar and the family chat, in their own language." delay={160} />
+            </div>
+            <p className="w-after">One tap shows who has the baby right now, and who is home today.</p>
+          </div>
         </section>
 
-        <section className="welcome-section">
-          <p className="welcome-kicker">Private</p>
-          <h2 className="welcome-h2">Your family&apos;s day stays in your family</h2>
-          <p>Only the people you invite can see your home, and every home is kept apart from every other. No ads, and your home is never shown to search engines.</p>
+        <section className="w-section">
+          <div className="w-wrap">
+            <Reveal className="w-head">
+              <p className="w-eyebrow">Grows with your baby</p>
+              <h2 className="w-h2">From the first night to the first steps.</h2>
+            </Reveal>
+            <Reveal className="w-timeline">
+              <Tick dot="--w-clay" title="Vaccines" text="On the schedule, with what is due next." />
+              <Tick dot="--w-honey" title="Food" text="Meals and new foods from six months, allergens noted." />
+              <Tick dot="--w-sage" title="Milestones" text="With photos, and a story of each month." />
+              <Tick dot="--w-accent" title="Medicine" text="Doses, and the gap before the next one." />
+              <Tick dot="--w-blush" title="Emergency" text="The number, one tap away." />
+            </Reveal>
+            <Reveal className="w-private">
+              <svg width="56" height="56" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <rect x="4.5" y="10.5" width="15" height="10" rx="3" />
+                <path d="M8 10.5V7.5a4 4 0 0 1 8 0v3" />
+                <circle cx="12" cy="15.5" r="1.2" fill="currentColor" />
+              </svg>
+              <div>
+                <h3>Your family&apos;s day stays in your family.</h3>
+                <p>Only the people you invite can see your home, and every home is kept apart from every other. No ads, and your home is never shown to search engines.</p>
+              </div>
+            </Reveal>
+          </div>
         </section>
 
-        <section className="welcome-cta">
-          <Mark size={56} />
-          <h2 className="welcome-h2">Care, together.</h2>
+        <section className="w-cta">
+          <Mark size={64} />
+          <h2 className="w-h2">Care, together.</h2>
           <p>Set up your home in a minute, then invite the people who help.</p>
-          <div className="welcome-actions justify-center">
-            <Link href={SIGN_UP} className="btn btn-primary btn-lg">
+          <div className="w-actions">
+            <Link href={SIGN_UP} className="w-btn w-btn-primary">
               Start your family&apos;s home
             </Link>
-            <Link href="/login" className="btn btn-secondary btn-lg">
+            <Link href="/login" className="w-btn w-btn-ghost">
               Sign in
             </Link>
           </div>
         </section>
       </main>
 
-      <footer className="welcome-footer">
-        <span className="inline-flex items-baseline gap-3">
-          <Name className="text-2xl" />
-          <NameArabic className="text-2xl" />
+      <footer className="w-footer">
+        <span className="w-footer-names">
+          <Name />
+          <NameArabic />
         </span>
-        <span className="muted text-sm">A shared view of your baby&apos;s day.</span>
+        <small>A shared view of your baby&apos;s day.</small>
       </footer>
     </div>
   );
 }
 
-function Phone({ src, alt, priority = false }: { src: string; alt: string; priority?: boolean }) {
+function tint(token: string): React.CSSProperties {
+  return { "--tint": `var(${token})` } as React.CSSProperties;
+}
+
+/* Plain img throughout: the pictures are already small, and next/image would add a server step. */
+function Phone({ src, alt, className, priority = false }: { src: string; alt: string; className: string; priority?: boolean }) {
   return (
-    <figure className="phone">
-      {/* Plain img: the pictures are already small, and next/image would add a server step. */}
+    <figure className={`w-phone ${className}`}>
       {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img src={src} alt={alt} width={600} height={1298} loading={priority ? "eager" : "lazy"} fetchPriority={priority ? "high" : "auto"} decoding="async" />
+      <img src={src} alt={alt} width={600} height={1298} fetchPriority={priority ? "high" : "auto"} decoding="async" />
     </figure>
   );
 }
 
-function Feature({ tint, kicker, title, children, image, visual, flip = false }: { tint: string; kicker: string; title: string; children: React.ReactNode; image?: { src: string; alt: string }; visual?: React.ReactNode; flip?: boolean }) {
+/** The top of a real screen, rising out of the bottom of a card. */
+function Peek({ src, alt }: { src: string; alt: string }) {
   return (
-    <section className={`welcome-feature ${flip ? "welcome-flip" : ""}`} style={{ "--tint": `var(--${tint})`, "--tint-fg": `var(--${tint}-fg)` } as React.CSSProperties}>
-      <div className="welcome-copy">
-        <p className="welcome-kicker welcome-kicker-tint">{kicker}</p>
-        <h2 className="welcome-h2">{title}</h2>
-        <div className="welcome-body">{children}</div>
-      </div>
-      <div className="welcome-visual">{image ? <Phone src={image.src} alt={image.alt} /> : visual}</div>
-    </section>
+    <div className="w-peek">
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img src={src} alt={alt} width={600} height={1298} loading="lazy" decoding="async" />
+    </div>
   );
 }
 
 /** How talking to the helper looks: the two everyday kinds of message, drawn rather than shot. */
 function Chat() {
   return (
-    <div className="chat-demo" role="img" aria-label="A chat with the helper: a bottle said in plain words is saved at once with Undo, and a question gets a short answer">
-      <p className="bubble bubble-me">120 ml bottle 20 min ago</p>
-      <div className="bubble bubble-them">
-        <p className="font-semibold">Bottle 120 ml · 14:14</p>
-        <p>Saved.</p>
-        <span className="chip-demo">Undo</span>
-      </div>
-      <p className="bubble bubble-me">How did she sleep last night?</p>
-      <p className="bubble bubble-them">9 h 50 min, longest stretch 5 h 5 min. Three night feeds, no other wake-ups.</p>
+    <div className="w-chat" role="img" aria-label="A chat with the helper: a bottle said in plain words is saved at once with Undo, and a question gets a short answer">
+      <p className="w-bubble w-bubble-me">120 ml bottle 20 min ago</p>
+      <p className="w-bubble w-bubble-them">
+        <b>Bottle 120 ml · 14:14</b>
+        Saved. <span className="w-undo">Undo</span>
+      </p>
+      <p className="w-bubble w-bubble-me">How did she sleep last night?</p>
+      <p className="w-bubble w-bubble-them">9 h 50 min, longest stretch 5 h 5 min. Three night feeds, no other wake-ups.</p>
     </div>
   );
 }
 
-function Role({ tint, who, what }: { tint: string; who: string; what: string }) {
+function Role({ icon, tint, who, what, delay = 0 }: { icon: string; tint: string; who: string; what: string; delay?: number }) {
   return (
-    <li className="welcome-role" style={{ "--tint": `var(--${tint})`, "--tint-fg": `var(--${tint}-fg)` } as React.CSSProperties}>
-      <span className="welcome-role-who">{who}</span>
-      <span className="welcome-role-what">{what}</span>
-    </li>
+    <Reveal className="w-role" delay={delay} style={{ "--tint": tint } as React.CSSProperties}>
+      <span className="w-role-icon" aria-hidden="true">
+        <Icon name={icon} size={26} />
+      </span>
+      <h3>{who}</h3>
+      <p>{what}</p>
+    </Reveal>
+  );
+}
+
+function Tick({ dot, title, text }: { dot: string; title: string; text: string }) {
+  return (
+    <div className="w-tick" style={{ "--dot": `var(${dot})` } as React.CSSProperties}>
+      <h3>{title}</h3>
+      <p>{text}</p>
+    </div>
   );
 }

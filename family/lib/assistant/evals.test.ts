@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { CASES, grade } from "./evals.ts";
+import { CASES, evalMembers, grade } from "./evals.ts";
 
 test("every case has an id, a member and at least one expectation", () => {
   const ids = new Set<string>();
@@ -96,4 +96,25 @@ test("grade: a tap-to-answer question and several cards", async () => {
   assert.equal(grade(ask, { answer: "Was the nappy wet, dirty or both?", skills: [], tools: ["ask_choice"], proposals: [], choice }).pass, false, "the helper says diaper, even when the member says nappy");
   const two = { id: "y", member: "Dana", question: "bottle and nappy", expect: { entries_min: 2 } };
   assert.equal(grade(two, { answer: "", skills: [], tools: [], proposals: ["care_entry"], care_entries: [{ type_id: "lana.feed", payload: {}, at: "09:00" }] }).pass, false);
+});
+
+test("the eval runs only as the first home's members: another family's Dana is never used", () => {
+  const FIRST = "h-first";
+  const rows = [
+    { id: "m-other-dana", display_name: "Dana", user_id: "u-other", household_id: "h-other", is_active: true },
+    { id: "m-dana", display_name: "Dana", user_id: "u-dana", household_id: FIRST, is_active: true },
+    { id: "m-mido-other", display_name: "Mido", user_id: "u-mido", household_id: "h-other", is_active: true },
+    { id: "m-mido", display_name: "Mido", user_id: "u-mido", household_id: FIRST, is_active: true },
+    { id: "m-wafa", display_name: "Wafa", user_id: null, household_id: FIRST, is_active: true },
+    { id: "m-luda", display_name: "Luda", user_id: "u-luda", household_id: FIRST, is_active: false },
+    { id: "m-lilly-other", display_name: "Lilly", user_id: "u-lilly-other", household_id: "h-other", is_active: true },
+  ];
+  const who = evalMembers(rows, FIRST);
+  assert.deepEqual(who.get("Dana"), { userId: "u-dana", memberId: "m-dana" }, "the first home's Dana, whatever the row order");
+  // The same account in two homes runs as its row in the first one, not as the home it chose last.
+  assert.deepEqual(who.get("Mido"), { userId: "u-mido", memberId: "m-mido" });
+  assert.equal(who.has("Wafa"), false, "no account yet: nobody to run as");
+  assert.equal(who.has("Luda"), false, "an inactive row is not run as");
+  assert.equal(who.has("Lilly"), false, "a name found only in another home is refused, not borrowed");
+  assert.equal(evalMembers(rows, null).size, 0, "no first home known: the eval runs as nobody");
 });

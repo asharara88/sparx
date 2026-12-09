@@ -59,7 +59,7 @@ export function HomeSwitcher({ homes, recover = false }: { homes: HomeListing[];
           ))}
         </ul>
       ) : (
-        <p className="muted text-sm">Just this one. When someone lists your e-mail on their Members screen, their home appears here too.</p>
+        <p className="muted text-sm">Just this one. When you open another family's invite link, their home appears here too.</p>
       )}
       {msg && (
         <p className="notice notice-danger" role="alert">

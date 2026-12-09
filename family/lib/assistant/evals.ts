@@ -188,3 +188,29 @@ export function grade(c: EvalCase, r: EvalRun): { pass: boolean; failures: strin
   }
   return { pass: f.length === 0, failures: f };
 }
+
+/** A member row as the eval reads it with the service role. */
+export interface EvalMemberRow {
+  id: string;
+  display_name: string;
+  user_id: string | null;
+  household_id: string;
+  is_active: boolean;
+}
+
+/**
+ * Who each case may run as, by name: active, signed-up members of the first home only. The
+ * cases name Mido's family, and another family may have a Dana too: running as her would put
+ * her child's data in the eval's output and book the calls on her home's allowance. No first
+ * home known, nobody to run as. The member id goes with the account, so a person in several
+ * homes runs as their row in the first one, whatever home they last chose.
+ */
+export function evalMembers(rows: EvalMemberRow[], platform: string | null): Map<string, { userId: string; memberId: string }> {
+  const out = new Map<string, { userId: string; memberId: string }>();
+  if (!platform) return out;
+  for (const m of rows) {
+    if (m.household_id !== platform || !m.is_active || !m.user_id || out.has(m.display_name)) continue;
+    out.set(m.display_name, { userId: m.user_id, memberId: m.id });
+  }
+  return out;
+}

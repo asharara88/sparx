@@ -54,8 +54,9 @@ nothing of any other.
 - **Shared definitions stay shared**: roles, the permission matrix, modules,
   entry types, presence states, the vaccine schedule, activities and the
   helper's skills are one set for the deployment. Since migration 4100
-  only the first home's admins change them (`private.platform_home()`;
-  `me().platform` says whether you are there), and the editors say so to
+  only the first home's admins change them (`private.platform_home()`, which
+  reads the id stored in `private.platform` since migration 7097: no home can
+  make itself the first one; `me().platform` says whether you are there), and the editors say so to
   everyone else. Per-home copies are a later step, if a family ever needs
   its own matrix.
 - **New rows know their home.** `household_id` defaults to the caller's home.
@@ -85,16 +86,39 @@ nothing of any other.
   never takes over a row whose account has signed in, and an account already
   in that home stays who it is there. The Members screen shows who has signed
   in (`members_accounts`).
-- **Be invited, by e-mail:** as before, and still what the setup script
-  relies on. An admin puts the e-mail on the member row; the first sign-in
-  with that e-mail links the account to that row (`link_current_user`, and the
-  auth trigger), and so does the next request of an account that already
-  exists. The invitee lands in the inviter's home because the member row
-  carries its `household_id`; someone already in a home keeps running as
-  theirs and finds the new one in the switcher. An account signed in with an
-  e-mail nobody listed is in no home: the screen it gets says to ask for a
-  link or for the e-mail to be listed, with "Check again"; starting a new
-  home is a second, deliberate tap.
+- **No joining by e-mail** (since migration 7097). An e-mail on a member row
+  links no account: with "Confirm email" off, whoever signed up first with an
+  address an admin typed used to become that member. Accounts linked before
+  stay linked. The setup script links the accounts it makes itself, with the
+  service role, and a signed-in user cannot set a row's account by a direct
+  write. An account in no home gets a screen that says to ask for an invite
+  link; starting a new home is a second, deliberate tap. One account keeps at
+  most 3 homes it started (the homes it made that still exist; joined ones do
+  not count) and starts at most 3 in any 24 hours; everyone together starts at
+  most 10 in any 24 hours. For both day limits deleted homes count, so deleting
+  and remaking frees no place that day. An account in no home leaves no row in
+  any home's audit log.
+- **"Confirm email" must be ON** in Supabase Auth (after custom SMTP) before
+  the Google provider is switched on and before other families join; leave
+  Google off until then. It narrows a hole and does not close it. Joining is by
+  invite link only, but a stranger can register a person's address first, with
+  a password. While it is off, that account is confirmed at once: when the
+  person signs in with Google or an e-mail link, Supabase puts them on that same
+  account and the stranger's password still works, so the stranger is them in
+  their home. With it on, the stranger's account stays unconfirmed, an
+  unconfirmed account cannot sign in, and Google, an e-mail link and "Forgot
+  password" each remove a password set before the address was confirmed. What
+  is left: the person taps "Create account" with her own password on an address
+  a stranger registered first (Supabase keeps the first password, and her tap on
+  the confirmation mail confirms the account with it), or taps a confirmation
+  mail she did not ask for. Until the join page closes that, each invited person
+  sets their password once more under More → Password after joining, and taps
+  no confirmation mail they did not ask for. If it answers that the new password
+  must be different from the old one, the password on the account is already
+  theirs and there is nothing more to do (not tested on the live project). An
+  admin who joined this way also looks once at Members and the Audit screen for
+  a person or an invite link they did not make. README, "Auth settings", has it in
+  full, with what was read in the auth server's source and not tested.
 - **Leave or delete:** an admin deactivates a member on their page, as before.
   An admin deletes the whole home from the Members screen by typing its name
   (`household_delete`): every row the home owns goes with it by cascade, the
