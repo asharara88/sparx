@@ -13,7 +13,10 @@
 --
 -- `went` and not `eaten`: docs/ages-step2 keeps `eaten` ("How much was eaten") for a toddler's
 -- day. The fields are appended where they stand only if the row does not have them yet, so the
--- migration can run twice. Labels in Arabic and Russian, as the other answers have.
+-- migration can run twice.
+--
+-- Numbered 7145: it first went in as 7140, beside photo rules' 7140 (#206), and the live project
+-- took that number as applied and never ran it. Nothing of it ran on live under the old number. Labels in Arabic and Russian, as the other answers have.
 
 update public.care_entry_types t
    set fields = (

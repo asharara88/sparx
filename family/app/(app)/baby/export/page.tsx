@@ -19,7 +19,7 @@ export const dynamic = "force-dynamic";
  * the phone). Daily totals for the range, growth, firsts, and the day-by-day entries
  * when the range is two weeks or less. Averages count only the days each kind was logged
  * (lib/norms, X8); from 12 months a kind the family does not log is left out (R8). Meals: only
- * those in the range she refused, or with a reaction or a tummy answer (migration 7140), one line
+ * those in the range she refused, or with a reaction or a tummy answer (migration 7145), one line
  * each, oldest first, as facts; none of them is read as more than what was logged.
  */
 export default async function LanaExportPage({ searchParams }: { searchParams: Promise<{ from?: string; to?: string }> }) {

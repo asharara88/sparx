@@ -8,7 +8,7 @@ import { Icon } from "./Icon";
 /** A reaction on record: the words ("Rash after egg"), the day under them, and the meal it opens. */
 export type FoodsReaction = { id: string; words: string; when: string };
 /** One row of Allergens or Foods: the name, how often it was logged, the pill it wears (or none) and the day it was last logged. */
-export type FoodsRow = { key: string; name: string; times: number; pill: string | null; last: string; /** Foods only (migration 7140): meals she refused, and her tummy after ("gas twice"). */ refused?: number; tummy?: string[] };
+export type FoodsRow = { key: string; name: string; times: number; pill: string | null; last: string; /** Foods only (migration 7145): meals she refused, and her tummy after ("gas twice"). */ refused?: number; tummy?: string[] };
 
 /** The Allergens rows that show before the fold, and the Foods rows. */
 const ALLERGEN_ROWS = 4;

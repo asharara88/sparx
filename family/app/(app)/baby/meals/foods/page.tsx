@@ -46,7 +46,7 @@ export default async function FoodsPage() {
     const followed = a.reacted ? log?.reactions.find((r) => r.allergen?.toLowerCase() === a.allergen.toLowerCase()) : undefined;
     return { key: a.allergen, name: a.allergen, times: a.times, pill: followed ? reactionWord(followed.reaction) : null, last: day(a.lastAt) };
   });
-  // The pill is how the newest meal of it went: "refused" (migration 7140), else "a taste" when that was the amount.
+  // The pill is how the newest meal of it went: "refused" (migration 7145), else "a taste" when that was the amount.
   // Opened, the row says how often she refused it and her tummy after it ("tummy: gas twice"): facts, never a hold.
   const often = (n: number) => (n === 1 ? "once" : n === 2 ? "twice" : `${n} times`);
   const foods: FoodsRow[] = (log?.foods ?? []).map((f) => ({
