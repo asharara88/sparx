@@ -26,8 +26,8 @@
   --apricot: #c98a4e;
   --apricot-soft: #f6e3cc;
   --brand: #6c381b; --mark-bg: #6c381b; --mark-fg: #f9eee0;
-  --night: #5a3f8a;
-  --night-soft: #e6def7;
+  --night: #57345a;
+  --night-soft: #e9dde6;
   --ok: #3f6b3a;
   --ok-soft: #dff1dc;
   --warn: #9a5b00;
@@ -36,20 +36,20 @@
   --danger-soft: #fbe3e1;
   --info-soft: #f1dcc6;
   --shadow: 0 1px 2px rgba(47, 23, 10, 0.05), 0 6px 18px -8px rgba(108, 56, 27, 0.2);
-  /* One tint per feature, so a card says what it is before it is read: feed dusty rose, sleep
-     lilac, nappy sky, medicine butter, milk mint, pumping peach, the house sage, calendar
-     periwinkle, notes sand, the guide lavender. Each has its own dark text. */
-  --feed: #f7dcd7; --feed-fg: #7d2f2c;
-  --sleep: #e6def7; --sleep-fg: #46307a;
-  --diaper: #d8edf9; --diaper-fg: #1d5574;
+  /* One tint per feature, so a card says what it is before it is read: feed terracotta rose, sleep
+     dusk mauve, nappy sea-glass, medicine butter, milk sage, pumping peach, the house sage, calendar
+     dusty blue, notes sand, the guide mauve. Warmed on 9 December 2026 to sit with the logo's colours. Each has its own dark text. */
+  --feed: #f6d9cd; --feed-fg: #7d2f22;
+  --sleep: #e9dde6; --sleep-fg: #57345a;
+  --diaper: #d8e8e6; --diaper-fg: #1f5a58;
   --meds: #fff0c2; --meds-fg: #6e4300;
-  --milk: #d9f2e6; --milk-fg: #1d5a40;
+  --milk: #dcedd9; --milk-fg: #2a5a33;
   --pump: #ffe4d1; --pump-fg: #86421a;
   --food: #fdf0c4; --food-fg: #6b4c00;
   --house: #e8ede1; --house-fg: #3f5a2f;
-  --cal: #dde8ff; --cal-fg: #2b4a8a;
+  --cal: #dfe5ee; --cal-fg: #34507a;
   --notes: #f6ecd9; --notes-fg: #6b4a1a;
-  --guide: #ece4f5; --guide-fg: #4f3a70;
+  --guide: #ece3ec; --guide-fg: #5a3a66;
   /* The helper's round button and a log row's stop: dark cocoa by day; a dark disc with a light ring
      in the dark themes (--fg would turn them into bright ivory discs). */
   --fab-bg: #2f170a; --fab-fg: #f9eee0; --fab-ring: transparent;
@@ -74,8 +74,8 @@
     --apricot: #e2b27a;
     --apricot-soft: #45291a;
     --brand: #f9eee0; --mark-bg: #f9eee0; --mark-fg: #6c381b;
-    --night: #cdbdf0;
-    --night-soft: #3a2d55;
+    --night: #e6cfe2;
+    --night-soft: #40283f;
     --ok: #b9d6a8;
     --ok-soft: #2f3d2a;
     --warn: #f2b45c;
@@ -84,17 +84,17 @@
     --danger-soft: #4a2127;
     --info-soft: #45291a;
     --shadow: 0 1px 2px rgba(0, 0, 0, 0.4), 0 6px 20px rgba(0, 0, 0, 0.35);
-    --feed: #47241f; --feed-fg: #f5d0ca;
-    --sleep: #3a2d55; --sleep-fg: #dcd0f7;
-    --diaper: #213a4a; --diaper-fg: #c6e3f5;
+    --feed: #4a251b; --feed-fg: #f5cfc2;
+    --sleep: #40283f; --sleep-fg: #e6cfe2;
+    --diaper: #1f3a3a; --diaper-fg: #c2e3e0;
     --meds: #4a3a14; --meds-fg: #ffe4a3;
-    --milk: #1f3d30; --milk-fg: #bfeeda;
+    --milk: #253d26; --milk-fg: #c6e8c2;
     --pump: #4a2e1e; --pump-fg: #ffd0b3;
     --food: #423711; --food-fg: #f6e2a0;
     --house: #34392e; --house-fg: #d2dcc5;
-    --cal: #24324d; --cal-fg: #c5d4f5;
+    --cal: #27344a; --cal-fg: #c9d5ee;
     --notes: #3d3324; --notes-fg: #f1e3c2;
-    --guide: #372c48; --guide-fg: #d9ccf0;
+    --guide: #3a2a3e; --guide-fg: #dccbe2;
     --fab-bg: #45291a; --fab-fg: #e2b27a; --fab-ring: color-mix(in srgb, #e2b27a 55%, transparent);
     color-scheme: dark;
   }
@@ -122,17 +122,17 @@ html[data-theme="night"] {
   --danger-soft: #2e1416;
   --info-soft: #2e1b10;
   --shadow: none;
-  --feed: #2a1512; --feed-fg: #ecc8c2;
-  --sleep: #221a33; --sleep-fg: #d0c4ea;
-  --diaper: #14232c; --diaper-fg: #b9d6e8;
+  --feed: #2c1610; --feed-fg: #ecc6b8;
+  --sleep: #281926; --sleep-fg: #dcc4d8;
+  --diaper: #132424; --diaper-fg: #b5d8d4;
   --meds: #2a2110; --meds-fg: #efd79b;
-  --milk: #12241c; --milk-fg: #b3dfc9;
+  --milk: #172616; --milk-fg: #b9dcb4;
   --pump: #2a1a12; --pump-fg: #efc5a8;
   --food: #29220c; --food-fg: #e9d699;
   --house: #1f231b; --house-fg: #c5cfb8;
-  --cal: #161f30; --cal-fg: #b8c7e8;
+  --cal: #18202e; --cal-fg: #bcc9e2;
   --notes: #241e15; --notes-fg: #e3d5b5;
-  --guide: #211a2b; --guide-fg: #cdbfe3;
+  --guide: #241a27; --guide-fg: #d0bfd6;
   --fab-bg: #2e1b10; --fab-fg: #d9a878; --fab-ring: color-mix(in srgb, #d9a878 55%, transparent);
   color-scheme: dark;
 }

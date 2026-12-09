@@ -113,7 +113,9 @@ sources at the bottom.
    Feeds today, "feed due", feed tips and the pattern's feed ticks. A card about several
    things (Coming up) takes none of theirs. The freezer is sky beside the mint fridge, so the
    two read apart at a glance (the one exception: Milk and the freezer stash). Amber means *needs a look*,
-   red means *act now*; neither is decoration. Green is not used to mean "fine": fine is
+   red means *act now*; neither is decoration. The tints were warmed on 9 December 2026 to sit with the
+   logo's colours (BRAND.md, Colour): where this file says lilac, pink, sky, mint, periwinkle or
+   lavender it means today's dusk mauve, terracotta rose, sea-glass, sage, dusty blue and mauve. Green is not used to mean "fine": fine is
    the absence of colour. Grey (muted words, a plain pill) means *nothing to do now*: the
    vaccine book's doses from before the family joined, "not recorded" (17 November).
 8. **Big targets, few of them.** Every tap target is at least 44 px tall. A card has at
