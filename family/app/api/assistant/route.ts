@@ -43,7 +43,10 @@ export async function POST(req: Request) {
   const turns: AssistantTurn[] = Array.isArray(body.turns)
     ? (body.turns as unknown[])
         .filter((t): t is AssistantTurn => !!t && typeof t === "object" && ((t as AssistantTurn).role === "user" || (t as AssistantTurn).role === "assistant") && typeof (t as AssistantTurn).text === "string")
-        .map((t) => ({ role: t.role, text: t.text.slice(0, 4000) }))
+        .map((t) => {
+          const opts = Array.isArray(t.choice) ? t.choice.filter((o): o is string => typeof o === "string").slice(0, 8).map((o) => o.slice(0, 60)) : [];
+          return { role: t.role, text: t.text.slice(0, 4000), ...(t.role === "assistant" && opts.length ? { choice: opts } : {}) };
+        })
     : [];
   const screenRaw = typeof body.screen === "string" ? (SCREEN_ALIAS[body.screen] ?? body.screen) : "";
   const screen = SCREENS.has(screenRaw) ? screenRaw : null;

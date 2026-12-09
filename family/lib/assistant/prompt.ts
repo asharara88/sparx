@@ -47,7 +47,7 @@ export function manyChildren(ctx: Pick<ToolContext, "subjects">): boolean {
 /** The prompt's one extra line with two or more children (never with one). */
 export function whichChildLine(ctx: Pick<ToolContext, "subjects">): string {
   const names = ctx.subjects.filter((s) => s.kind === "child").map((s) => s.name);
-  return `There are ${names.length} children: ${names.join(", ")}. Never guess which child: put the child's name in subject on every call. When the member names no child, take the child named earlier in this chat; if none was, answer a question with one short line per child, and before preparing anything ask "Which child?" with ask_choice, the names as options. A tool that answers which_child means the same: ask, never pick one.`;
+  return `There are ${names.length} children: ${names.join(", ")}. Never guess which child: put the child's name in subject on every call. When the member names no child, take the child named earlier in this chat; if none was, answer a question with one short line per child, and before preparing anything ask "Which child?" with ask_choice, the names as options. Only a name names a child: "she", "he", "the baby", or only one child asleep or on a medicine, is not a name, so ask. A tool that answers which_child means the same: ask, never pick one.`;
 }
 
 function moduleLabels(ctx: ToolContext): Record<string, string> {

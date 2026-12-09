@@ -57,6 +57,42 @@ export function whichChild<T extends NamedChild>(kids: T[], said: unknown): Chil
   );
 }
 
+/**
+ * The children the member named in what they wrote: a child counts when any of their names
+ * stands as a word in one of the texts ("Maya woke up", "Adam's bottle", "آدم نام"). Arabic
+ * joins "and", "to", "with" and "so" to the next word ("وآدم", "لمايا"), so a name after one
+ * of those letters counts too. "She", "the baby" or "the twins" name nobody: the helper asks.
+ */
+export function childrenNamed<T extends NamedChild>(kids: T[], texts: string[]): T[] {
+  const said = texts.map(nameKey).filter(Boolean);
+  if (!said.length) return [];
+  const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  return kids.filter((c) =>
+    keysOf(c).some((k) => {
+      const re = new RegExp(`(^|[^\\p{L}\\p{N}])[وفلب]?${esc(k)}(?=$|[^\\p{L}\\p{N}])`, "u");
+      return said.some((t) => re.test(t));
+    }),
+  );
+}
+
+/**
+ * What the member said in this chat, for childrenNamed: the question, then their earlier
+ * messages. A tap on "Both" (or any option that is not a name) under a question whose options
+ * were the children's names answers it for all of them, so every child counts as named. The
+ * same tap under "Wet, dirty or both?" names nobody: those options are not names.
+ */
+export function namesSaid<T extends NamedChild>(kids: T[], question: string, turns: { role: "user" | "assistant"; text: string; choice?: string[] }[]): string[] {
+  const all = [...turns, { role: "user" as const, text: question }];
+  const out = [question, ...turns.filter((t) => t.role === "user").map((t) => t.text)];
+  all.forEach((t, i) => {
+    const asked = i > 0 && all[i - 1].role === "assistant" ? all[i - 1].choice : undefined;
+    if (t.role !== "user" || !asked || childrenNamed(kids, asked).length < 2) return;
+    const tapped = asked.find((o) => nameKey(o) === nameKey(t.text));
+    if (tapped && !childrenNamed(kids, [tapped]).length) out.push(...kids.map((k) => k.name));
+  });
+  return out;
+}
+
 /** The one-tap question when the child is not clear, in the member's language. */
 export function whichChildQuestion(lang: string | null | undefined): string {
   return lang === "ar" ? "أي طفل؟" : lang === "ru" ? "Какой ребёнок?" : "Which child?";

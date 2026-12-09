@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { nameKey, whichChild, whichChildQuestion } from "./which-child.ts";
+import { childrenNamed, nameKey, namesSaid, whichChild, whichChildQuestion } from "./which-child.ts";
 
 const MAYA = { id: "m", name: "Maya", names: { ar: "مايا", ru: "Майя" } };
 const ADAM = { id: "a", name: "Adam", names: { ar: "آدم", ru: "Адам" } };
@@ -66,4 +66,28 @@ test("nameKey and the question's words", () => {
   assert.equal(whichChildQuestion(null), "Which child?");
   assert.equal(whichChildQuestion("ar"), "أي طفل؟");
   assert.equal(whichChildQuestion("ru"), "Какой ребёнок?");
+});
+
+test("childrenNamed: a name as a word, in any language the family gave, never a pronoun", () => {
+  const ids = (texts: string[]) => childrenNamed(TWINS, texts).map((c) => c.id).join(",");
+  assert.equal(ids(["Maya woke up"]), "m");
+  assert.equal(ids(["Adam's bottle, 120 ml"]), "a");
+  assert.equal(ids(["She woke up"]), "", "a pronoun names nobody");
+  assert.equal(ids(["The baby had a bottle", "Gave the drops"]), "");
+  assert.equal(ids(["Mayan food", "Adamant"]), "", "only a whole word");
+  assert.equal(ids(["Which one?", "Maya"]), "m", "an earlier message counts (a tap on her name)");
+  assert.equal(ids(["Maya and Adam both woke"]), "m,a");
+  assert.equal(ids(["آدم نام"]), "a");
+  assert.equal(ids(["رضعة لمايا"]), "m", "Arabic 'to' joined to the name");
+  assert.equal(ids(["Адам проснулся"]), "a");
+  assert.equal(ids([]), "");
+});
+
+test("namesSaid: 'Both' under a which-child question names every child; under anything else, nobody", () => {
+  const named = (q: string, turns: Parameters<typeof namesSaid>[2]) => childrenNamed(TWINS, namesSaid(TWINS, q, turns)).map((c) => c.id).join(",");
+  assert.equal(named("Both", [{ role: "user", text: "Gave the vitamin D drops" }, { role: "assistant", text: "Which child?", choice: ["Maya", "Adam", "Both"] }]), "m,a");
+  assert.equal(named("Adam", [{ role: "user", text: "Gave the drops" }, { role: "assistant", text: "Which child?", choice: ["Maya", "Adam", "Both"] }]), "a");
+  assert.equal(named("Both", [{ role: "user", text: "Changed a diaper" }, { role: "assistant", text: "Wet, dirty or both?", choice: ["Wet", "Dirty", "Both"] }]), "", "a diaper's Both is not the children");
+  assert.equal(named("Both", []), "", "typed with no question before it");
+  assert.equal(named("She woke up", []), "");
 });

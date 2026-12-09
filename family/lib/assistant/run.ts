@@ -9,6 +9,7 @@ import { checkAllowance } from "./allowance";
 import { loadSituation } from "./situation";
 import { anthropicOptions, modelConfigured } from "@/lib/server/anthropic";
 import { isAbort, withTimeout } from "./wait";
+import { namesSaid } from "./which-child";
 import { routeConfig, routeModel, ruleTier, type Route, type RouteInput } from "./model-route";
 
 /**
@@ -155,6 +156,8 @@ export async function askAssistant({ supabase, me, turns, question, screen = nul
   if (signal?.aborted) return stopped();
   const ctx = await loadContext(supabase, me, new Date(), { question, history, screen, chat });
   ctx.signal = signal;
+  // With two or more children, the children the member named in this chat (a card is only for one of them).
+  ctx.said = namesSaid(ctx.subjects, question, turns);
   ctx.digest = chatDigest(turns, MAX_TURNS);
   // A conversation ended during the context reads goes no further: no situation snapshot, no model.
   if (signal?.aborted) return stopped();
