@@ -337,7 +337,13 @@ begin
       end if;
       v_sched := v_line->>'schedule_id';
       v_date := (v_line->>'given_on')::date;
-      if exists (select 1 from public.vaccinations where subject_id = r.subject_id and schedule_id = v_sched and deleted_at is null) then
+      -- Read again here: a dose saved through vaccine_record since the check above is seen now. On
+      -- another date it undoes the lot (the handler below), never counts as already there.
+      v_given := null;
+      select given_on into v_given from public.vaccinations where subject_id = r.subject_id and schedule_id = v_sched and deleted_at is null;
+      if v_given is not null and v_given <> v_date then
+        raise exception 'card_conflict' using errcode = 'unique_violation';
+      elsif v_given is not null then
         v_outcomes := v_outcomes || jsonb_build_object(v_idx::text, 'already');
         v_already := v_already + 1;
       else

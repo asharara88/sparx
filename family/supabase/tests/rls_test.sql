@@ -5787,6 +5787,27 @@ select pg_temp.assert((select count(*) from public.vaccinations where subject_id
   and (select given_on from public.vaccinations where subject_id = :'k_maya' and schedule_id = 'pcv_1' and deleted_at is null) = :'vx_birth'::date + 61
   and (select outcomes from public.vaccine_card_reads where id = :'vx_r1') = '{}'::jsonb,
   'none of the refused calls saved a dose, changed the book''s PCV date or marked a line');
+-- A dose saved through vaccine_record between confirm's check and its write, on another date,
+-- undoes the whole call; it never counts as already there (the trigger stands in for that save).
+savepoint vx_race;
+create function public.vx_race() returns trigger language plpgsql security definer set search_path = public as $f$
+begin
+  if new.schedule_id = 'hexa_1' and new.card_read_id is not null then
+    insert into public.vaccinations (subject_id, schedule_id, given_on) values (new.subject_id, 'rota_1', new.given_on + 9);
+  end if;
+  return new;
+end $f$;
+create trigger vx_race after insert on public.vaccinations for each row execute function public.vx_race();
+select pg_temp.vx_as(:k_dad);
+set local role authenticated;
+select pg_temp.assert((select r->>'ok' = 'false' and r->>'error' = 'conflict'
+  from (select public.vaccine_card_confirm(:'vx_r1', format('[{"idx": 0, "schedule_id": "hexa_1", "given_on": "%1$s"}, {"idx": 2, "schedule_id": "rota_1", "given_on": "%1$s"}]', :'vx_birth'::date + 61)::jsonb) as r) x),
+  'a rotavirus dose saved on another date in the same instant refuses the whole call');
+reset role;
+select pg_temp.assert((select count(*) from public.vaccinations where subject_id = :'k_maya' and deleted_at is null and schedule_id in ('hexa_1', 'rota_1')) = 0
+  and (select outcomes from public.vaccine_card_reads where id = :'vx_r1') = '{}'::jsonb,
+  'and nothing of it was written: no 6-in-1, no line marked');
+rollback to savepoint vx_race;
 select pg_temp.vx_as(:k_dad);
 set local role authenticated;
 select pg_temp.assert((select r->>'ok' = 'true' and r->>'saved' = '1' and r->>'already' = '1' and r->>'marked' = '1' and r->>'closed' = 'false'
