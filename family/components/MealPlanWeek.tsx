@@ -319,107 +319,129 @@ export function MealPlanWeek({
     const held = (log?.held ?? []).filter((m) => Date.parse(m.occurred_at) >= from && Date.parse(m.occurred_at) < to);
     const todays = days[0]?.rows.map((r) => r.meal) ?? [];
     const done = planDoneDay(todays, [...recent, ...held]);
+    const planned = days.filter((day) => day.rows.some((r) => r.meal)).length;
+    // One day's rows: its label where a day has more than one meal, then each meal.
+    const dayRows = (day: WeekDay, d: number) => (
+        <Fragment key={day.date}>
+          {labels && (
+            <li className="agenda-day px-4">
+              <h2 className="section-title p-0">{dayLabel(day.date, today)}</h2>
+            </li>
+          )}
+          {day.rows.map((r, i) => {
+            const { meal, fact } = r;
+            const logged = d === 0 && !!meal && done[i];
+            // What leads the row: the day (once), the meal word, or nothing.
+            const lead = labels ? (toddler ? (r.which ?? "") : null) : i === 0 ? dayLabel(day.date, today) : "";
+            const pill = !meal ? null : logged ? (
+              <span className="pill shrink-0">logged</span>
+            ) : fact?.onRecord ? (
+              <span className="pill pill-warn shrink-0">{fact.onRecord} on record</span>
+            ) : fact?.isNew ? (
+              <span className="pill pill-accent shrink-0">New</span>
+            ) : null;
+            // Today's meal that waits is drawn as Home's log row: the food's disc, the food with the day
+            // (or the meal) under it, and the round ＋ that logs it. What the ＋ writes was worked out on
+            // the server from her log; a row just changed opens the sheet filled in until the server has said.
+            const fill: Prefill | null = d === 0 && meal && !logged && log ? (fact?.fill ?? { food: meal.food, allergen: meal.allergen ?? "None", isNew: false, oneTap: false, ...(meal.which ? { which: meal.which } : {}) }) : null;
+            // Only where a meal logged from this row is counted for this row (the same food planned
+            // twice, and the meal saved with no word, counts for the first that waits).
+            if (fill && meal && log && logsRow(todays, [...recent, ...held], i, fill.oneTap && asksWhich)) {
+              const body = (
+                <>
+                  <span className="icon-disc tint-food">
+                    <Icon name="bowl" size={21} />
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                      <span className="log-row-name min-w-0 [overflow-wrap:anywhere]">{meal.food}</span>
+                      {pill}
+                    </span>
+                    <span className="log-row-sub muted">{r.which ?? "Today"}</span>
+                  </span>
+                </>
+              );
+              return (
+                <li key={i} className="row log-row">
+                  {parent ? (
+                    <button type="button" className="log-row-body" onClick={() => openSheet(day, i)}>
+                      {body}
+                    </button>
+                  ) : fact?.recipe ? (
+                    <Link prefetch={false} href={ideaHref(fact.recipe)} className="log-row-body row-link">
+                      {body}
+                    </Link>
+                  ) : (
+                    <div className="log-row-body">{body}</div>
+                  )}
+                  {/* Solid where the tap saves at once, soft where it opens the sheet, as Home's round buttons are. */}
+                  <button type="button" className={`round-go ${fill.oneTap ? "" : "round-go-open"}`} aria-label={`Log ${meal.food}`} disabled={log.off || !!changes[day.date]} onClick={() => log.log(fill)}>
+                    {plus}
+                  </button>
+                </li>
+              );
+            }
+            const words = (
+              <>
+                {/* The column holds the longest word it may show, "Wednesday" or "Breakfast". Under 360 px the
+                    words step down a size, in px so large text does not undo it: "Nothing planned" stays on one line. */}
+                {lead !== null && <span className={`shrink-0 font-semibold max-[360px]:text-[15px] ${labels ? "w-[5.2rem] max-[360px]:w-[74px]" : "w-24 max-[360px]:w-[88px]"}`}>{lead}</span>}
+                {/* The food is the family's own words and is never cut: whoever cooks reads it here. The pill
+                    sits on the right where it fits beside the food, and under it where it does not. */}
+                <span className="flex min-w-0 flex-1 flex-wrap items-center justify-between gap-x-2 gap-y-1 max-[360px]:text-[16px]">
+                  {meal ? (
+                    <span className={`min-w-0 [overflow-wrap:anywhere] ${d === 0 ? "plan-today-food" : ""}`}>{meal.food}</span>
+                  ) : parent ? (
+                    // A parent's empty row asks to be filled: the row is the button, the words say what it does.
+                    <span className="plan-add">
+                      {plus}
+                      Add a meal
+                    </span>
+                  ) : (
+                    <span className="muted">Nothing planned</span>
+                  )}
+                  {pill}
+                </span>
+              </>
+            );
+            return (
+              <li key={i} className="row px-4 py-0">
+                {parent ? (
+                  <button type="button" className="flex min-h-[48px] w-full items-center gap-3 py-3 text-left" onClick={() => openSheet(day, i)}>
+                    {words}
+                  </button>
+                ) : fact?.recipe ? (
+                  // Whoever cooks reaches how it is made from the row itself.
+                  <Link prefetch={false} href={ideaHref(fact.recipe)} className="row-link flex min-h-[48px] w-full items-center gap-3 py-3">
+                    {words}
+                  </Link>
+                ) : (
+                  <div className="flex min-h-[48px] w-full items-center gap-3 py-3">{words}</div>
+                )}
+              </li>
+            );
+          })}
+        </Fragment>
+    );
     return (
       <>
+        {/* How much of the week is planned, in words and as seven small bars, today's first: a glance, not a number to read. */}
+        <div className="flex items-center justify-between gap-3 px-1">
+          <p className="muted text-sm">{planned === 0 ? "Nothing planned yet." : `${planned} of ${days.length} days planned`}</p>
+          <span className="plan-week" aria-hidden="true">
+            {days.map((day) => (
+              <i key={day.date} className={day.rows.some((r) => r.meal) ? "on" : ""} />
+            ))}
+          </span>
+        </div>
         {refused && (
           <p ref={refusal} role="alert" className="notice notice-warn text-sm">
             {refused}
           </p>
         )}
-        <ul className={`card flex flex-col overflow-hidden p-0 ${labels ? "agenda" : ""}`}>
-          {days.map((day, d) => (
-            <Fragment key={day.date}>
-              {labels && (
-                <li className="agenda-day px-4">
-                  <h2 className="section-title p-0">{dayLabel(day.date, today)}</h2>
-                </li>
-              )}
-              {day.rows.map((r, i) => {
-                const { meal, fact } = r;
-                const logged = d === 0 && !!meal && done[i];
-                // What leads the row: the day (once), the meal word, or nothing.
-                const lead = labels ? (toddler ? (r.which ?? "") : null) : i === 0 ? dayLabel(day.date, today) : "";
-                const pill = !meal ? null : logged ? (
-                  <span className="pill shrink-0">logged</span>
-                ) : fact?.onRecord ? (
-                  <span className="pill pill-warn shrink-0">{fact.onRecord} on record</span>
-                ) : fact?.isNew ? (
-                  <span className="pill pill-accent shrink-0">New</span>
-                ) : null;
-                // Today's meal that waits is drawn as Home's log row: the food's disc, the food with the day
-                // (or the meal) under it, and the round ＋ that logs it. What the ＋ writes was worked out on
-                // the server from her log; a row just changed opens the sheet filled in until the server has said.
-                const fill: Prefill | null = d === 0 && meal && !logged && log ? (fact?.fill ?? { food: meal.food, allergen: meal.allergen ?? "None", isNew: false, oneTap: false, ...(meal.which ? { which: meal.which } : {}) }) : null;
-                // Only where a meal logged from this row is counted for this row (the same food planned
-                // twice, and the meal saved with no word, counts for the first that waits).
-                if (fill && meal && log && logsRow(todays, [...recent, ...held], i, fill.oneTap && asksWhich)) {
-                  const body = (
-                    <>
-                      <span className="icon-disc tint-food">
-                        <Icon name="bowl" size={21} />
-                      </span>
-                      <span className="min-w-0 flex-1">
-                        <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                          <span className="log-row-name min-w-0 [overflow-wrap:anywhere]">{meal.food}</span>
-                          {pill}
-                        </span>
-                        <span className="log-row-sub muted">{r.which ?? "Today"}</span>
-                      </span>
-                    </>
-                  );
-                  return (
-                    <li key={i} className="row log-row">
-                      {parent ? (
-                        <button type="button" className="log-row-body" onClick={() => openSheet(day, i)}>
-                          {body}
-                        </button>
-                      ) : fact?.recipe ? (
-                        <Link prefetch={false} href={ideaHref(fact.recipe)} className="log-row-body row-link">
-                          {body}
-                        </Link>
-                      ) : (
-                        <div className="log-row-body">{body}</div>
-                      )}
-                      {/* Solid where the tap saves at once, soft where it opens the sheet, as Home's round buttons are. */}
-                      <button type="button" className={`round-go ${fill.oneTap ? "" : "round-go-open"}`} aria-label={`Log ${meal.food}`} disabled={log.off || !!changes[day.date]} onClick={() => log.log(fill)}>
-                        {plus}
-                      </button>
-                    </li>
-                  );
-                }
-                const words = (
-                  <>
-                    {/* The column holds the longest word it may show, "Wednesday" or "Breakfast". Under 360 px the
-                        words step down a size, in px so large text does not undo it: "Nothing planned" stays on one line. */}
-                    {lead !== null && <span className={`shrink-0 font-semibold max-[360px]:text-[15px] ${labels ? "w-[5.2rem] max-[360px]:w-[74px]" : "w-24 max-[360px]:w-[88px]"}`}>{lead}</span>}
-                    {/* The food is the family's own words and is never cut: whoever cooks reads it here. The pill
-                        sits on the right where it fits beside the food, and under it where it does not. */}
-                    <span className="flex min-w-0 flex-1 flex-wrap items-center justify-between gap-x-2 gap-y-1 max-[360px]:text-[16px]">
-                      <span className={meal ? "min-w-0 [overflow-wrap:anywhere]" : "muted"}>{meal ? meal.food : "Nothing planned"}</span>
-                      {pill}
-                    </span>
-                  </>
-                );
-                return (
-                  <li key={i} className="row px-4 py-0">
-                    {parent ? (
-                      <button type="button" className="flex min-h-[48px] w-full items-center gap-3 py-3 text-left" onClick={() => openSheet(day, i)}>
-                        {words}
-                      </button>
-                    ) : fact?.recipe ? (
-                      // Whoever cooks reaches how it is made from the row itself.
-                      <Link prefetch={false} href={ideaHref(fact.recipe)} className="row-link flex min-h-[48px] w-full items-center gap-3 py-3">
-                        {words}
-                      </Link>
-                    ) : (
-                      <div className="flex min-h-[48px] w-full items-center gap-3 py-3">{words}</div>
-                    )}
-                  </li>
-                );
-              })}
-            </Fragment>
-          ))}
-        </ul>
+        {/* Today on its own, in the food's tint, so the meal to give now stands apart from the week to come. */}
+        <ul className={`card tint-food plan-today flex flex-col overflow-hidden p-0 ${labels ? "agenda" : ""}`}>{days[0] && dayRows(days[0], 0)}</ul>
+        {days.length > 1 && <ul className={`card flex flex-col overflow-hidden p-0 ${labels ? "agenda" : ""}`}>{days.slice(1).map((day, k) => dayRows(day, k + 1))}</ul>}
         {!parent && <p className="muted px-1 text-sm">A parent sets the plan.</p>}
         {/* One plain button, only while a row is empty and something fits it. It waits while a save is out: the proposals are for the week the server holds. */}
         {parent && proposals.length > 0 && (

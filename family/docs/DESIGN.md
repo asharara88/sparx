@@ -646,8 +646,12 @@ are one place, as Feeds and Sleep are.
   way counts as another." (past the newest 1,000 meals it starts "From the last 1,000
   meals."). Nothing logged: "No meals logged yet." and, for someone who may add, a plain
   button to Meals.
-- **This week's plan** (`/baby/meals/plan`) is seven days in one white list, today first,
-  set by a parent, by hand, from a food she has logged or one typed. Rows a day follow her
+- **This week's plan** (`/baby/meals/plan`) is seven days, today first: today in its own card in
+  the food tint (its food a size up), then the six to come in one white list (Mido, 9 December:
+  "a better way to present the meal plan"). Over them one muted line says how much is planned
+  ("4 of 7 days planned", or "Nothing planned yet.") beside seven small bars, today's ringed. An
+  empty row reads "＋ Add a meal" in the accent for a parent, the row being the button that
+  does it, and "Nothing planned" for anyone else. The plan is set by a parent, by hand, from a food she has logged or one typed. Rows a day follow her
   age (one to start, two from 7 months, three from 10, and from 12 months Breakfast, Lunch
   and Dinner; `planRows`): with one, the row leads with the day; with more, the day is a
   small label over its rows, as Calendar's are.

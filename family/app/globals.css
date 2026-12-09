@@ -954,6 +954,17 @@ main:has(.bottom-action) > div > .flex-col:has(> .bottom-action) { flex: 1 0 aut
    (the Sleep timer's start), the dark square for what stops it. */
 .round-go-open { background: var(--accent-soft); color: var(--accent); }
 .log-row .icon-disc { width: 2.353rem; height: 2.353rem; }
+/* This week's plan: today's card is in the food tint, its lines in the tint's own colour, its food a size up. An empty
+   row a parent may fill says so in the accent with a small plus, instead of a grey "Nothing planned". */
+.plan-today .row + .row, .plan-today.agenda > .agenda-day:not(:first-child) { border-color: color-mix(in oklab, var(--tint-fg) 18%, transparent); }
+.plan-today-food { font-family: var(--font-display); font-size: 1.2rem; font-weight: 600; }
+.plan-add { display: inline-flex; align-items: center; gap: 6px; color: var(--accent); font-weight: 600; }
+.plan-add svg { width: 16px; height: 16px; }
+.plan-today .plan-add { color: var(--tint-fg); }
+.plan-week { display: grid; grid-template-columns: repeat(7, 12px); gap: 4px; flex: none; }
+.plan-week > i { height: 8px; border-radius: 999px; background: var(--line); }
+.plan-week > i.on { background: var(--food-fg); }
+.plan-week > i:first-child { outline: 2px solid var(--food); outline-offset: 1px; }
 
 /* Two or three views of one thing (DESIGN.md, "Segmented control"). */
 .segmented { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 4px; padding: 4px; border-radius: 16px; background: var(--card-2); }
