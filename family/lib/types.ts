@@ -24,6 +24,10 @@ export interface Member {
   work_to?: string | null;
   /** Bigger text; null means "the role decides" (carers and staff get it). */
   large_text?: boolean | null;
+  /** Which photos they see (migration 7140); null means the role decides. See lib/photo-rules.ts. */
+  photo_view?: "all" | "own_days" | null;
+  /** Whether the app offers them Save on a photo; null means the role decides. */
+  photo_save?: boolean | null;
 }
 
 export interface Role {

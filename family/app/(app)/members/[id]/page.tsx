@@ -4,6 +4,7 @@ import type { AttendanceData, Me, Member, Presence, PresenceState, Role, RpcErro
 import { can } from "@/lib/types";
 import { MemberForm, SheetRow } from "@/components/MemberForm";
 import { WorkDaysRow } from "@/components/WorkDaysForm";
+import { PhotoRulesRow } from "@/components/PhotoRulesForm";
 import { PresenceForm } from "@/components/PresenceForm";
 import { PageHeader } from "@/components/PageHeader";
 import { InviteLink } from "@/components/InviteLink";
@@ -94,6 +95,8 @@ export default async function MemberPage({ params }: { params: Promise<{ id: str
           <SheetRow label="Where they are" hint={presenceHint}>
             <PresenceForm bare memberId={m.id} states={stateList} history={history} />
           </SheetRow>
+          {/* Who sees which photos (migration 7140): a parent's to set, for anyone who is not a parent. */}
+          {me.member.role_id === "admin" && m.role_id !== "admin" && m.is_active && !me.preview && <PhotoRulesRow member={m} />}
         </ul>
         {!self && !me.preview && (
           <section className="card flex flex-col gap-2" aria-label="Their way in">

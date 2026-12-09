@@ -6146,5 +6146,121 @@ select pg_temp.assert((select count(*) from public.attachments where entity_tabl
 rollback;
 select set_config('request.jwt.claims', '', false);
 
-\echo 'All Step 1 to 6 database checks passed (view-as, adoptions, finishing, perf, chat, vaccines, end_if, milk, parity, smart care, coach, skills, week, helper skills, entry checks, memory, sprouty, timers, preview guards, signed out, end once, many homes, definer scope, home ops, homes per account, home on screen, invite links, helper cards, diaper, family words, milk past its time, after the first birthday, the child''s facts, the answer follows the member, the family''s day, the meal plan, before others join, more children, photo privacy, start codes and the password step, the vaccine card, photo capture, past photos).'
+-- ===========================================================================
+-- Who sees which photos (migration 7140): a parent sets it per person. Rolled back.
+-- ===========================================================================
+begin;
+select 'home-' || household_id || '/entries/' as rdir from public.members where id = :mido \gset
+select pg_temp.assert(not has_function_privilege('anon', 'public.member_photo_rules_save(uuid, text, boolean)', 'execute')
+  and not has_function_privilege('public', 'public.member_photo_rules_save(uuid, text, boolean)', 'execute')
+  and not has_function_privilege('anon', 'private.photo_visible(text, uuid, uuid, timestamptz)', 'execute'), 'nobody signed out can set or ask the photo rules');
+select pg_temp.assert((select count(*) from pg_proc where proname in ('member_photo_rules_save', 'photo_scope', 'photo_visible', 'photo_file_visible') and prosecdef and pg_get_userbyid(proowner) = 'app_rls') = 4,
+  'the rules run as app_rls');
+select pg_temp.assert(not (select prosecdef from pg_proc where proname = 'member_photo_rules_guard'), 'the guard runs as the caller, so it sees who is changing the row');
+insert into public.permissions (role_id, module_id, action, allowed) values ('home_carer', 'lana', 'view', true), ('home_carer', 'lana', 'add', true)
+  on conflict (role_id, module_id, action) do update set allowed = true;
+update public.members set photo_view = null, photo_save = null, is_active = true where id in (:wafa, :lilly);
+
+-- Wafa logs on 10 April and adds a photo to it; Lilly logs on 10 April too. Mido adds two past
+-- photos, one of 10 April and one of 11 April; and one row Lilly added herself, of 13 April.
+select pg_temp.act_as(:wafa); select set_config('fam.m.member', '', true);
+set local role authenticated;
+select (public.care_entry_log(:lana, 'lana.note', '2026-04-10 10:00+04', null, '{}', 'Park', gen_random_uuid()))->>'id' as rw_entry \gset
+select (public.entry_photo_add(:'rw_entry', null, :'rdir' || 'r-wafa.jpg', :'rdir' || 'r-wafa.t.jpg', '2026-04-10 10:05+04'))->>'id' as rw_photo \gset
+reset role;
+select pg_temp.act_as(:lilly); select set_config('fam.m.member', '', true);
+set local role authenticated;
+select (public.care_entry_log(:lana, 'lana.note', '2026-04-10 08:00+04', null, '{}', 'Breakfast', gen_random_uuid()))->>'id' as rl_entry \gset
+reset role;
+select pg_temp.act_as(:mido); select set_config('fam.m.member', '', true);
+set local role authenticated;
+select (public.child_photo_add(:lana, :'rdir' || 'r-10.jpg', null, '2026-04-10 18:00+04'))->>'id' as r10 \gset
+select (public.child_photo_add(:lana, :'rdir' || 'r-11.jpg', :'rdir' || 'r-11.t.jpg', '2026-04-11 09:00+04'))->>'id' as r11 \gset
+reset role;
+select pg_temp.assert(:'rw_entry' is not null and :'rw_photo' is not null and :'rl_entry' is not null and :'r10' is not null and :'r11' is not null, 'the photos and entries are in');
+insert into public.attachments (household_id, module_id, entity_table, entity_id, path, created_by, taken_at)
+  select household_id, 'lana', 'care_subjects', :lana, :'rdir' || 'r-own.jpg', :lilly, '2026-04-13 12:00+04' from public.members where id = :lilly
+  returning id as r_own \gset
+insert into storage.objects (bucket_id, name) values ('photos', :'rdir' || 'r-wafa.jpg'), ('photos', :'rdir' || 'r-11.jpg'), ('photos', :'rdir' || 'r-11.t.jpg'), ('photos', :'rdir' || 'r-10.jpg');
+
+-- The helper, by default: her own photos and the days she logged.
+select pg_temp.act_as(:lilly); select set_config('fam.m.member', '', true);
+set local role authenticated;
+select pg_temp.assert(private.photo_scope() = 'own_days', 'the helper sees her own days by default');
+select pg_temp.assert((select count(*) from public.attachments where id in (:'rw_photo', :'r10')) = 2, 'Lilly sees the photos of 10 April, a day she logged: the entry''s and the past one');
+select pg_temp.assert((select count(*) from public.attachments where id = :'r11') = 0, 'not the one of 11 April');
+select pg_temp.assert((select count(*) from public.attachments where id = :'r_own') = 1, 'and her own, whatever its day');
+select pg_temp.assert(not coalesce((public.care_entries_list(:lana, '2026-04-11 00:00+04', '2026-04-12 00:00+04')) ? 'moments', false), 'the day''s list of 11 April shows her no photo');
+select pg_temp.assert((select jsonb_array_length(e->'photos') = 1 from jsonb_array_elements((public.care_entries_list(:lana, '2026-04-10 00:00+04', '2026-04-11 00:00+04'))->'entries') e where e->>'id' = :'rw_entry'),
+  'and the list of 10 April carries Wafa''s photo');
+select pg_temp.assert((select count(*) from storage.objects where name = :'rdir' || 'r-wafa.jpg') = 1
+  and (select count(*) from storage.objects where name in (:'rdir' || 'r-11.jpg', :'rdir' || 'r-11.t.jpg')) = 0, 'the file of 11 April, and its small picture, cannot be read: no link can be signed');
+select pg_temp.assert((public.member_photo_rules_save(:lilly, 'all', true))->>'ok' = 'false', 'she cannot widen her own rules');
+reset role;
+
+-- A relative, by default: every photo.
+select pg_temp.act_as(:wafa); select set_config('fam.m.member', '', true);
+set local role authenticated;
+select pg_temp.assert(private.photo_scope() = 'all' and (select count(*) from public.attachments where id in (:'rw_photo', :'r10', :'r11', :'r_own')) = 4, 'Wafa, a relative, sees every photo by default');
+select pg_temp.assert((public.member_photo_rules_save(:lilly, 'all', true))->>'error' = 'not_allowed', 'and cannot set anyone''s rules');
+-- Even where she may edit members, the photo rules stay a parent's.
+reset role;
+insert into public.permissions (role_id, module_id, action, allowed) values ('family_carer', 'members', 'edit', true) on conflict (role_id, module_id, action) do update set allowed = true;
+set local role authenticated;
+with u as (update public.members set relationship = relationship where id = :lilly returning 1) select count(*) as r_edit from u \gset
+select pg_temp.assert(:r_edit = 1, 'a relative who may edit members can change Lilly''s row');
+select pg_temp.assert(pg_temp.fails(format('update public.members set photo_view = %L where id = %L', 'all', :lilly)), 'a relative who may edit members still cannot change the photo rules directly');
+reset role;
+update public.permissions set allowed = false where role_id = 'family_carer' and module_id = 'members' and action = 'edit';
+select pg_temp.assert((select count(*) from public.audit_log where module_id = 'photos' and action = 'edit' and not allowed and actor_member in (:wafa, :lilly)) >= 2, 'the refusals are in the audit log');
+
+-- A parent sets them.
+select pg_temp.act_as(:mido); select set_config('fam.m.member', '', true);
+set local role authenticated;
+select pg_temp.assert((public.member_photo_rules_save(:lilly, 'sometimes', null))->>'error' = 'bad_input', 'a view that is not one of the two: refused');
+select pg_temp.assert((public.member_photo_rules_save(:dana, 'own_days', false))->>'error' = 'bad_input', 'a parent''s rules cannot be narrowed');
+select pg_temp.assert((public.member_photo_rules_save(:haitham, 'own_days', false))->>'error' = 'not_found', 'someone in another home: not found');
+select pg_temp.assert((public.member_photo_rules_save(:wafa, 'own_days', false))->>'ok' = 'true' and (public.member_photo_rules_save(:lilly, 'all', true))->>'ok' = 'true', 'Mido narrows Wafa and widens Lilly');
+select pg_temp.assert((public.me())->'member' ? 'photo_view', 'me() carries the rules');
+reset role;
+select pg_temp.assert((select photo_view = 'own_days' and not photo_save from public.members where id = :wafa) and (select photo_view = 'all' and photo_save from public.members where id = :lilly), 'the rules are kept');
+select pg_temp.assert((select count(*) from public.audit_log where module_id = 'photos' and action = 'edit' and allowed and target_id = (:lilly)::text) = 1, 'and the change is in the audit log');
+select pg_temp.act_as(:wafa); select set_config('fam.m.member', '', true);
+set local role authenticated;
+select pg_temp.assert((select count(*) from public.attachments where id in (:'rw_photo', :'r10')) = 2 and (select count(*) from public.attachments where id in (:'r11', :'r_own')) = 0,
+  'now Wafa sees only 10 April, the day she logged');
+reset role;
+select pg_temp.act_as(:lilly); select set_config('fam.m.member', '', true);
+set local role authenticated;
+select pg_temp.assert((select count(*) from public.attachments where id in (:'rw_photo', :'r10', :'r11', :'r_own')) = 4 and (select count(*) from storage.objects where name = :'rdir' || 'r-11.jpg') = 1,
+  'and Lilly sees every photo, files and all');
+reset role;
+-- Back to the role's default.
+select pg_temp.act_as(:mido); select set_config('fam.m.member', '', true);
+set local role authenticated;
+select pg_temp.assert((public.member_photo_rules_save(:lilly, null, null))->>'ok' = 'true', 'Mido puts Lilly back to the default');
+reset role;
+select pg_temp.act_as(:lilly); select set_config('fam.m.member', '', true);
+set local role authenticated;
+select pg_temp.assert((select count(*) from public.attachments where id = :'r11') = 0, 'and 11 April is hidden from her again');
+reset role;
+
+-- Taken out of the home: no photo at all, from that moment.
+update public.members set photo_view = 'all' where id = :lilly;
+update public.members set is_active = false where id = :lilly;
+select pg_temp.act_as(:lilly); select set_config('fam.m.member', '', true);
+set local role authenticated;
+select pg_temp.assert(private.photo_scope() is null and (select count(*) from public.attachments where entity_table in ('care_entries', 'care_subjects')) = 0
+  and (select count(*) from storage.objects where name like :'rdir' || '%') = 0, 'Lilly, taken out of the home, sees no photo and no file');
+reset role;
+-- Another home sees none of ours.
+select pg_temp.act_as(:haitham); select set_config('fam.m.member', '', true);
+set local role authenticated;
+select pg_temp.assert((select count(*) from public.attachments where id in (:'rw_photo', :'r10', :'r11', :'r_own')) = 0, 'another home sees none of them');
+select pg_temp.assert((public.member_photo_rules_save(:lilly, 'all', true))->>'error' = 'not_found', 'and cannot set the rules of our people');
+reset role;
+rollback;
+select set_config('request.jwt.claims', '', false);
+
+\echo 'All Step 1 to 6 database checks passed (view-as, adoptions, finishing, perf, chat, vaccines, end_if, milk, parity, smart care, coach, skills, week, helper skills, entry checks, memory, sprouty, timers, preview guards, signed out, end once, many homes, definer scope, home ops, homes per account, home on screen, invite links, helper cards, diaper, family words, milk past its time, after the first birthday, the child''s facts, the answer follows the member, the family''s day, the meal plan, before others join, more children, photo privacy, start codes and the password step, the vaccine card, photo capture, past photos, who sees the photos).'
 select count(*) as audit_rows, sum(case when allowed then 0 else 1 end) as denied from public.audit_log;
