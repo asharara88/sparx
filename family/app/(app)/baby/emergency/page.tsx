@@ -6,6 +6,7 @@ import { childPronouns } from "@/lib/names";
 import { EmergencyCard } from "@/components/EmergencyCard";
 import { PageHeader } from "@/components/PageHeader";
 import { meOnce } from "@/lib/server/me";
+import { homeSummary } from "@/lib/server/child";
 
 export const dynamic = "force-dynamic";
 
@@ -14,7 +15,7 @@ export default async function EmergencyPage() {
   const { data: meData } = await meOnce();
   const me = meData as Me;
   if (!can(me, "lana", "view")) redirect("/");
-  const { data: sumData } = await supabase.rpc("home_summary");
+  const { data: sumData } = await homeSummary(supabase, me);
   const summary = sumData as HomeSummary | RpcError;
   if (!summary.ok) redirect("/");
   const lang = (me.member.lang ?? "en") as "en" | "ar" | "ru";

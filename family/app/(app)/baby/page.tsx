@@ -5,7 +5,8 @@ import { createClient } from "@/lib/supabase/server";
 import { awayParentOn } from "@/lib/handover";
 import type { DailyStats, EntryRow, HomeSummary, HouseholdToday, Me, RpcError, Suggestion } from "@/lib/types";
 import { can } from "@/lib/types";
-import { child, childPronouns, possessive, type Pronouns } from "@/lib/names";
+import { child, childPronouns, firstChild, kids, manyChildren, possessive, type Pronouns } from "@/lib/names";
+import { ChildSwitch } from "@/components/ChildSwitch";
 import { addDays, dayRange, fmtDuration, todayYmd } from "@/lib/time";
 import { ageDays, ageWords, averagesLine, dayAverages } from "@/lib/norms";
 import { napPattern, phaseCard, type NapPattern } from "@/lib/child-insights";
@@ -37,6 +38,7 @@ import { checkEntries } from "@/lib/entry-checks";
 import { Fold } from "@/components/Fold";
 import { Pager, dayWords } from "@/components/DayPager";
 import { meOnce } from "@/lib/server/me";
+import { homeSummary } from "@/lib/server/child";
 
 export const dynamic = "force-dynamic";
 
@@ -63,7 +65,7 @@ export default async function LanaPage({ searchParams }: { searchParams: Promise
   // impossible one in the address ("2025-13-45") is today, not a screen that cannot name it.
   const day = sp.d && /^\d{4}-\d{2}-\d{2}$/.test(sp.d) && addDays(sp.d, 0) === sp.d && sp.d <= today ? sp.d : today;
 
-  const { data: sumData } = await supabase.rpc("home_summary");
+  const { data: sumData } = await homeSummary(supabase, me);
   const summary = sumData as HomeSummary | RpcError;
   if (!summary.ok) redirect("/");
   const s = summary.subject;
@@ -76,7 +78,11 @@ export default async function LanaPage({ searchParams }: { searchParams: Promise
       <header className="page-header page-header-large flex items-center gap-3">
         {can(me, "lana", "edit") ? <AvatarUpload name={s.name} path={photo} subject={{ id: s.id, profile: s.profile }} size={56} /> : <Avatar name={s.name} path={photo} size={56} />}
         <div className="min-w-0 flex-1">
-          <h1 className="page-title">{s.name}</h1>
+          {manyChildren(me) ? (
+            <ChildSwitch next={tab === "today" ? "/baby" : `/baby?tab=${tab}`} heading={<h1 className="page-title">{s.name}</h1>} others={kids(me).filter((k) => k.id !== s.id).map((k) => ({ id: k.id, name: k.name }))} />
+          ) : (
+            <h1 className="page-title">{s.name}</h1>
+          )}
           <p className="muted">{age}</p>
         </div>
       </header>
@@ -154,7 +160,7 @@ async function TodayTab({ supabase, me, summary, day, today, tz }: { supabase: S
           decides in the browser whether it has a tip). */}
       {isToday && (
         <div className="card flex flex-col overflow-hidden p-0 empty:hidden">
-          <LanaGuide flat entries={week} birthDate={summary.subject.birth_date} timezone={tz} feedGapMin={feedInterval} />
+          <LanaGuide flat entries={week} birthDate={summary.subject.birth_date} subjectId={summary.subject.id} timezone={tz} feedGapMin={feedInterval} />
           <PlanCard plan={coach} />
           {suggestions.length > 0 && (
             <Fold flat title="Suggested" icon="calendar" tint="cal" hint={`${suggestions.length}`}>
@@ -262,7 +268,7 @@ async function WeekTab({ supabase, me, summary, today, tz, pr }: { supabase: SB;
       {can(me, "assistant", "view") && (
         <Fold flat title="The helper" icon="sparkles" tint="guide" hint="brief and week">
           <BriefCard hour={Number(new Intl.DateTimeFormat("en-GB", { hour: "numeric", hourCycle: "h23", timeZone: tz }).format(new Date()))} />
-          <WeekCard name={summary.subject.name} />
+          <WeekCard name={summary.subject.name} subjectId={summary.subject.id} />
         </Fold>
       )}
       </div>
@@ -300,7 +306,8 @@ function AboutTab({ me, summary, today }: { me: Me; summary: HomeSummary; today:
         { href: "/baby/milestones", icon: "star", label: "Firsts" },
         { href: "/baby/weeks", icon: "calendar", label: "Week by week" },
         { href: "/baby/activities", icon: "sparkles", label: "Play" },
-        { href: "/baby/story", icon: "note", label: "Story" },
+        // The story is the first child's in this version: another child has no Story row yet.
+        { href: "/baby/story", icon: "note", label: "Story", show: !me.shown || me.shown === firstChild(me)?.id },
       ],
     },
     {

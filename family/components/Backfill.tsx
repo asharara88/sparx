@@ -14,6 +14,7 @@ import { bottleChoices, NAP_LENGTHS, overlappingSleep } from "@/lib/backlog";
 import { WhenChips } from "@/components/WhenChips";
 import { Icon } from "@/components/Icon";
 import type { DayPlan } from "@/lib/day";
+import { namedChild, queuedName } from "@/lib/names";
 
 const LASTED: Record<string, readonly number[]> = { sleep: NAP_LENGTHS, feed: [5, 10, 15, 20, 30] };
 
@@ -31,6 +32,8 @@ export function Backfill({ subjectId, types, timezone, day, entries = [], feedIn
   const me = useMe();
   const router = useRouter();
   const flags = me.member as unknown as Record<string, boolean>;
+  // Two or more children: the child this sheet saves for, by the id the page drew it with.
+  const kidName = namedChild(me, subjectId);
   const feedType = types.find((t) => t.key === "feed");
   const breastfeeds = !!feedType?.settings?.timer_flag && !!flags[feedType.settings.timer_flag!];
   // What the day leaves out; each is false with no plan and with no saved day.
@@ -109,7 +112,7 @@ export function Backfill({ subjectId, types, timezone, day, entries = [], feedIn
     setBusy(true);
     setMsg(null);
     const payload = { ...choice.payload, ...detail, ...(choice.key === "breast" && lasted != null ? { duration_min: lasted } : {}) };
-    const r = await sendOrQueue(supabaseBrowser(), { client_id: newClientId(), subject_id: subjectId, type_id: choice.type.id, occurred_at: startIso, ended_at: endIso, payload, note: null });
+    const r = await sendOrQueue(supabaseBrowser(), { client_id: newClientId(), subject_id: subjectId, type_id: choice.type.id, occurred_at: startIso, ended_at: endIso, payload, note: null, ...queuedName(kidName) });
     // A pump's bottle goes in the fridge only with the server; otherwise say the count was not updated.
     let fridge = "";
     if (choice.key === "pump" && detail.amount_ml && r.status !== "error") {
@@ -255,7 +258,7 @@ export function Backfill({ subjectId, types, timezone, day, entries = [], feedIn
             </div>
           ) : (
             <button type="button" className="btn btn-primary min-h-[56px]" disabled={!ready || busy || whenBad} onClick={() => void save()}>
-              {ready ? `Save ${choice.label.toLowerCase()} at ${fmtTime(startIso, timezone)}` : missing}
+              {ready ? `Save ${choice.label.toLowerCase()}${kidName ? ` for ${kidName}` : ""} at ${fmtTime(startIso, timezone)}` : missing}
             </button>
           )}
         </>

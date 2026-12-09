@@ -16,6 +16,7 @@ import {
 import { fmtDuration, fmtTime, minutesBetween } from "@/lib/time";
 import { Boobs } from "@/components/Boobs";
 import { SavedTick } from "@/components/SavedTick";
+import { queuedName } from "@/lib/names";
 
 type Side = "Left" | "Right";
 const sideOf = (p: Record<string, unknown>): Side | null =>
@@ -36,6 +37,7 @@ export function QuickFeed({
   lastBreast,
   counts,
   timezone,
+  childName = null,
 }: {
   subjectId: string;
   typeId: string;
@@ -45,6 +47,8 @@ export function QuickFeed({
   lastBreast: { side: Side; at: string } | null;
   counts: { Left: number; Right: number };
   timezone: string;
+  /** Two or more children only: the child's name, kept with an entry saved on the phone. */
+  childName?: string | null;
 }) {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
@@ -101,6 +105,7 @@ export function QuickFeed({
       ended_at: null,
       payload: { method: "Breast", side },
       note: null,
+      ...queuedName(childName),
     });
     if (r.status === "error") throw new Error(r.message);
     if (r.status === "queued") queued = true;

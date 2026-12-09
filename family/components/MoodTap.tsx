@@ -7,7 +7,7 @@ import { useMe } from "@/lib/me-context";
 import { supabaseBrowser } from "@/lib/supabase/client";
 import { newClientId } from "@/lib/offline";
 import { fmtTime } from "@/lib/time";
-import { childName } from "@/lib/names";
+import { childFor, nameOf } from "@/lib/names";
 
 export const MOODS = [
   { key: "Happy", face: "😊" },
@@ -41,7 +41,7 @@ export function MoodTap({ subjectId, today, timezone, bare = false }: { subjectI
     <section className={bare ? "" : "card"} aria-labelledby="mood-h">
       <div className={`flex items-baseline justify-between ${bare ? "text-sm" : ""}`}>
         <h2 id="mood-h" className="font-semibold">
-          How is {childName(me)} right now?
+          How is {nameOf(childFor(me, subjectId))} right now?
         </h2>
         {moods.length > 0 && <span className="muted text-xs">{moods.length} today</span>}
       </div>

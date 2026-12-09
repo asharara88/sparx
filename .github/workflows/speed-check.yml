@@ -62,7 +62,7 @@ jobs:
           PSQL: psql -h localhost -U postgres -v ON_ERROR_STOP=1 -q
         run: |
           $PSQL -c "drop database if exists family_speed" -c "create database family_speed"
-          for f in supabase/tests/00_local_auth_stub.sql supabase/migrations/*.sql supabase/tests/01_test_household.sql supabase/tests/demo_data.sql; do
+          for f in supabase/tests/00_local_auth_stub.sql supabase/migrations/*.sql supabase/tests/01_test_household.sql supabase/tests/demo_data.sql supabase/tests/kids_homes.sql; do
             echo "== $f"
             $PSQL -d family_speed -f "$f"
           done

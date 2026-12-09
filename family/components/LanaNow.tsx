@@ -19,7 +19,7 @@ import { TimeBox } from "@/components/TimeBox";
 import { NOW, type When, whenToIso, isEarlier, recallWhen } from "@/lib/when";
 import { fromLocalInput, toLocalInput } from "@/lib/time";
 import { bottleChoices, napLengths, overlappingSleep, runningTimers } from "@/lib/backlog";
-import { cap, possessive, pronouns } from "@/lib/names";
+import { cap, forChild, kids, namedChild, possessive, pronouns, queuedName, saveFor, savedFor } from "@/lib/names";
 import { isNightAt } from "@/lib/night";
 import { ageInDays } from "@/lib/stage";
 import { homeRows, readDay } from "@/lib/day";
@@ -118,6 +118,13 @@ export function LanaNow({
   // undo: it could be sent while Undo is pressed, so it is fixed from the Recent list once
   // it lands. A tap that also ended something (a side switch) has none either.
   const [undo, setUndo] = useState<{ ids: string[]; until: number } | null>(null);
+  // Two or more children (DESIGN.md, "More than one child"): the child this row set logs for, by
+  // the id the page drew it with, names every sheet and save; "It was …" moves a slip to another.
+  const kidName = namedChild(me, subject.id);
+  const others = kidName ? kids(me).filter((k) => k.id !== subject.id) : [];
+  const T = (title: string) => forChild(title, kidName);
+  const [slip, setSlip] = useState<{ ids: string[]; until: number } | null>(null);
+  const [slipOpen, setSlipOpen] = useState(false);
   const logged = useRef<(string | null)[]>([]);
   const ended = useRef(false);
   // A tap that also moved milk in or out of the stash cannot be undone by deleting its
@@ -258,6 +265,7 @@ export function LanaNow({
       ended_at: endedAt,
       payload,
       note: null,
+      ...queuedName(kidName),
     });
     if (r.status === "error") throw new Error(r.message);
     if (r.status === "queued") queuedRef.current = true;
@@ -296,6 +304,8 @@ export function LanaNow({
     setTick(null);
     setUndo(null);
     setRefusedIn(null);
+    setSlip(null);
+    setSlipOpen(false);
     queuedRef.current = false;
     afterRef.current = null;
     // Alone: no other tap in flight when this one started or while it ran.
@@ -309,8 +319,10 @@ export function LanaNow({
       await fn();
       if (undoable && alone && runSeq.current === seq && !ended.current && !stash.current && logged.current.length && logged.current.every((id) => id) && canDelete)
         setUndo({ ids: logged.current as string[], until: Date.now() + 30_000 });
+      if (kidName && others.length && undoable && alone && runSeq.current === seq && !ended.current && !stash.current && logged.current.length && logged.current.every((id) => id))
+        setSlip({ ids: logged.current as string[], until: Date.now() + 30_000 });
       const base = isEarlier(when) && sayTime ? `${label.replace(/\.$/, "")}, as of ${fmtTime(whenIso, timezone)}.` : label;
-      const said = afterRef.current ? `${base} ${afterRef.current}` : base;
+      const said = savedFor(afterRef.current ? `${base} ${afterRef.current}` : base, kidName);
       setMsg(queuedRef.current ? `${said} Saved on this phone; it will send when back online.` : said);
       setTick(seq);
       if (isEarlier(when)) lastEarlier.current = { when: { kind: "at", local: toLocalInput(whenIso, timezone) }, at: Date.now() };
@@ -342,6 +354,17 @@ export function LanaNow({
     const t = setTimeout(() => setUndo(null), Math.max(0, undo.until - Date.now()));
     return () => clearTimeout(t);
   }, [undo]);
+  // "It was Adam": what the last tap logged moves to the other child (care_entry_move, audited).
+  // The message holds no switch: the screen stays on the child it shows.
+  const moveSlip = (s: NonNullable<typeof slip>, to: { id: string; name: string }) =>
+    run(`Moved to ${to.name}.`, async () => {
+      for (const id of s.ids) await rpc("care_entry_move", { p_entry_id: id, p_subject_id: to.id });
+    }, false, false);
+  useEffect(() => {
+    if (!slip) return;
+    const t = setTimeout(() => setSlip(null), Math.max(0, slip.until - Date.now()));
+    return () => clearTimeout(t);
+  }, [slip]);
 
   const realNowIso = new Date(clock).toISOString();
 
@@ -601,6 +624,25 @@ export function LanaNow({
               Undo
             </button>
           )}
+          {slip && others.length === 1 && (
+            <button type="button" className="btn" disabled={busy} onClick={() => moveSlip(slip, others[0])}>
+              It was {others[0].name}
+            </button>
+          )}
+          {slip && others.length > 1 && (
+            <button type="button" className="btn" disabled={busy} aria-expanded={slipOpen} onClick={() => setSlipOpen((o) => !o)}>
+              It was…
+            </button>
+          )}
+        </div>
+      )}
+      {slip && slipOpen && others.length > 1 && (
+        <div className="flex flex-wrap gap-2" role="group" aria-label="Whose was it?">
+          {others.map((k) => (
+            <button key={k.id} type="button" className="chip" disabled={busy} onClick={() => moveSlip(slip, k)}>
+              {k.name}
+            </button>
+          ))}
         </div>
       )}
 
@@ -715,7 +757,7 @@ export function LanaNow({
       )}
 
       {sheet === "feed" && (
-        <Sheet title={feedName} onClose={closeSheet} when={when} onWhen={setWhen} onWhenValid={(ok) => setWhenBad(!ok)} timezone={timezone} busy={busy} photo={canPhoto ? { file: photo, onFile: setPhoto } : null}>
+        <Sheet title={T(feedName)} onClose={closeSheet} when={when} onWhen={setWhen} onWhenValid={(ok) => setWhenBad(!ok)} timezone={timezone} busy={busy} photo={canPhoto ? { file: photo, onFile: setPhoto } : null}>
           {breastfeeds && (
             <div className="segmented" role="group" aria-label="Breast or bottle">
               {(["breast", "bottle"] as const).map((t) => (
@@ -799,7 +841,7 @@ export function LanaNow({
         </Sheet>
       )}
       {sheet === "diaper" && (
-        <Sheet title="Diaper" onClose={closeSheet} when={when} onWhen={setWhen} onWhenValid={(ok) => setWhenBad(!ok)} timezone={timezone} busy={busy} photo={canPhoto ? { file: photo, onFile: setPhoto } : null}>
+        <Sheet title={T("Diaper")} onClose={closeSheet} when={when} onWhen={setWhen} onWhenValid={(ok) => setWhenBad(!ok)} timezone={timezone} busy={busy} photo={canPhoto ? { file: photo, onFile: setPhoto } : null}>
           <div className="grid grid-cols-3 gap-2">
             {(diaperType?.fields.find((f) => f.key === "kind")?.options ?? ["Wet", "Dirty", "Both"]).map((k) => (
               <button key={k} type="button" className="action action-col tint-diaper items-center text-center" disabled={off} onClick={() => run(`Diaper (${k.toLowerCase()}) saved.`, () => start(diaperType, { kind: k }, nowIso))}>
@@ -814,8 +856,8 @@ export function LanaNow({
         </Sheet>
       )}
       {sheet === "meal" && mealType && (
-        <Sheet title="Meal" onClose={closeSheet} when={when} onWhen={setWhen} onWhenValid={(ok) => setWhenBad(!ok)} timezone={timezone} busy={busy} photo={canPhoto ? { file: photo, onFile: setPhoto } : null}>
-          <MealForm types={mealType} value={meal} onChange={setMeal} disabled={off} chips={foodChips}
+        <Sheet title={T("Meal")} onClose={closeSheet} when={when} onWhen={setWhen} onWhenValid={(ok) => setWhenBad(!ok)} timezone={timezone} busy={busy} photo={canPhoto ? { file: photo, onFile: setPhoto } : null}>
+          <MealForm types={mealType} value={meal} onChange={setMeal} disabled={off} chips={foodChips} childName={kidName}
             onSave={() =>
               run(`${meal.food.trim()} saved.`, async () => {
                 await start(mealType, { food: meal.food.trim(), ...(meal.amount ? { amount: meal.amount } : {}), new_food: meal.isNew ? "Yes" : "No", allergen: meal.allergen, reaction: meal.reaction }, nowIso);
@@ -826,7 +868,7 @@ export function LanaNow({
         </Sheet>
       )}
       {sheet === "pump" && pumpType && (
-        <Sheet title="Pump, to the fridge" onClose={closeSheet} when={when} onWhen={setWhen} onWhenValid={(ok) => setWhenBad(!ok)} timezone={timezone} busy={busy} photo={canPhoto ? { file: photo, onFile: setPhoto } : null}>
+        <Sheet title={T("Pump, to the fridge")} onClose={closeSheet} when={when} onWhen={setWhen} onWhenValid={(ok) => setWhenBad(!ok)} timezone={timezone} busy={busy} photo={canPhoto ? { file: photo, onFile: setPhoto } : null}>
           <div className="grid grid-cols-4 gap-2">
             {[90, 120, 150, 180].map((ml) => (
               <button
@@ -860,7 +902,7 @@ export function LanaNow({
         </Sheet>
       )}
       {sheet === "sleep" && (
-        <BaseSheet title="Sleep" onClose={closeSheet}>
+        <BaseSheet title={T("Sleep")} onClose={closeSheet}>
           {sleepBody(false, section !== "sleep")}
           {refusal && <Refused msg={refusal} />}
           <RecentList title="Recent sleeps" items={recentOf(sleepType?.id)} timezone={timezone} describe={sleepWords} onOpen={(e) => { closeSheet(); setEditing(e); }} />
@@ -968,7 +1010,7 @@ function Sheet({ title, onClose, when, onWhen, onWhenValid, timezone, busy, when
 type MealValue = { food: string; amount: string | null; isNew: boolean; allergen: string; reaction: string };
 /** A food logged this week, offered in the Meal sheet on Meals: a tap fills it in. */
 type FoodChip = { food: string; allergen: string };
-function MealForm({ types, value, onChange, onSave, disabled, chips }: { types: EntryType; value: MealValue; onChange: (v: MealValue) => void; onSave: () => void; disabled: boolean; chips: FoodChip[] }) {
+function MealForm({ types, value, onChange, onSave, disabled, chips, childName = null }: { types: EntryType; value: MealValue; onChange: (v: MealValue) => void; onSave: () => void; disabled: boolean; chips: FoodChip[]; /** Two or more children only. */ childName?: string | null }) {
   const opts = (k: string, dflt: string[]) => (types.fields.find((f) => f.key === k)?.options as string[] | undefined) ?? dflt;
   const set = (p: Partial<MealValue>) => onChange({ ...value, ...p });
   return (
@@ -1008,7 +1050,7 @@ function MealForm({ types, value, onChange, onSave, disabled, chips }: { types: 
         ))}
       </select>
       <button type="submit" className="btn btn-primary btn-lg" disabled={disabled || !value.food.trim()}>
-        Save the meal
+        {saveFor("Save the meal", childName)}
       </button>
     </form>
   );

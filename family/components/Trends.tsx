@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation";
 import type { DailyStats, DayStats } from "@/lib/types";
 import { addDays, dateWords, fmtDuration } from "@/lib/time";
 import { useMe } from "@/lib/me-context";
-import { child, childName, childPronouns } from "@/lib/names";
+import { childFor, nameOf, pronouns } from "@/lib/names";
 import { ageDays, ageWords, averagesLine, dayAverages, type AverageKey } from "@/lib/norms";
 import { isToddler } from "@/lib/stage";
 import { curveNote } from "@/lib/who";
@@ -40,7 +40,7 @@ const mean = (days: DayStats[], k: keyof DayStats) => avg(days.map((d) => Number
 
 type RangeKey = (typeof RANGES)[number]["key"];
 
-export function Trends({ stats, today, birthDate, chart, range: asked, patterns }: { stats: DailyStats; today: string; birthDate: string | null; /** The chart the address names (?chart=sleep); the first when it names none. */ chart?: string; /** The range the address carried here (?range=6w), so it survives a step to the next chart. */ range?: string; /** The 14-day picture, drawn by the page from the entries it read. */ patterns: React.ReactNode }) {
+export function Trends({ stats, today, birthDate, subjectId, chart, range: asked, patterns }: { stats: DailyStats; today: string; birthDate: string | null; /** The child the page was drawn for (its summary's subject). */ subjectId?: string; /** The chart the address names (?chart=sleep); the first when it names none. */ chart?: string; /** The range the address carried here (?range=6w), so it survives a step to the next chart. */ range?: string; /** The 14-day picture, drawn by the page from the entries it read. */ patterns: React.ReactNode }) {
   const me = useMe();
   const router = useRouter();
   const [range, setRange] = useState<RangeKey>(RANGES.some((r) => r.key === asked) ? (asked as RangeKey) : "2w");
@@ -52,7 +52,8 @@ export function Trends({ stats, today, birthDate, chart, range: asked, patterns 
   const thisWeek = all.filter((d) => d.day < today).slice(-7);
   const ageWeeks = (day: string) => (birthDate ? Math.floor((Date.parse(day) - Date.parse(birthDate)) / 86_400_000 / 7) : null);
   const toddler = !!birthDate && isToddler(ageDays(birthDate, today));
-  const sex = child(me)?.sex ?? null;
+  const kid = childFor(me, subjectId);
+  const sex = kid?.sex ?? null;
   // A day's average over the days each kind was logged (X8); the day before the week lets a toddler's first night count.
   const week = dayAverages(thisWeek, thisWeek.length ? (all.find((d) => d.day === addDays(thisWeek[0].day, -1)) ?? null) : null, toddler);
   // A toddler's growth rows say the age in words; a baby's in weeks, as always (X7).
@@ -75,7 +76,7 @@ export function Trends({ stats, today, birthDate, chart, range: asked, patterns 
   const heads = all.filter((d) => d.head_cm != null);
   const milestones = all.filter((d) => d.milestones.length).flatMap((d) => d.milestones.map((m) => ({ day: d.day, what: m })));
 
-  const their = childPronouns(me).their;
+  const their = pronouns(kid?.sex).their;
   const nights = `${stats.night_from.slice(0, 5)} to ${stats.night_to.slice(0, 5)}`;
   // A chart with nothing in the range chosen: its name and one line, not a row of empty bars.
   const none = (title: string, line: string) => (
@@ -126,7 +127,7 @@ export function Trends({ stats, today, birthDate, chart, range: asked, patterns 
           complete
           title={`This week against ${their} age`}
           subtitle={averagesLine(week, "this week") ?? "Average per day over the last 7 full days."}
-          name={childName(me)}
+          name={nameOf(kid)}
         />
       ),
     });

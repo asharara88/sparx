@@ -8,11 +8,12 @@ import { fmtTime } from "@/lib/time";
 import { Icon } from "@/components/Icon";
 import { WhenChips } from "@/components/WhenChips";
 import { SavedTick } from "@/components/SavedTick";
+import { queuedName } from "@/lib/names";
 import { NOW, type When, whenToIso, isEarlier } from "@/lib/when";
 import { fromLocalInput } from "@/lib/time";
 
 /** The home-screen shortcut: one big button that starts or ends the child's sleep. */
-export function QuickSleep({ subjectId, typeId, asleep: serverAsleep, timezone }: { subjectId: string; typeId: string; asleep: OngoingEntry | null; timezone: string }) {
+export function QuickSleep({ subjectId, typeId, asleep: serverAsleep, timezone, childName = null }: { subjectId: string; typeId: string; asleep: OngoingEntry | null; timezone: string; /** Two or more children only: kept with an entry saved on the phone. */ childName?: string | null }) {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
   const [whenBad, setWhenBad] = useState(false);
@@ -41,7 +42,7 @@ export function QuickSleep({ subjectId, typeId, asleep: serverAsleep, timezone }
     setBusy(true);
     const r = asleep
       ? await endOrQueue(sb, asleep.id, at)
-      : await sendOrQueue(sb, { client_id: newClientId(), subject_id: subjectId, type_id: typeId, occurred_at: at, ended_at: null, payload: {}, note: null });
+      : await sendOrQueue(sb, { client_id: newClientId(), subject_id: subjectId, type_id: typeId, occurred_at: at, ended_at: null, payload: {}, note: null, ...queuedName(childName) });
     setBusy(false);
     if (r.status === "error") {
       setTick(0); // never a tick beside a refusal, whatever an earlier tap set

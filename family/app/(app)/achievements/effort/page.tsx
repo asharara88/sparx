@@ -4,7 +4,7 @@ import { createClient } from "@/lib/supabase/server";
 import type { Me } from "@/lib/types";
 import { can } from "@/lib/types";
 import { meOnce } from "@/lib/server/me";
-import { child } from "@/lib/names";
+import { firstChild } from "@/lib/names";
 import { effortRows, type EffortSum } from "@/lib/effort";
 import { dateWords } from "@/lib/time";
 import { PageHeader } from "@/components/PageHeader";
@@ -28,7 +28,8 @@ export default async function EffortPage({ searchParams }: { searchParams: Promi
   const { data: meData } = await meOnce();
   const me = meData as Me | null;
   if (!me?.ok) redirect("/login");
-  const kid = child(me);
+  // The home's first child, whichever child the phone shows (medals stay the home's in this version).
+  const kid = firstChild(me);
   if (!kid || !can(me, "lana", "view")) redirect("/me");
   const { data } = await supabase.rpc("effort_totals", { p_subject_id: kid.id });
   const res = data as { ok?: boolean; all?: EffortSum; mine?: EffortSum | null } | null;

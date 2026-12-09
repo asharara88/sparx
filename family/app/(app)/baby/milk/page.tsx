@@ -22,6 +22,7 @@ import { possessive } from "@/lib/names";
 import { Icon } from "@/components/Icon";
 import { FeedingSwitch } from "@/components/FeedingSwitch";
 import { eatsNow } from "@/lib/food-day";
+import { homeSummary } from "@/lib/server/child";
 
 export const dynamic = "force-dynamic";
 
@@ -32,7 +33,7 @@ export default async function MilkPage() {
   if (!can(me, "lana", "view")) redirect("/");
   const tz = me.household.timezone;
   const today = todayYmd(tz);
-  const [{ data }, { data: hhData }, { data: sumData }] = await Promise.all([supabase.rpc("milk_list"), supabase.rpc("household_today"), supabase.rpc("home_summary")]);
+  const [{ data }, { data: hhData }, { data: sumData }] = await Promise.all([supabase.rpc("milk_list"), supabase.rpc("household_today"), homeSummary(supabase, me)]);
   const subjectId = (sumData as HomeSummary | RpcError | null)?.ok ? (sumData as HomeSummary).subject.id : null;
   const { data: histData } = subjectId ? await supabase.rpc("care_entries_list", { p_subject_id: subjectId, p_from: new Date(Date.now() - 14 * 86_400_000).toISOString(), p_to: new Date(Date.now() + 3_600_000).toISOString() }) : { data: null };
   const history = ((histData as { entries?: EntryRow[] } | null)?.entries ?? []) as EntryRow[];

@@ -110,6 +110,11 @@ export interface Me {
   household: Household;
   /** The children, by name. Absent from older sessions until the page reloads. */
   subjects?: SubjectName[];
+  /**
+   * Set by meOnce, not by me(): with two or more children, the id of the child this phone
+   * shows (lib/child-cookie.ts). Absent with one child. Read it through lib/names.ts (child).
+   */
+  shown?: string;
   /** Set by the app layout, not by me(): the server's PHOTO_CONSENT switch (lib/photo-consent.ts). */
   photo_consent_on?: boolean;
 }

@@ -19,7 +19,11 @@ alone (see `docs/AGES.md`, "Each step is ... checked the same way").
   give each its own `WALK_OUT` too.
 - A checkout that has `supabase/tests/kids_homes.sql` (migration 7099) also gets the twins' and the
   siblings' homes. Nobody in the list above is in them, so the walk of the one-child homes reads
-  the same with them or without.
+  the same with them or without. `KIDS=1` walks them too: `sam`, `rima` (the twins' home), `rania`,
+  `huda` (the siblings'), each also as `<who>+2` with the second child shown (the `elnunu_child`
+  cookie, taken from the new build's switch on Home). `judge.py` then fails a child's own page
+  (`/baby/...`) on the new side that names another child of the home, or uses the other sex's
+  pronouns for the child on screen. The old side has no switch, so its pages are the first child's.
 - `SEED_FROM=new` is for a change to the seeds themselves that the old side cannot load: since 3
   December `demo_data.sql` saves Lana's meal plan through `subject_meal_plan_save`, which a
   checkout without migration 7075 does not have. One database is then built from the new side's

@@ -7,6 +7,7 @@ import { PageHeader } from "@/components/PageHeader";
 import { nightWindow } from "@/lib/night";
 import { andList } from "@/lib/nights";
 import { meOnce } from "@/lib/server/me";
+import { firstChild } from "@/lib/names";
 
 export const dynamic = "force-dynamic";
 
@@ -16,7 +17,8 @@ export default async function DisplayPage() {
   const { data: meData } = await meOnce();
   const me = meData as Me | null;
   if (!me?.ok) redirect("/");
-  const night = nightWindow(me.subjects?.[0] ?? null);
+  // The home's night is the first child's, whichever child the phone shows.
+  const night = nightWindow(firstChild(me));
   // "Tell ... about my nights": for a parent with another parent in the home, or whenever she
   // has answered already. One call, for her own answer and the parents it is about; only she is
   // told it (migration 7000: it is not on her member row, which others may read). Reading it

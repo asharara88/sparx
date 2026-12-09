@@ -1588,6 +1588,38 @@ before → after:
   the version and who saved it are in the form the row opens. The guidance on what a skill
   may hold sits beside the field it is about.
 
+### More than one child (December)
+
+A home with one child sees none of this: every control, word, prop, cookie and call below sits
+behind two or more children (`manyChildren(me)`, `lib/names.ts`), and `lib/no-first-child.test.ts`
+fails a screen that takes the first child by position.
+
+- **One child on screen at a time.** The phone keeps the child it shows in the `elnunu_child`
+  cookie (`lib/child-cookie.ts`); `meOnce` adds `me.shown`, and every screen reads the day
+  through `homeSummary()` (`lib/server/child.ts`) for that child. A stale or another home's id
+  shows the first child.
+- **The switch is the title.** On Home, the child's page and the quick feed and sleep screens,
+  the child's name in the heading opens a short list of the other children, each a button (a
+  POST to `/api/child/switch`, never a link). On Home each row carries one state line ("fed 3 h
+  ago · asleep 40 min"). Nothing else on the screen grows.
+- **A screen that changed child elsewhere** (another tab, another phone in the same session)
+  reloads once when it comes back to the front, unless a sheet or a half-filled form is open; then
+  one line says "This screen is Maya's." with "Show Adam" (`components/ChildBind.tsx`).
+- **Names where a slip is possible.** Sheet titles read "Feed · Maya", save buttons "Save for
+  Maya", messages "Maya: feed saved.", the medicine button "Given to Maya". A queued entry keeps
+  the child's name for the waiting and failure lines; it is never sent.
+- **The wrong child, fixed in one tap.** After a quick save, "It was Adam" moves the entry
+  (`care_entry_move`); an entry's edit screen has "Move to Adam".
+- **Home's one alert covers every child**, name first ("Adam: a vaccine is due"); twins due the
+  same visit share one line ("Maya and Adam: vaccines due"). It sits in the queue where the
+  child's own would: overdue first, due after.
+- **The hand-over**: after "I have Maya", "Adam too ›" (also on the night notice).
+- **Typed logs** (`lib/assistant/quick-who.ts`): a name saves for that child; no name asks
+  "Whose?" with the names as buttons, and nothing is saved until the tap; two names, sleep for the
+  child not on screen, or a mixed-age home's other child go to the helper.
+- **Stays with the first child in this version**: the story, the pushes, the night ask and the
+  morning line, effort and round numbers.
+
 ### The landing page (`/welcome`)
 
 What someone who is not in a home sees at elnunu.com (signed out, `/` goes there; deeper links

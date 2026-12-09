@@ -7,6 +7,7 @@ import { supabaseBrowser } from "@/lib/supabase/client";
 import { dateWords } from "@/lib/time";
 import { Fold } from "./Fold";
 import { Icon } from "./Icon";
+import { saveFor } from "@/lib/names";
 
 /**
  * The vaccine book: one card per visit (Birth, 2 months, 4 months...), each
@@ -37,7 +38,7 @@ function statusOf(items: VaccineItem[]): Visit["status"] {
 
 const fmt = (ymd: string | null) => (ymd ? dateWords(new Date(`${ymd}T12:00:00Z`), { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" }) : "");
 
-export function VaccineBook({ subjectId, name, data, timezone, canAdd, canEdit }: { subjectId: string; /** The child's name, for the fold of visits from before the family joined. */ name: string; data: VaccinesData; timezone: string; canAdd: boolean; canEdit: boolean }) {
+export function VaccineBook({ subjectId, name, data, timezone, canAdd, canEdit, childName = null }: { subjectId: string; /** The child's name, for the fold of visits from before the family joined. */ name: string; /** Two or more children only: Save names the child. */ childName?: string | null; data: VaccinesData; timezone: string; canAdd: boolean; canEdit: boolean }) {
   void timezone;
   const router = useRouter();
   const [busy, setBusy] = useState<string | null>(null);
@@ -161,7 +162,7 @@ export function VaccineBook({ subjectId, name, data, timezone, canAdd, canEdit }
                         <input className="input" value={place[it.id] ?? ""} onChange={(e) => setPlace({ ...place, [it.id]: e.target.value })} placeholder="Clinic" />
                       </label>
                       <button type="submit" className="btn btn-primary" disabled={busy !== null}>
-                        Save
+                        {saveFor("Save", childName)}
                       </button>
                     </form>
                   )}
@@ -187,7 +188,7 @@ export function VaccineBook({ subjectId, name, data, timezone, canAdd, canEdit }
                       <input className="input" value={place[key] ?? ""} onChange={(e) => setPlace({ ...place, [key]: e.target.value })} placeholder="Clinic" />
                     </label>
                     <button type="submit" className="btn btn-primary" disabled={busy !== null}>
-                      Save
+                      {saveFor("Save", childName)}
                     </button>
                     <button type="button" className="btn btn-ghost" onClick={() => setOpen(null)}>
                       Cancel

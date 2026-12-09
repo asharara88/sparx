@@ -9,6 +9,7 @@ import { Icon } from "@/components/Icon";
 import { PatternBars } from "@/components/PatternBars";
 import { PageHeader } from "@/components/PageHeader";
 import { meOnce } from "@/lib/server/me";
+import { homeSummary } from "@/lib/server/child";
 
 export const dynamic = "force-dynamic";
 
@@ -22,7 +23,7 @@ export default async function LanaTrendsPage({ searchParams }: { searchParams: P
   if (!can(me, "lana", "view")) redirect("/");
   const tz = me.household.timezone;
   const today = todayYmd(tz);
-  const { data: sumData } = await supabase.rpc("home_summary");
+  const { data: sumData } = await homeSummary(supabase, me);
   const summary = sumData as HomeSummary | RpcError;
   if (!summary.ok) redirect("/");
   const from = summary.subject.birth_date && summary.subject.birth_date > addDays(today, -365) ? summary.subject.birth_date : addDays(today, -365);
@@ -46,7 +47,7 @@ export default async function LanaTrendsPage({ searchParams }: { searchParams: P
         }
       />
       {stats.ok ? (
-        <Trends stats={stats} today={today} birthDate={summary.subject.birth_date} chart={one(sp.chart)} range={one(sp.range)} patterns={<PatternBars entries={entries} days={days} timezone={tz} today={today} />} />
+        <Trends stats={stats} today={today} birthDate={summary.subject.birth_date} subjectId={summary.subject.id} chart={one(sp.chart)} range={one(sp.range)} patterns={<PatternBars entries={entries} days={days} timezone={tz} today={today} />} />
       ) : (
         <p className="card">{"message" in stats ? stats.message : "Could not load."}</p>
       )}

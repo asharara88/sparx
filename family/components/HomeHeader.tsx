@@ -3,6 +3,7 @@ import type { HomeSummary } from "@/lib/types";
 import { Avatar } from "./Avatar";
 import { CustodyToggle } from "./CustodyToggle";
 import { Icon } from "./Icon";
+import { ChildSwitch, type SwitchRow } from "./ChildSwitch";
 
 /**
  * The top of Home: the child's photo, name and who has her on the left (her age is on her own
@@ -13,14 +14,18 @@ import { Icon } from "./Icon";
  * button has a spoken name and no words, so Home's counts are unchanged (Mido, 5 December).
  * The mic moved down into the "Tell me" bar at the thumb (9 November).
  */
-export function HomeHeader({ summary, calendar = false }: { summary: HomeSummary; calendar?: boolean }) {
+export function HomeHeader({ summary, calendar = false, others = null }: { summary: HomeSummary; calendar?: boolean; /** Two or more children only: the others, for the switch on the name. */ others?: SwitchRow[] | null }) {
   const s = summary.subject;
   const photo = (s.profile?.photo_path as string | undefined) ?? null;
   return (
     <header className="flex items-center gap-3 pt-2">
       <Avatar name={s.name} path={photo} size={48} />
       <div className="min-w-0 flex-1">
-        <h1 className="truncate font-[family-name:var(--font-display)] text-2xl font-semibold leading-tight">{s.name}</h1>
+        {others?.length ? (
+          <ChildSwitch next="/" others={others} heading={<h1 className="truncate font-[family-name:var(--font-display)] text-2xl font-semibold leading-tight">{s.name}</h1>} />
+        ) : (
+          <h1 className="truncate font-[family-name:var(--font-display)] text-2xl font-semibold leading-tight">{s.name}</h1>
+        )}
         {/* A div, not a <p>: the custody switch holds a menu, and nothing here clips it. */}
         <div className="muted flex min-w-0 items-center gap-1 text-[0.95rem]">
           <CustodyToggle inline subjectId={s.id} custody={summary.custody} />

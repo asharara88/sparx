@@ -1,8 +1,8 @@
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
-import type { EntryType, Me, Subject } from "@/lib/types";
+import type { EntryType, Me } from "@/lib/types";
 import { can } from "@/lib/types";
-import { childName, possessive } from "@/lib/names";
+import { child, logName } from "@/lib/names";
 import { EntryTypesAdmin } from "@/components/EntryTypesAdmin";
 import { PageHeader } from "@/components/PageHeader";
 import { meOnce } from "@/lib/server/me";
@@ -17,9 +17,10 @@ export default async function EntryTypesPage() {
   const { data: meData } = await meOnce();
   const me = meData as Me;
   if (!can(me, "members", "edit")) redirect("/members");
-  const [{ data }, { data: subject }] = await Promise.all([
+  // The child this phone shows (lib/names.ts), from me(): no read of its own.
+  const subject = child(me);
+  const [{ data }] = await Promise.all([
     supabase.from("care_entry_types").select("*").eq("module_id", "lana").order("module_id").order("sort"),
-    supabase.from("care_subjects").select("*").eq("kind", "child").eq("is_active", true).order("sort").limit(1).maybeSingle(),
   ]);
   const stored = (data as EntryType[] | null) ?? [];
   // A kind that only some homes turn on (Potty, in "{Name}'s day") is listed here only in a
@@ -28,10 +29,10 @@ export default async function EntryTypesPage() {
   // what the day turns on is read from the plan, which rests on nothing in the log.
   const tz = me.household.timezone;
   const today = todayYmd(tz);
-  const born = (subject as Subject | null)?.birth_date ?? null;
+  const born = subject?.birth_date ?? null;
   const age = born ? ageDays(born, today) : null;
   // A kind switched off is still listed here (to switch it on again), so it counts as there.
-  const { on } = dayPlan(readDay((subject as Subject | null)?.settings, age, born), age, dayFacts({ types: stored, last: {} }, { now: Date.now(), today, tz, breastfeeds: !!me.member.breastfeeds, inStock: false, week: [], pattern: { expected: false, napsToday: 0 } }));
+  const { on } = dayPlan(readDay({ day: subject?.day }, age, born), age, dayFacts({ types: stored, last: {} }, { now: Date.now(), today, tz, breastfeeds: !!me.member.breastfeeds, inStock: false, week: [], pattern: { expected: false, napsToday: 0 } }));
   const types = typesOn(stored, on);
   // The rows not listed: a new type must not take the id of one of them.
   const taken = stored.filter((t) => !types.includes(t)).map((t) => t.id);
@@ -47,7 +48,7 @@ export default async function EntryTypesPage() {
         types={types}
         taken={taken}
         modules={[
-          { id: "lana", label: `${possessive(childName(me))} log` },
+          { id: "lana", label: logName(me) },
         ]}
       />
     </div>

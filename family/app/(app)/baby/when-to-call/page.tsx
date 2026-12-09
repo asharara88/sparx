@@ -13,6 +13,7 @@ import { ambulanceOf } from "@/lib/emergency";
 import { CallBanner } from "@/components/CallBanner";
 import { Icon, type IconName } from "@/components/Icon";
 import type { Tint } from "@/components/Fold";
+import { homeSummary } from "@/lib/server/child";
 
 export const dynamic = "force-dynamic";
 
@@ -35,7 +36,7 @@ export default async function WhenToCallPage() {
   const { data: meData } = await meOnce();
   const me = meData as Me;
   if (!can(me, "lana", "view")) redirect("/");
-  const { data: sumData } = await supabase.rpc("home_summary");
+  const { data: sumData } = await homeSummary(supabase, me);
   const summary = sumData as HomeSummary | RpcError;
   if (!summary.ok) redirect("/");
   const name = summary.subject.name;

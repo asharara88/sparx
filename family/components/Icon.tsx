@@ -13,6 +13,7 @@ const PATHS: Record<string, string> = {
   chat: "M4 5.5A1.5 1.5 0 0 1 5.5 4h13A1.5 1.5 0 0 1 20 5.5v9a1.5 1.5 0 0 1-1.5 1.5H9l-5 4V5.5Z",
   back: "m14.5 5-7 7 7 7",
   forward: "m9.5 5 7 7-7 7",
+  down: "m5 9.5 7 7 7-7",
   plus: "M12 5v14M5 12h14",
   check: "m5 12.5 4.5 4.5L19 7.5",
   x: "M6 6l12 12M18 6 6 18",

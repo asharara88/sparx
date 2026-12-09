@@ -59,6 +59,8 @@ export function ChildCard({ subject, canEdit, isAdmin, today }: { subject: Subje
     const { data, error } = await supabaseBrowser().rpc("subject_profile_save", { p_subject_id: subject.id, p_profile: profile, p_birth_date: newBorn, p_name: newName });
     setBusy(false);
     const res = data as { ok: boolean; message?: string } | null;
+    // Two children may not share a name (migration 7099's unique index): say so, not the database's words.
+    if (error?.code === "23505") return setMsg("Another child here has that name. Give this one another name, so nobody logs for the wrong child.");
     if (error || !res?.ok) return setMsg(res?.message ?? error?.message ?? "Could not save.");
     setEditing(false);
     router.refresh();

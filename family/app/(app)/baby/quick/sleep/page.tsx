@@ -6,6 +6,9 @@ import { can } from "@/lib/types";
 import { QuickSleep } from "@/components/QuickSleep";
 import { PageHeader } from "@/components/PageHeader";
 import { meOnce } from "@/lib/server/me";
+import { homeSummary } from "@/lib/server/child";
+import { childProp, forChild, kids, nameIfMany } from "@/lib/names";
+import { ChildSwitch } from "@/components/ChildSwitch";
 
 export const dynamic = "force-dynamic";
 
@@ -15,7 +18,7 @@ export default async function QuickSleepPage() {
   const { data: meData } = await meOnce();
   const me = meData as Me;
   if (!can(me, "lana", "add")) redirect("/");
-  const { data: sumData } = await supabase.rpc("home_summary");
+  const { data: sumData } = await homeSummary(supabase, me);
   const summary = sumData as HomeSummary | RpcError;
   if (!summary.ok) redirect("/");
   const sleepType = summary.types.find((t) => t.key === "sleep");
@@ -23,8 +26,8 @@ export default async function QuickSleepPage() {
   const asleep = summary.ongoing.find((e) => e.type_id === sleepType.id) ?? null;
   return (
     <div className="flex flex-col gap-4">
-      <PageHeader back="/" title="Sleep" subtitle={asleep ? `${summary.subject.name} is asleep.` : `${summary.subject.name} is awake.`} />
-      <QuickSleep subjectId={summary.subject.id} typeId={sleepType.id} asleep={asleep} timezone={me.household.timezone} />
+      <PageHeader back="/" title={forChild("Sleep", nameIfMany(me, summary.subject.name))} subtitle={asleep ? `${summary.subject.name} is asleep.` : `${summary.subject.name} is awake.`} action={nameIfMany(me, summary.subject.name) ? <ChildSwitch next="/baby/quick/sleep" heading={<span className="font-semibold">{summary.subject.name}</span>} others={kids(me).filter((k) => k.id !== summary.subject.id).map((k) => ({ id: k.id, name: k.name }))} /> : undefined} />
+      <QuickSleep subjectId={summary.subject.id} typeId={sleepType.id} asleep={asleep} timezone={me.household.timezone} {...childProp(me, summary.subject.name)} />
       <div className="grid grid-cols-2 gap-2">
         <Link prefetch={false} href="/baby/quick/feed" className="btn">
           Feed

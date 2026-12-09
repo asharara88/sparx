@@ -13,6 +13,7 @@ import { foodLog, type FoodLog, type LogMeal } from "@/lib/food/log";
 import { guideBand, ideasLevel, readsIdeaRows, seesIdeas, type IdeasLevel } from "@/lib/food/guide";
 import { calendarMeals } from "@/lib/food/plan";
 import { recipesFor, type IdeaFrom, type Recipe } from "@/lib/food/recipes";
+import { homeSummary } from "@/lib/server/child";
 
 /**
  * What every screen under /baby/meals starts from: who is looking, the child, and whether
@@ -91,7 +92,7 @@ export async function mealsGate(opts: { /** A screen behind one of Meals' doors,
   if (!can(me, "lana", "view")) redirect("/");
   const tz = me.household.timezone;
   const today = todayYmd(tz);
-  const { data: sumData } = await supabase.rpc("home_summary");
+  const { data: sumData } = await homeSummary(supabase, me);
   const summary = sumData as HomeSummary | RpcError;
   if (!summary.ok) redirect("/");
   const now = Date.now();

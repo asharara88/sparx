@@ -7,6 +7,9 @@ import { fmtTime } from "@/lib/time";
 import { QuickFeed } from "@/components/QuickFeed";
 import { PageHeader } from "@/components/PageHeader";
 import { meOnce } from "@/lib/server/me";
+import { homeSummary } from "@/lib/server/child";
+import { childProp, forChild, kids, nameIfMany } from "@/lib/names";
+import { ChildSwitch } from "@/components/ChildSwitch";
 
 export const dynamic = "force-dynamic";
 
@@ -22,7 +25,7 @@ export default async function QuickFeedPage() {
   const { data: meData } = await meOnce();
   const me = meData as Me;
   if (!can(me, "lana", "add")) redirect("/");
-  const { data: sumData } = await supabase.rpc("home_summary");
+  const { data: sumData } = await homeSummary(supabase, me);
   const summary = sumData as HomeSummary | RpcError;
   if (!summary.ok) redirect("/");
   const feedType = summary.types.find((t) => t.key === "feed");
@@ -65,7 +68,8 @@ export default async function QuickFeedPage() {
     <div className="flex flex-col gap-4">
       <PageHeader
         back="/"
-        title="Feed"
+        title={forChild("Feed", nameIfMany(me, summary.subject.name))}
+        action={nameIfMany(me, summary.subject.name) ? <ChildSwitch next="/baby/quick/feed" heading={<span className="font-semibold">{summary.subject.name}</span>} others={kids(me).filter((k) => k.id !== summary.subject.id).map((k) => ({ id: k.id, name: k.name }))} /> : undefined}
         subtitle={`${summary.subject.name}: ${line}`}
       />
       <QuickFeed
@@ -79,6 +83,7 @@ export default async function QuickFeedPage() {
             : null
         }
         counts={counts}
+        {...childProp(me, summary.subject.name)}
         timezone={tz}
       />
       <div className="grid grid-cols-2 gap-2">
