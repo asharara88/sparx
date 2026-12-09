@@ -1,6 +1,6 @@
 // Side-by-side walk: every route, as each person, on the old build and the new one.
 //   node walk.cjs <label> [who ...]
-// Old build on :3100, new on :3200 (serve.sh). Saves each page's visible text to
+// Old build on :3100, new on :3200 (serve.sh; WALK_PORT_OLD and WALK_PORT_NEW change them). Saves each page's visible text to
 // $WALK_OUT/runs/<label>/<who>/<page>.{before,after}.txt; the first line is "# <route> (<status>)" or
 // "# <route> ERROR <message>". Home's log rows are opened one by one (the sheets), as a tap.
 const { chromium } = require("playwright");
@@ -31,7 +31,7 @@ const ROUTES = (process.env.WALK_ROUTES ? process.env.WALK_ROUTES.split(",") : [
   "/members/types", "/me", "/me/display", "/me/homes", "/me/homes/new", "/me/install", "/me/notifications",
   "/me/password", "/me/presence", "/welcome",
 ]);
-const SIDES = [["before", "http://localhost:3100"], ["after", "http://localhost:3200"]];
+const SIDES = [["before", `http://localhost:${process.env.WALK_PORT_OLD || 3100}`], ["after", `http://localhost:${process.env.WALK_PORT_NEW || 3200}`]];
 const OUT = path.join(process.env.WALK_OUT ?? "/tmp/elnunu-walk", "runs", label);
 
 const name = (r) => (r === "/" ? "home" : r.slice(1).replace(/[/?=&]/g, "_"));

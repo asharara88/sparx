@@ -2410,10 +2410,14 @@ select pg_temp.act_as(:mido);
 set role authenticated;
 with u as (update public.care_subjects set birth_date = current_date - 201 where id = :lana returning 1) select count(*) as n_admin from u \gset
 select pg_temp.assert(:n_admin = 1, 'an admin''s direct write is not held either');
-with i as (insert into public.care_subjects (module_id, kind, name, is_active, sort) values ('lana', 'child', 'Third', false, 99) returning id) select id as third_id from i \gset
-with d as (delete from public.care_subjects where id = :'third_id' returning 1) select count(*) as n_third from d \gset
-select pg_temp.assert(:n_third = 1, 'and an admin still adds and removes a child row through the table');
+-- Since migration 7099 a child is added and put away through subject_add and subject_archive, by a
+-- parent: the table path is closed to admins too (these three said the opposite until then).
+select pg_temp.assert(pg_temp.refused($q$insert into public.care_subjects (module_id, kind, name, is_active, sort) values ('lana', 'child', 'Third', false, 99)$q$),
+  'but an admin no longer adds a child row through the table');
+select pg_temp.assert(pg_temp.refused(format('delete from public.care_subjects where id = %L', '00000000-0000-4000-8000-00000000a066')), 'nor removes one');
 reset role;
+select pg_temp.assert(not exists (select 1 from public.care_subjects where name = 'Third') and exists (select 1 from public.care_subjects where id = '00000000-0000-4000-8000-00000000a066'),
+  'no row was added and the spare row is still there');
 select set_config('request.jwt.claims', '{"role":"service_role"}', false);
 set role service_role;
 with u as (update public.care_subjects set birth_date = current_date - 202 where id = :lana returning 1) select count(*) as n_server from u \gset
@@ -4136,5 +4140,783 @@ select pg_temp.assert((select count(*) from public.audit_log where household_id 
 rollback;
 select pg_temp.assert((select count(*) from public.household) > 1 and (select count(*) from public.audit_log) = :audit_7097c, 'and the other homes and the log are back as they were');
 
-\echo 'All Step 1 to 6 database checks passed (view-as, adoptions, finishing, perf, chat, vaccines, end_if, milk, parity, smart care, coach, skills, week, helper skills, entry checks, memory, sprouty, timers, preview guards, signed out, end once, many homes, definer scope, home ops, homes per account, home on screen, invite links, helper cards, diaper, family words, milk past its time, after the first birthday, the child''s facts, the answer follows the member, the family''s day, the meal plan, before others join).'
+-- ============================================================================
+-- Migration 7099: more than one child in a home. A home of its own (the Twins), made the way
+-- sign-up makes one, with a parent, a second parent, a family carer, a home carer and a sitter;
+-- another family's home beside it; an account in no home. Every call is made as the signed-in
+-- role; every look at a table comes after "reset role".
+-- ============================================================================
+select set_config('request.headers', '', false);
+-- The day's home starts so far are aged, as the 7097 section does: this section starts three.
+update private.home_starts set made_at = made_at - interval '25 hours';
+\set k_pat  '''00000000-0000-4000-8000-000000798001'''
+\set k_dad  '''00000000-0000-4000-8000-000000798002'''
+\set k_gran '''00000000-0000-4000-8000-000000798003'''
+\set k_hala '''00000000-0000-4000-8000-000000798004'''
+\set k_sita '''00000000-0000-4000-8000-000000798005'''
+\set k_omar '''00000000-0000-4000-8000-000000798006'''
+\set k_none '''00000000-0000-4000-8000-000000798007'''
+insert into auth.users (id, email) values
+  (:k_pat, 'pat@kids.test'), (:k_dad, 'dad@kids.test'), (:k_gran, 'gran@kids.test'), (:k_hala, 'hala@kids.test'),
+  (:k_sita, 'sita@kids.test'), (:k_omar, 'omar@kids.test'), (:k_none, 'none@kids.test') on conflict do nothing;
+-- A request from this account's phone: its token, and nothing kept from the one before.
+create or replace function pg_temp.as_account(p_account uuid) returns void language plpgsql as $$
+begin
+  perform set_config('request.jwt.claims', jsonb_build_object('sub', p_account, 'role', 'authenticated')::text, false);
+  perform set_config('fam.m.member', '', false);
+end $$;
+-- True when the statement is refused (42501) or changes no row (row security hid them all).
+create or replace function pg_temp.no_row(p_sql text) returns boolean language plpgsql as $$
+declare n bigint;
+begin
+  execute p_sql;
+  get diagnostics n = row_count;
+  return n = 0;
+exception when insufficient_privilege then
+  return true;
+end $$;
+-- The error a statement raises, as "code: message"; null when it passes.
+create or replace function pg_temp.err(p_sql text) returns text language plpgsql as $$
+begin
+  execute p_sql;
+  return null;
+exception when others then
+  return sqlstate || ': ' || sqlerrm;
+end $$;
+
+select pg_temp.as_account(:k_pat);
+set role authenticated;
+create temp table k_made as select public.household_create('The Twins', 'Asia/Dubai', 'Maya', current_date - 150, 'Girl', 'Pat') as r;
+reset role;
+select r->>'household_id' as k_home, r->>'subject_id' as k_maya, r->>'member_id' as k_pat_m from k_made \gset
+select pg_temp.assert(:'k_home' <> '' and :'k_maya' <> '', 'a parent starts a home with one child, Maya');
+select pg_temp.as_account(:k_pat);
+set role authenticated;
+select (public.member_save(null, 'Dad', null, 'admin'))->>'id' as k_dad_m \gset
+select (public.member_save(null, 'Gran', null, 'family_carer'))->>'id' as k_gran_m \gset
+select (public.member_save(null, 'Hala', null, 'home_carer'))->>'id' as k_hala_m \gset
+select (public.member_save(null, 'Sita', null, 'sitter'))->>'id' as k_sita_m \gset
+-- What is true of the home, and what is true of Maya alone, on her card.
+select pg_temp.assert((public.subject_profile_save(:'k_maya', (select profile from public.care_subjects where id = :'k_maya')
+    || '{"emergency_mama_phone": "+971500000001", "emergency_papa_phone": "+971500000002", "emergency_hospital": "City Hospital", "emergency_hospital_map": "https://maps.example/h",
+         "doctor_name": "Dr Salem", "doctor_phone": "+97140000000", "blood_group": "O+", "allergies": "Eggs", "hospital_number": "H-9", "insurance": "Card 1", "emergency_notes": "Asthma"}'::jsonb,
+    null, null))->>'ok' = 'true', 'the parent fills in her card');
+reset role;
+update public.members set user_id = :k_dad where id = :'k_dad_m';
+update public.members set user_id = :k_gran where id = :'k_gran_m';
+update public.members set user_id = :k_hala where id = :'k_hala_m';
+update public.members set user_id = :k_sita where id = :'k_sita_m';
+select pg_temp.as_account(:k_omar);
+set role authenticated;
+create temp table k_omar_made as select public.household_create('Omar''s home', 'Asia/Dubai', 'Zed', current_date - 90, 'Boy', 'Omar') as r;
+reset role;
+select r->>'household_id' as k_omar_home, r->>'subject_id' as k_zed from k_omar_made \gset
+select count(*) as k_starts from private.home_starts \gset
+select count(*) as k_makers from private.home_makers \gset
+
+-- The six functions: definers of app_rls, no word of the auth schema, closed to the signed out.
+select pg_temp.assert((select count(*) = 6 and bool_and(p.prosecdef and pg_get_userbyid(p.proowner) = 'app_rls' and p.prosrc !~ 'auth\.'
+    and has_function_privilege('authenticated', p.oid, 'execute') and not has_function_privilege('anon', p.oid, 'execute') and not has_function_privilege('public', p.oid, 'execute'))
+  from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+  where n.nspname = 'public' and p.proname in ('subject_add', 'subject_archive', 'subject_restore', 'subjects_archived', 'children_now', 'care_entry_move')),
+  'the six functions of 7099 belong to app_rls, name no auth table, and are the signed-in role''s only: not anon''s, not public''s');
+select pg_temp.assert((select bool_and(p.provolatile = 's') from pg_proc p where p.oid in ('public.children_now()'::regprocedure, 'public.subjects_archived()'::regprocedure)),
+  'the two that only read are marked so: they cannot write a row');
+select pg_temp.assert((select bool_and(p.prosecdef and pg_get_userbyid(p.proowner) = 'app_rls' and p.prosrc !~ 'auth\.' and p.prosrc ~ 'order by s?\.?sort, s?\.?created_at, s?\.?id')
+  from pg_proc p where p.oid in ('private.default_subject(text)'::regprocedure, 'private.subject_names()'::regprocedure)),
+  'default_subject and subject_names are still definers of app_rls, and both go by sort, the day the row was made, the id');
+select pg_temp.assert((select bool_and(not has_function_privilege('anon', p.oid, 'execute') and not has_function_privilege('public', p.oid, 'execute') and not p.prosecdef)
+  from pg_proc p where p.oid in ('private.keep_child()'::regprocedure, 'private.care_subjects_guard()'::regprocedure, 'private.child_timer_open(uuid, text)'::regprocedure)),
+  'the two trigger functions and the timer helper run as the caller and are not anon''s to call');
+select pg_temp.assert((select indisunique and indpred is not null from pg_index where indexrelid = 'public.care_subjects_name_one'::regclass),
+  'the one-name index is there: unique, over active children');
+-- Every table with a subject_id: the signed-in role cannot update it, or the keep-child trigger is on it.
+select pg_temp.assert((select count(*) > 0 and bool_and(not has_table_privilege('authenticated', c.oid, 'update')
+      or exists (select 1 from pg_trigger t where t.tgrelid = c.oid and t.tgname = 'keep_child' and not t.tgisinternal and t.tgenabled <> 'D'))
+  from pg_class c join pg_namespace n on n.oid = c.relnamespace
+  join pg_attribute a on a.attrelid = c.oid and a.attname = 'subject_id' and not a.attisdropped
+  where n.nspname in ('public', 'private') and c.relkind in ('r', 'p')),
+  'every table with a subject_id is closed to updates by the signed-in role, or guarded by keep_child');
+select pg_temp.assert((select count(*) from pg_trigger t where t.tgname = 'keep_child' and not t.tgisinternal
+    and t.tgrelid in ('public.care_entries'::regclass, 'public.vaccinations'::regclass, 'public.medicines'::regclass, 'public.care_custody'::regclass)) = 4,
+  'and it is on the log, the vaccine book, the medicines and who-has-the-child whatever the grants say');
+select pg_temp.assert((select p.prosecdef and pg_get_userbyid(p.proowner) = 'app_rls' and p.prosrc !~ 'auth\.'
+    and not has_function_privilege('anon', p.oid, 'execute') and not has_function_privilege('public', p.oid, 'execute')
+    from pg_proc p where p.oid = 'private.child_active()'::regprocedure)
+  and exists (select 1 from pg_trigger t where t.tgrelid = 'public.care_entries'::regclass and t.tgname = 'child_active' and not t.tgisinternal and t.tgenabled <> 'D'),
+  'child_active, which keeps entries off a put-away child, is a definer of app_rls on the log, not anon''s or public''s to call');
+select pg_temp.assert(not has_function_privilege('public', 'private.subject_names()', 'execute') and not has_function_privilege('anon', 'private.subject_names()', 'execute')
+  and has_function_privilege('authenticated', 'private.subject_names()', 'execute'),
+  'subject_names is the signed-in role''s, for me(), which runs as the caller; public lost it');
+
+-- Adding a child: refused for everyone but a parent, and for a parent who sends something wrong.
+select pg_temp.as_account(:k_gran);
+set role authenticated;
+select pg_temp.assert(r->>'error' = 'not_allowed' and r->>'message' ~ 'Ask (Pat or Dad|Dad or Pat)', 'a family carer cannot add a child, and is told who to ask')
+  from (select public.subject_add('Adam', current_date - 150, 'Boy') as r) x;
+reset role;
+select pg_temp.as_account(:k_hala);
+set role authenticated;
+select pg_temp.assert((public.subject_add('Adam', current_date - 150, 'Boy'))->>'error' = 'not_allowed', 'nor a home carer');
+reset role;
+select pg_temp.as_account(:k_sita);
+set role authenticated;
+select pg_temp.assert((public.subject_add('Adam', current_date - 150, 'Boy'))->>'error' = 'not_allowed', 'nor a sitter');
+reset role;
+-- A member who may only view the log: the sitter, with "add" taken away for the moment.
+update public.permissions set allowed = false where role_id = 'sitter' and module_id = 'lana' and action = 'add';
+set role authenticated;
+select pg_temp.assert((public.subject_add('Adam', current_date - 150, 'Boy'))->>'error' = 'not_allowed', 'nor a member who may only view');
+reset role;
+update public.permissions set allowed = true where role_id = 'sitter' and module_id = 'lana' and action = 'add';
+select pg_temp.as_account(:k_none);
+set role authenticated;
+select pg_temp.assert((public.subject_add('Adam', current_date - 150, 'Boy'))->>'error' = 'not_allowed', 'nor an account in no home');
+reset role;
+-- Another family's parent: in his own home he is a parent, in this one he is nobody.
+select pg_temp.as_account(:k_omar);
+select set_config('request.headers', jsonb_build_object('x-home', :'k_home')::text, false);
+set role authenticated;
+select pg_temp.assert((public.subject_add('Adam', current_date - 150, 'Boy'))->>'error' = 'not_allowed', 'nor the parent of another home, naming this one');
+reset role;
+select set_config('request.headers', '', false);
+select set_config('request.jwt.claims', '{"role":"anon"}', false);
+select set_config('fam.m.member', '', false);
+set role anon;
+select pg_temp.assert(pg_temp.fails($q$select public.subject_add('Adam', current_date - 150, 'Boy')$q$) and pg_temp.fails($q$select public.children_now()$q$)
+  and pg_temp.fails($q$select public.subjects_archived()$q$) and pg_temp.fails(format('select public.subject_archive(%L, %L)', :'k_maya', 'Maya'))
+  and pg_temp.fails(format('select public.subject_restore(%L)', :'k_maya')) and pg_temp.fails(format('select public.care_entry_move(%L, %L)', gen_random_uuid(), :'k_maya')),
+  'signed out, none of the six can be called at all');
+reset role;
+-- Viewing as a parent is read only.
+select pg_temp.preview_as(:'k_pat_m', :'k_dad_m');
+select set_config('fam.m.member', '', false);
+set role authenticated;
+select pg_temp.assert(private.is_admin() and r->>'error' = 'not_allowed' and r->>'message' ~ 'Read only', 'viewing the app as the other parent, a child is not added')
+  from (select public.subject_add('Adam', current_date - 150, 'Boy') as r) x;
+reset role;
+select pg_temp.as_account(:k_pat);
+set role authenticated;
+select pg_temp.assert((public.subject_add('  ', current_date - 150, 'Boy'))->>'error' = 'bad_input', 'the parent is refused with no name');
+select pg_temp.assert((public.subject_add(repeat('a', 81), current_date - 150, 'Boy'))->>'error' = 'bad_input', 'with a name of 81 letters');
+select pg_temp.assert((public.subject_add('Adam', null, 'Boy'))->>'error' = 'bad_input', 'with no birth date');
+select pg_temp.assert((public.subject_add('Adam', 'infinity', 'Boy'))->>'error' = 'bad_input' and (public.subject_add('Adam', '-infinity', 'Boy'))->>'error' = 'bad_input', 'with a date no calendar holds');
+select pg_temp.assert((public.subject_add('Adam', current_date + 2, 'Boy'))->>'error' = 'bad_input', 'with a birth date in the future');
+select pg_temp.assert((public.subject_add('Adam', current_date - 150, 'Other'))->>'error' = 'bad_input', 'with a sex that is neither');
+select pg_temp.assert(r->>'error' = 'same_name' and r->>'message' ~ 'already a child called', 'and with the first child''s name in other letters: said in plain words')
+  from (select public.subject_add(' MAYA ', current_date - 150, 'Girl') as r) x;
+reset role;
+select pg_temp.assert((select count(*) from public.care_subjects where household_id = :'k_home') = 1 and (select count(*) from public.care_subjects where household_id = :'k_omar_home') = 1
+  and not exists (select 1 from public.audit_log where household_id = :'k_home' and target_table = 'care_subjects' and allowed and detail ? 'child_add'),
+  'after every one of those refusals nothing was written: each home still has its one child');
+select pg_temp.assert((select count(*) from public.audit_log where household_id = :'k_home' and target_table = 'care_subjects' and not allowed and detail ? 'child_add'
+    and actor_member in (:'k_gran_m', :'k_hala_m', :'k_sita_m')) = 4
+  and not exists (select 1 from public.audit_log where actor_user_id in (:k_none, :k_omar) and detail ? 'child_add'),
+  'the members'' four tries are in the home''s log; the stranger''s and the other parent''s left no row anywhere');
+
+-- The parent adds the twin.
+select pg_temp.as_account(:k_pat);
+set role authenticated;
+create temp table k_add as select public.subject_add(' Adam ', current_date - 150, 'Boy') as r;
+reset role;
+select r->>'id' as k_adam from k_add \gset
+select pg_temp.assert((select r->>'ok' = 'true' from k_add)
+  and (select household_id = :'k_home' and name = 'Adam' and birth_date = current_date - 150 and is_active and kind = 'child' and module_id = 'lana'
+         and sort = 20 and sort > (select sort from public.care_subjects where id = :'k_maya')
+       from public.care_subjects where id = :'k_adam'),
+  'a parent adds a second child: he lands in his own home, after the first');
+select pg_temp.assert((select profile->>'sex' = 'Boy' and profile->'names' = '{}'::jsonb
+    and profile->>'emergency_ambulance' = (select profile->>'emergency_ambulance' from public.care_subjects where id = :'k_maya') and profile->>'emergency_ambulance' <> ''
+    and profile->>'emergency_mama_phone' = '+971500000001' and profile->>'emergency_papa_phone' = '+971500000002' and profile->>'emergency_hospital' = 'City Hospital'
+    and profile->>'emergency_hospital_map' = 'https://maps.example/h' and profile->>'doctor_name' = 'Dr Salem' and profile->>'doctor_phone' = '+97140000000'
+    and not (profile ?| array['blood_group', 'allergies', 'hospital_number', 'insurance', 'emergency_notes'])
+  from public.care_subjects where id = :'k_adam'),
+  'his card starts with what is true of the home (the emergency number, the parents'' phones, the hospital, the doctor) and none of what is Maya''s own');
+select pg_temp.assert((select count(*) from public.audit_log where household_id = :'k_home' and actor_member = :'k_pat_m' and target_table = 'care_subjects' and target_id = :'k_adam'
+    and allowed and detail->>'child_add' = 'true' and detail->>'name' = 'Adam') = 1, 'with one row in the audit log');
+select pg_temp.assert((select count(*) from private.home_starts) = :k_starts and (select count(*) from private.home_makers) = :k_makers,
+  'adding a child is not starting a home: the two counts 7097 keeps did not move');
+select pg_temp.as_account(:k_pat);
+set role authenticated;
+select pg_temp.assert(jsonb_array_length(m->'subjects') = 2 and m->'subjects'->0->>'id' = :'k_maya' and m->'subjects'->1->>'id' = :'k_adam' and m->'subjects'->1->>'sex' = 'Boy',
+  'me() names two children, the first one first') from (select public.me() as m) x;
+select pg_temp.assert((public.home_summary())->'subject'->>'id' = :'k_maya' and (public.home_summary(:'k_adam'))->'subject'->>'id' = :'k_adam',
+  'home_summary with no id still answers for the first child, and for the twin by his id');
+reset role;
+
+-- Each twin has its own due list.
+select pg_temp.as_account(:k_pat);
+set role authenticated;
+select pg_temp.assert((public.care_entry_log(:'k_maya', 'lana.feed', now() - interval '5 hours', null, '{"method":"Bottle","amount_ml":120}'::jsonb))->>'ok' = 'true'
+  and (public.care_entry_log(:'k_adam', 'lana.feed', now() - interval '4 hours', null, '{"method":"Bottle","amount_ml":110}'::jsonb))->>'ok' = 'true', 'a bottle is logged for each');
+create temp table k_due as select x from jsonb_array_elements((public.care_due_list(60))->'items') x;
+reset role;
+select pg_temp.assert((select count(*) from k_due where x->>'kind' = 'interval' and x->>'type_id' = 'lana.feed' and x->>'subject_id' = :'k_maya' and x->>'subject' = 'Maya') = 1
+  and (select count(*) from k_due where x->>'kind' = 'interval' and x->>'type_id' = 'lana.feed' and x->>'subject_id' = :'k_adam' and x->>'subject' = 'Adam') = 1
+  and (select x->>'last_at' from k_due where x->>'kind' = 'interval' and x->>'type_id' = 'lana.feed' and x->>'subject_id' = :'k_maya')
+      <> (select x->>'last_at' from k_due where x->>'kind' = 'interval' and x->>'type_id' = 'lana.feed' and x->>'subject_id' = :'k_adam'),
+  'care_due_list gives each twin its own next feed, from its own last one');
+select pg_temp.assert((select count(*) from k_due where x->>'kind' = 'vaccine' and x->>'subject_id' = :'k_maya') > 0
+  and (select array_agg(x->>'visit' order by x->>'visit') from k_due where x->>'kind' = 'vaccine' and x->>'subject_id' = :'k_maya')
+    = (select array_agg(x->>'visit' order by x->>'visit') from k_due where x->>'kind' = 'vaccine' and x->>'subject_id' = :'k_adam'),
+  'and the same vaccine visits are due for both, one item each');
+
+-- Every child at a glance.
+select pg_temp.as_account(:k_pat);
+set role authenticated;
+select pg_temp.assert((public.custody_set(:'k_maya', :'k_pat_m'))->>'ok' = 'true' and (public.custody_set(:'k_adam', :'k_gran_m'))->>'ok' = 'true', 'Pat has Maya, Gran has Adam');
+select (public.care_entry_log(:'k_adam', 'lana.sleep', now() - interval '20 minutes', null, '{}'::jsonb))->>'id' as k_adam_sleep \gset
+reset role;
+select count(*) as k_audit_now from public.audit_log \gset
+select count(*) filter (where ended_at is null) as k_open_now, max(updated_at) as k_touched_now from public.care_entries where household_id = :'k_home' \gset
+select pg_temp.as_account(:k_gran);
+set role authenticated;
+create temp table k_now as select public.children_now() as r;
+reset role;
+select pg_temp.assert((select r->>'ok' = 'true' and jsonb_array_length(r->'children') = 2
+    and r->'children'->0->>'id' = :'k_maya' and r->'children'->0->>'name' = 'Maya' and r->'children'->1->>'id' = :'k_adam' and r->'children'->1->>'name' = 'Adam' from k_now),
+  'children_now gives the family carer one row per child, the first one first');
+select pg_temp.assert((select (r->'children'->0->>'last_feed_at')::timestamptz < (r->'children'->1->>'last_feed_at')::timestamptz
+    and r->'children'->0->>'asleep_since' is null and (r->'children'->1->>'asleep_since')::timestamptz < now()
+    and r->'children'->0->'custody'->>'name' = 'Pat' and r->'children'->1->'custody'->>'name' = 'Gran' and r->'children'->1->'custody'->>'member_id' = :'k_gran_m' from k_now),
+  'each with its own last feed, whether it is asleep, and who has it');
+select pg_temp.assert((select count(*) from public.audit_log) = :k_audit_now
+  and (select count(*) filter (where ended_at is null) = :k_open_now and max(updated_at) = :'k_touched_now' from public.care_entries where household_id = :'k_home'),
+  'and it wrote nothing: no audit row, no timer closed, no entry touched');
+select pg_temp.as_account(:k_hala);
+set role authenticated;
+reset role;
+-- The home carer as the seed makes her (no view of the child's log; earlier checks gave her one),
+-- then with view: what she may see decides, not her role.
+select allowed as k_hala_view from public.permissions where role_id = 'home_carer' and module_id = 'lana' and action = 'view' \gset
+update public.permissions set allowed = false where role_id = 'home_carer' and module_id = 'lana' and action = 'view';
+set role authenticated;
+select pg_temp.assert((public.children_now())->>'error' = 'not_allowed', 'a home carer who may not see the log is refused');
+reset role;
+update public.permissions set allowed = true where role_id = 'home_carer' and module_id = 'lana' and action = 'view';
+set role authenticated;
+select pg_temp.assert(jsonb_array_length((public.children_now())->'children') = 2, 'and one who may see it sees both children');
+reset role;
+update public.permissions set allowed = :'k_hala_view' where role_id = 'home_carer' and module_id = 'lana' and action = 'view';
+select pg_temp.as_account(:k_none);
+set role authenticated;
+select pg_temp.assert((public.children_now())->>'error' = 'not_allowed' and (public.subjects_archived())->>'error' = 'not_allowed', 'and an account in no home');
+reset role;
+select pg_temp.as_account(:k_omar);
+set role authenticated;
+select pg_temp.assert(jsonb_array_length(r->'children') = 1 and r->'children'->0->>'name' = 'Zed', 'the other family''s parent gets his own child and no other') from (select public.children_now() as r) x;
+-- As the check near the top of this file does for a new family: no read-only function shows him this home.
+do $$
+declare f record; v text;
+begin
+  for f in select p.proname from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+            where n.nspname = 'public' and p.pronargs = 0 and p.provolatile in ('s', 'i') and p.prorettype in ('jsonb'::regtype, 'json'::regtype)
+              and has_function_privilege('authenticated', p.oid, 'execute') loop
+    begin
+      execute format('select public.%I()::text', f.proname) into v;
+    exception when others then v := null;
+    end;
+    if v ~ '\m(Maya|Adam|Pat|Dad|Gran|Hala|Sita|The Twins)\M' then
+      raise exception 'ASSERT FAILED: %() shows the other family the Twins'' home: %', f.proname, left(v, 200);
+    end if;
+  end loop;
+  raise notice 'ok  - every read-only function, children_now and subjects_archived among them: no name from the Twins'' home';
+end $$;
+reset role;
+
+-- Logged for the wrong twin. Gran has Adam; she taps Maya by mistake. The entry is credited to
+-- Pat, who has Maya; moved, it is Adam's and Gran's.
+select pg_temp.as_account(:k_gran);
+set role authenticated;
+select ((public.effort_totals(:'k_adam'))->'mine'->>'feeds')::int as k_gran_feeds from (select 1) x \gset
+select (public.care_entry_log(:'k_maya', 'lana.feed', now() - interval '2 minutes', null, '{"method":"Bottle","amount_ml":90}'::jsonb))->>'id' as k_wrong \gset
+select pg_temp.assert((public.home_summary(:'k_maya'))->'last'->'lana.feed'->>'by' = 'Pat', 'a feed Gran logs for Maya is shown under Pat, who has Maya');
+reset role;
+select pg_temp.as_account(:k_pat);
+set role authenticated;
+select ((public.effort_totals(:'k_maya'))->'mine'->>'feeds')::int as k_pat_feeds from (select 1) x \gset
+reset role;
+select pg_temp.assert((select attributed_to = :'k_pat_m' and logged_by = :'k_gran_m' from public.care_entries where id = :'k_wrong'), 'the row says so too');
+-- First, everyone who may not.
+select pg_temp.as_account(:k_hala);
+set role authenticated;
+select pg_temp.assert((public.care_entry_move(:'k_wrong', :'k_adam'))->>'error' = 'not_allowed', 'a home carer cannot move it');
+reset role;
+select pg_temp.as_account(:k_sita);
+set role authenticated;
+select pg_temp.assert(r->>'error' = 'not_allowed' and r->>'message' ~ '10 minutes' and r->>'message' ~ 'Ask ', 'a sitter cannot move an entry someone else logged, and is told the rule')
+  from (select public.care_entry_move(:'k_wrong', :'k_adam') as r) x;
+reset role;
+select pg_temp.as_account(:k_none);
+set role authenticated;
+select pg_temp.assert((public.care_entry_move(:'k_wrong', :'k_adam'))->>'error' = 'not_allowed', 'an account in no home cannot');
+reset role;
+select pg_temp.as_account(:k_omar);
+set role authenticated;
+select pg_temp.assert((public.care_entry_move(:'k_wrong', :'k_adam'))->>'error' = 'not_found' and (public.care_entry_move(:'k_wrong', :'k_zed'))->>'error' = 'not_found',
+  'the other family''s parent finds no such entry, to their child or to his own');
+select (public.care_entry_log(:'k_zed', 'lana.feed', now(), null, '{"method":"Bottle","amount_ml":60}'::jsonb))->>'id' as k_zed_feed \gset
+select pg_temp.assert(r->>'error' = 'not_found' and r->>'message' = 'No such child in this home.', 'and cannot move his own child''s entry to a child of this home')
+  from (select public.care_entry_move(:'k_zed_feed', :'k_adam') as r) x;
+reset role;
+select pg_temp.preview_as(:'k_pat_m', :'k_dad_m');
+select set_config('fam.m.member', '', false);
+set role authenticated;
+select pg_temp.assert((public.care_entry_move(:'k_wrong', :'k_adam'))->>'message' ~ 'Read only', 'viewing as a parent, nothing is moved');
+reset role;
+select pg_temp.as_account(:k_pat);
+set role authenticated;
+select pg_temp.assert((public.care_entry_move(:'k_wrong', :'k_zed'))->>'error' = 'not_found', 'a parent cannot move an entry to another home''s child');
+select pg_temp.assert((public.care_entry_move(gen_random_uuid(), :'k_adam'))->>'error' = 'not_found', 'nor an entry that does not exist');
+select pg_temp.assert(r->>'ok' = 'true' and r->>'unchanged' = 'true', 'a move to the child it is already with changes nothing') from (select public.care_entry_move(:'k_wrong', :'k_maya') as r) x;
+reset role;
+select pg_temp.assert((select subject_id = :'k_maya' and attributed_to = :'k_pat_m' from public.care_entries where id = :'k_wrong')
+  and (select subject_id = :'k_zed' from public.care_entries where id = :'k_zed_feed')
+  and not exists (select 1 from public.audit_log where target_id = :'k_wrong' and allowed and detail ? 'moved'),
+  'after every one of those nothing was moved: both entries are where they were');
+select pg_temp.assert((select count(*) from public.audit_log where household_id = :'k_home' and target_table = 'care_entries' and target_id = :'k_wrong' and not allowed
+    and detail->>'move_to' = :'k_adam' and actor_member in (:'k_hala_m', :'k_sita_m')) = 2, 'and the two members'' tries are in the audit log');
+-- Then Gran, who may edit the log, puts it right.
+select pg_temp.as_account(:k_gran);
+set role authenticated;
+select pg_temp.assert(r->>'ok' = 'true' and r->>'from' = 'Maya' and r->>'to' = 'Adam', 'Gran moves the feed to Adam') from (select public.care_entry_move(:'k_wrong', :'k_adam') as r) x;
+select pg_temp.assert((public.home_summary(:'k_adam'))->'last'->'lana.feed'->>'by' = 'Gran' and (public.home_summary(:'k_adam'))->'last'->'lana.feed'->>'id' = :'k_wrong'
+  and (public.home_summary(:'k_maya'))->'last'->'lana.feed'->>'id' <> :'k_wrong', 'Adam''s log shows it now, under Gran, who has Adam; Maya''s does not');
+select pg_temp.assert(((public.effort_totals(:'k_adam'))->'mine'->>'feeds')::int = :k_gran_feeds + 1, 'and it counts in Gran''s total for Adam');
+reset role;
+select pg_temp.as_account(:k_pat);
+set role authenticated;
+select pg_temp.assert(((public.effort_totals(:'k_maya'))->'mine'->>'feeds')::int = :k_pat_feeds - 1, 'and no longer in Pat''s for Maya');
+reset role;
+select pg_temp.assert((select subject_id = :'k_adam' and attributed_to = :'k_gran_m' and logged_by = :'k_gran_m' and deleted_at is null
+    and payload = '{"method":"Bottle","amount_ml":90}'::jsonb from public.care_entries where id = :'k_wrong'),
+  'the row moved, with the carer on record worked out again for Adam; nothing else about it changed');
+select pg_temp.assert((select count(*) from public.audit_log where household_id = :'k_home' and actor_member = :'k_gran_m' and target_table = 'care_entries' and target_id = :'k_wrong' and allowed
+    and detail->>'moved' = 'true' and detail->>'from' = 'Maya' and detail->>'to' = 'Adam' and detail->>'from_id' = :'k_maya' and detail->>'to_id' = :'k_adam') = 1,
+  'with one row in the audit log that names both children');
+-- The sitter may log but not edit. Her own entry is hers to move for 10 minutes; no other, and not later.
+select pg_temp.as_account(:k_sita);
+set role authenticated;
+select (public.care_entry_log(:'k_maya', 'lana.diaper', now(), null, '{"kind":"Wet"}'::jsonb))->>'id' as k_sita_fresh \gset
+select (public.care_entry_log(:'k_maya', 'lana.diaper', now() - interval '1 hour', null, '{"kind":"Dirty"}'::jsonb))->>'id' as k_sita_old \gset
+select (public.care_entry_log(:'k_maya', 'lana.diaper', now(), null, '{"kind":"Wet"}'::jsonb))->>'id' as k_sita_view \gset
+select pg_temp.assert((public.care_entry_update(:'k_sita_fresh', now(), null, '{"kind":"Wet"}'::jsonb, null))->>'error' = 'not_allowed', 'the sitter still cannot edit an entry, her own included');
+select pg_temp.assert(r->>'ok' = 'true' and r->>'to' = 'Adam', 'but she moves the diaper she just logged for the wrong twin') from (select public.care_entry_move(:'k_sita_fresh', :'k_adam') as r) x;
+reset role;
+update public.care_entries set created_at = now() - interval '11 minutes' where id = :'k_sita_old';
+select pg_temp.as_account(:k_sita);
+set role authenticated;
+select pg_temp.assert(r->>'error' = 'not_allowed' and r->>'message' ~ '10 minutes', 'one she logged 11 minutes ago is refused') from (select public.care_entry_move(:'k_sita_old', :'k_adam') as r) x;
+reset role;
+update public.permissions set allowed = false where role_id = 'sitter' and module_id = 'lana' and action = 'add';
+set role authenticated;
+select pg_temp.assert(r->>'error' = 'not_allowed' and r->>'message' = 'You are not allowed to change this entry.', 'and a member who may only view cannot move even a fresh one of her own')
+  from (select public.care_entry_move(:'k_sita_view', :'k_adam') as r) x;
+select pg_temp.assert(jsonb_array_length((public.children_now())->'children') = 2, 'though she still sees both children');
+reset role;
+update public.permissions set allowed = true where role_id = 'sitter' and module_id = 'lana' and action = 'add';
+select pg_temp.assert((select subject_id = :'k_adam' and attributed_to = :'k_gran_m' and logged_by = :'k_sita_m' from public.care_entries where id = :'k_sita_fresh')
+  and (select bool_and(subject_id = :'k_maya') from public.care_entries where id in (:'k_sita_old', :'k_sita_view')),
+  'her fresh entry is Adam''s now (and Gran''s, who has him); the other two did not move');
+-- A medicine dose is never moved: it is tied to that child's medicine.
+select pg_temp.as_account(:k_pat);
+set role authenticated;
+select (public.medicine_save(null, :'k_maya', 'Vitamin D drops', 20, '1 drop'))->>'id' as k_med \gset
+select (public.medicine_give(:'k_med'))->>'id' as k_dose \gset
+select pg_temp.assert(r->>'error' = 'medicine_dose' and r->>'message' = 'A medicine dose cannot be moved. Delete it and give it again for Adam.', 'a parent cannot move a medicine dose, and is told what to do instead')
+  from (select public.care_entry_move(:'k_dose', :'k_adam') as r) x;
+-- A running timer lands only where none of its kind is running. Adam is asleep (above).
+select (public.care_entry_log(:'k_maya', 'lana.sleep', now() - interval '10 minutes', null, '{}'::jsonb))->>'id' as k_maya_sleep \gset
+select (public.care_entry_log(:'k_maya', 'lana.sleep', now() - interval '6 hours', now() - interval '5 hours', '{}'::jsonb))->>'id' as k_maya_nap \gset
+select pg_temp.assert(r->>'error' = 'timer_running' and r->>'message' ~ '^Adam already has this timer running', 'a running sleep is not moved onto a child who has one running')
+  from (select public.care_entry_move(:'k_maya_sleep', :'k_adam') as r) x;
+select pg_temp.assert((public.care_entry_move(:'k_maya_nap', :'k_adam'))->>'ok' = 'true', 'a sleep that has ended is');
+reset role;
+select pg_temp.assert((select subject_id = :'k_maya' and payload->>'medicine_id' = :'k_med' from public.care_entries where id = :'k_dose')
+  and (select subject_id = :'k_maya' and ended_at is null from public.care_entries where id = :'k_maya_sleep')
+  and (select subject_id = :'k_adam' and ended_at is null from public.care_entries where id = :'k_adam_sleep')
+  and (select subject_id = :'k_adam' from public.care_entries where id = :'k_maya_nap'),
+  'the dose and the running sleep stayed with Maya, Adam''s own sleep runs on, and the nap moved');
+select pg_temp.as_account(:k_pat);
+set role authenticated;
+select pg_temp.assert((public.care_entry_end(:'k_adam_sleep', now()))->>'ok' = 'true' and (public.care_entry_move(:'k_maya_sleep', :'k_adam'))->>'ok' = 'true',
+  'once Adam''s sleep is ended, the running one moves to him');
+select pg_temp.assert((public.care_entry_delete(:'k_sita_view'))->>'ok' = 'true' and (public.care_entry_move(:'k_sita_view', :'k_adam'))->>'error' = 'not_found', 'a deleted entry is not there to move');
+reset role;
+select pg_temp.assert((select subject_id = :'k_adam' and ended_at is null from public.care_entries where id = :'k_maya_sleep'), 'and it is still running, for Adam');
+
+-- The table paths. An entry, a vaccine, a medicine, a hand-over stay with their child for everyone.
+select pg_temp.as_account(:k_pat);
+set role authenticated;
+select pg_temp.assert((public.vaccine_record(:'k_maya', 'bcg_1', current_date - 150))->>'ok' = 'true', 'a vaccine is recorded for Maya');
+select pg_temp.assert(pg_temp.refused(format('update public.care_entries set subject_id = %L where id = %L', :'k_adam', :'k_dose')), 'a parent''s table update of an entry''s child is refused');
+select pg_temp.assert(pg_temp.no_row(format('update public.vaccinations set subject_id = %L where subject_id = %L', :'k_adam', :'k_maya'))
+  and pg_temp.no_row(format('update public.medicines set subject_id = %L where id = %L', :'k_adam', :'k_med'))
+  and pg_temp.no_row(format('update public.care_custody set subject_id = %L where subject_id = %L', :'k_adam', :'k_maya')), 'of a vaccine, a medicine and a hand-over too');
+with u as (update public.care_entries set note = 'checked by hand' where id = :'k_dose' returning 1) select count(*) as k_note from u \gset
+select pg_temp.assert(:k_note = 1, 'any other table update of an entry still passes for whoever may edit');
+-- And the child's own row: not added, not removed, not reordered, not switched off, by a parent either.
+select pg_temp.assert(pg_temp.refused(format('insert into public.care_subjects (household_id, module_id, kind, name, sort) values (%L, %L, %L, %L, 1)', :'k_home', 'lana', 'child', 'By hand')), 'a parent cannot add a child by table');
+select pg_temp.assert(pg_temp.refused(format('delete from public.care_subjects where id = %L', :'k_adam')), 'nor delete one, and the whole log with it');
+select pg_temp.assert(pg_temp.refused(format('update public.care_subjects set is_active = false where id = %L', :'k_adam')), 'nor put one away by table');
+select pg_temp.assert(pg_temp.refused(format('update public.care_subjects set sort = 1 where id = %L', :'k_adam')), 'nor change the order, which would make the twin the first child');
+select pg_temp.assert(pg_temp.refused(format('update public.care_subjects set created_at = now() - interval %L where id = %L', '1 year', :'k_adam'))
+  and pg_temp.refused(format('update public.care_subjects set id = gen_random_uuid() where id = %L', :'k_adam'))
+  and pg_temp.refused(format('update public.care_subjects set household_id = %L where id = %L', :'k_omar_home', :'k_adam'))
+  and pg_temp.refused(format('update public.care_subjects set kind = %L where id = %L', 'pet', :'k_adam'))
+  and pg_temp.refused(format('update public.care_subjects set module_id = %L where id = %L', 'members', :'k_adam')), 'nor the day the row was made, its id, its home, its kind or its module');
+with u as (update public.care_subjects set profile = profile || '{"allergies": "None known"}' where id = :'k_adam' returning 1) select count(*) as k_card from u \gset
+select pg_temp.assert(:k_card = 1, 'the card is still a parent''s to write');
+reset role;
+select pg_temp.as_account(:k_gran);
+set role authenticated;
+select pg_temp.assert(pg_temp.refused(format('update public.care_entries set subject_id = %L where id = %L', :'k_maya', :'k_wrong')), 'a carer''s table update of an entry''s child is refused: the move is the only way, and it leaves a row');
+select pg_temp.assert(pg_temp.refused(format('insert into public.care_subjects (household_id, module_id, kind, name) values (%L, %L, %L, %L)', :'k_home', 'lana', 'child', 'By hand'))
+  and pg_temp.refused(format('delete from public.care_subjects where id = %L', :'k_adam')) and pg_temp.refused(format('update public.care_subjects set sort = 1 where id = %L', :'k_adam')), 'and the child''s row is as closed to her as before');
+reset role;
+select pg_temp.assert((select count(*) = 2 and bool_and(is_active) from public.care_subjects where household_id = :'k_home')
+  and (select sort = 20 and kind = 'child' and module_id = 'lana' and household_id = :'k_home' from public.care_subjects where id = :'k_adam')
+  and (select subject_id = :'k_maya' and note = 'checked by hand' from public.care_entries where id = :'k_dose') and (select subject_id = :'k_adam' from public.care_entries where id = :'k_wrong')
+  and (select subject_id = :'k_maya' from public.medicines where id = :'k_med') and (select count(*) from public.vaccinations where subject_id = :'k_maya') = 1
+  and (select count(*) from public.vaccinations where subject_id = :'k_adam') = 0 and (select count(*) from public.care_custody where subject_id = :'k_maya') = 1,
+  'after all of that the two children and every row are where they were');
+
+-- Putting a child away, and bringing him back.
+select sort as k_adam_sort, created_at as k_adam_made from public.care_subjects where id = :'k_adam' \gset
+select count(*) as k_adam_entries from public.care_entries where subject_id = :'k_adam' \gset
+select pg_temp.as_account(:k_gran);
+set role authenticated;
+select pg_temp.assert((public.subject_archive(:'k_adam', 'Adam'))->>'error' = 'not_allowed' and (public.subjects_archived())->>'error' = 'not_allowed', 'a family carer cannot put a child away, or list the put-away');
+reset role;
+select pg_temp.as_account(:k_sita);
+set role authenticated;
+select pg_temp.assert((public.subject_archive(:'k_adam', 'Adam'))->>'error' = 'not_allowed', 'nor a sitter');
+reset role;
+select pg_temp.as_account(:k_hala);
+set role authenticated;
+select pg_temp.assert((public.subject_archive(:'k_adam', 'Adam'))->>'error' = 'not_allowed', 'nor a home carer');
+reset role;
+select pg_temp.as_account(:k_none);
+set role authenticated;
+select pg_temp.assert((public.subject_archive(:'k_adam', 'Adam'))->>'error' = 'not_allowed' and (public.subject_restore(:'k_adam'))->>'error' = 'not_allowed', 'nor an account in no home');
+reset role;
+select pg_temp.as_account(:k_omar);
+set role authenticated;
+select pg_temp.assert((public.subject_archive(:'k_adam', 'Adam'))->>'error' = 'not_found', 'the other family''s parent finds no such child');
+select pg_temp.assert((public.subject_archive(:'k_zed', 'Zed'))->>'error' = 'last_child', 'and cannot put away his only child');
+reset role;
+select pg_temp.preview_as(:'k_pat_m', :'k_dad_m');
+select set_config('fam.m.member', '', false);
+set role authenticated;
+select pg_temp.assert((public.subject_archive(:'k_adam', 'Adam'))->>'message' ~ 'Read only', 'viewing as a parent, nobody is put away');
+reset role;
+select pg_temp.as_account(:k_pat);
+set role authenticated;
+select pg_temp.assert((public.subject_archive(:'k_adam', 'Maya'))->>'error' = 'bad_name' and (public.subject_archive(:'k_adam', null))->>'error' = 'bad_name', 'a parent must type the child''s own name');
+select pg_temp.assert(r->>'error' = 'timer_running' and r->>'message' = 'Adam has a timer running. End it first.', 'and end his running timer first')
+  from (select public.subject_archive(:'k_adam', 'Adam') as r) x;
+reset role;
+select pg_temp.assert((select bool_and(is_active) and count(*) = 2 from public.care_subjects where household_id = :'k_home') and (select is_active from public.care_subjects where id = :'k_zed')
+  and not exists (select 1 from public.audit_log where allowed and detail ? 'child_put_away'), 'after every one of those nobody was put away');
+select pg_temp.as_account(:k_pat);
+set role authenticated;
+select pg_temp.assert((public.care_entry_end(:'k_maya_sleep', now()))->>'ok' = 'true', 'the timer is ended');
+select pg_temp.assert(r->>'ok' = 'true' and r->>'name' = 'Adam', 'and the parent puts Adam away, typing his name') from (select public.subject_archive(:'k_adam', ' adam ') as r) x;
+select pg_temp.assert(jsonb_array_length(m->'subjects') = 1 and m->'subjects'->0->>'id' = :'k_maya', 'me() names Maya alone') from (select public.me() as m) x;
+select pg_temp.assert(jsonb_array_length((public.children_now())->'children') = 1, 'children_now has one row');
+select pg_temp.assert((public.home_summary(:'k_adam'))->>'error' = 'not_found' and (public.home_summary())->'subject'->>'id' = :'k_maya', 'home_summary has nobody of that id, and answers for Maya');
+select pg_temp.assert((public.care_entry_log(:'k_adam', 'lana.feed', now(), null, '{"method":"Bottle","amount_ml":100}'::jsonb))->>'error' = 'not_found', 'an entry for a put-away child is refused');
+select pg_temp.assert((public.care_entry_move(:'k_dose', :'k_adam'))->>'error' = 'not_found' and (public.care_entry_move(:'k_maya_nap', :'k_adam'))->>'error' = 'not_found', 'and nothing is moved to him');
+select pg_temp.assert(pg_temp.err(format('insert into public.care_entries (subject_id, module_id, type_id, payload) values (%L, %L, %L, %L)', :'k_adam', 'lana', 'lana.diaper', '{"kind":"Wet"}'))
+  = '23514: That child is put away.', 'nor is an entry written for him by table: the log''s own trigger refuses it');
+reset role;
+-- The trigger acts within the caller's home only: the server's key and the scheduled jobs act in none.
+begin;
+select set_config('request.jwt.claims', '', true);
+with i as (insert into public.care_entries (household_id, subject_id, module_id, type_id, payload) values (:'k_home', :'k_adam', 'lana', 'lana.diaper', '{"kind":"Wet"}') returning 1)
+select count(*) as k_server_row from i \gset
+select pg_temp.assert(:k_server_row = 1, 'a write that acts in no home (the server''s own) is not held by it');
+rollback;
+select pg_temp.as_account(:k_pat);
+set role authenticated;
+select pg_temp.assert((select count(*) from jsonb_array_elements((public.care_due_list(60))->'items') x where x->>'subject_id' = :'k_adam') = 0
+  and (select count(*) from jsonb_array_elements((public.care_due_list(60))->'items') x where x->>'subject_id' = :'k_maya') > 0, 'care_due_list has nothing for him, and still has Maya''s');
+select pg_temp.assert(r->>'ok' = 'true' and jsonb_array_length(r->'items') = 1 and r->'items'->0->>'id' = :'k_adam' and r->'items'->0->>'name' = 'Adam'
+    and r->'items'->0->>'birth_date' = (current_date - 150)::text, 'the parent''s list of put-away children has him: id, name, birth date')
+  from (select public.subjects_archived() as r) x;
+select pg_temp.assert((public.subject_archive(:'k_maya', 'Maya'))->>'error' = 'last_child', 'the last child of the home is not put away');
+select pg_temp.assert((public.subject_archive(:'k_adam', 'Adam'))->>'error' = 'not_found' and (public.subject_restore(:'k_maya'))->>'error' = 'not_found', 'nor one twice; and an active child is not "brought back"');
+reset role;
+select pg_temp.assert((select not is_active and sort = :k_adam_sort and created_at = :'k_adam_made' from public.care_subjects where id = :'k_adam')
+  and (select count(*) from public.care_entries where subject_id = :'k_adam') = :k_adam_entries and (select is_active from public.care_subjects where id = :'k_maya')
+  and (select subject_id = :'k_maya' from public.care_entries where id = :'k_dose'),
+  'he is hidden, not gone: every entry of his is kept, and the refusals wrote nothing');
+select pg_temp.assert((select count(*) from public.audit_log where household_id = :'k_home' and actor_member = :'k_pat_m' and target_id = :'k_adam' and allowed
+    and detail->>'child_put_away' = 'true' and detail->>'name' = 'Adam') = 1, 'with one row in the audit log');
+select pg_temp.as_account(:k_omar);
+set role authenticated;
+select pg_temp.assert(jsonb_array_length((public.subjects_archived())->'items') = 0 and (public.subject_restore(:'k_adam'))->>'error' = 'not_found', 'the other family''s parent sees no put-away child of this home and cannot bring him back');
+reset role;
+select pg_temp.as_account(:k_gran);
+set role authenticated;
+select pg_temp.assert((public.subject_restore(:'k_adam'))->>'error' = 'not_allowed', 'nor can a family carer');
+reset role;
+select pg_temp.as_account(:k_pat);
+set role authenticated;
+select pg_temp.assert((public.subject_restore(:'k_adam'))->>'ok' = 'true', 'the parent brings Adam back');
+select pg_temp.assert(jsonb_array_length(m->'subjects') = 2 and m->'subjects'->0->>'id' = :'k_maya' and m->'subjects'->1->>'id' = :'k_adam', 'in the same place: second') from (select public.me() as m) x;
+select pg_temp.assert((public.home_summary(:'k_adam'))->'last'->'lana.feed'->>'id' = :'k_wrong', 'with his log as he left it');
+reset role;
+select pg_temp.assert((select is_active and sort = :k_adam_sort and created_at = :'k_adam_made' from public.care_subjects where id = :'k_adam')
+  and (select count(*) from public.audit_log where household_id = :'k_home' and target_id = :'k_adam' and allowed and detail->>'child_brought_back' = 'true') = 1,
+  'his order and the day his row was made never changed, and the audit log has the return');
+
+-- A rename to a sibling's name: the index refuses it, through the save and through the table.
+select pg_temp.as_account(:k_pat);
+set role authenticated;
+select pg_temp.assert(pg_temp.fails(format('select public.subject_profile_save(%L, (select profile from public.care_subjects where id = %L), null, %L)', :'k_adam', :'k_adam', ' MAYA ')),
+  'a rename to the sibling''s name through subject_profile_save is refused, in whatever letters');
+select pg_temp.assert(pg_temp.fails(format('update public.care_subjects set name = %L where id = %L', 'maya', :'k_adam')), 'and through the table');
+reset role;
+select pg_temp.assert((select name = 'Adam' from public.care_subjects where id = :'k_adam') and (select name = 'Maya' from public.care_subjects where id = :'k_maya'), 'both names are as they were');
+
+-- The home named by the device (x-home) is the home the child lands in. Pat starts a second home,
+-- which becomes the one his account opens; a request that names the Twins still adds there.
+select pg_temp.as_account(:k_pat);
+set role authenticated;
+create temp table k_other as select public.household_create('Pat''s other', 'Asia/Dubai', 'Solo', current_date - 30, 'Boy', 'Pat') as r;
+select pg_temp.assert((public.me())->'household'->>'name' = 'Pat''s other', 'Pat''s account opens his second home now');
+reset role;
+select r->>'household_id' as k_other_home from k_other \gset
+select count(*) as k_starts2 from private.home_starts \gset
+select count(*) as k_makers2 from private.home_makers \gset
+select set_config('request.headers', jsonb_build_object('x-home', :'k_home')::text, false);
+select pg_temp.as_account(:k_pat);
+set role authenticated;
+select (public.subject_add('Lina', current_date - 900, 'Girl'))->>'id' as k_lina \gset
+select pg_temp.assert(jsonb_array_length((public.me())->'subjects') = 3 and (public.me())->'subjects'->2->>'id' = :'k_lina', 'with the Twins named by the device, the third child is listed there, last');
+reset role;
+select set_config('request.headers', '', false);
+select pg_temp.assert((select household_id = :'k_home' and sort = 30 from public.care_subjects where id = :'k_lina')
+  and (select count(*) from public.care_subjects where household_id = :'k_other_home') = 1, 'she landed in the home named, not in the one the account opens');
+select pg_temp.as_account(:k_pat);
+set role authenticated;
+select pg_temp.assert((public.home_switch(:'k_home'))->>'ok' = 'true' and (public.me())->'household'->>'name' = 'The Twins', 'Pat goes back to the Twins');
+-- Four at most.
+select (public.subject_add('Noor', current_date - 1500, null))->>'id' as k_noor \gset
+select pg_temp.assert(r->>'error' = 'too_many' and r->>'message' = 'A home can have up to 4 children.', 'a fifth child is refused') from (select public.subject_add('Five', current_date - 10, null) as r) x;
+select pg_temp.assert((public.subject_archive(:'k_noor', 'Noor'))->>'ok' = 'true', 'Noor is put away');
+select (public.subject_add('Sami', current_date - 10, 'Boy'))->>'id' as k_sami \gset
+select pg_temp.assert((public.subject_restore(:'k_noor'))->>'error' = 'too_many', 'with four again, she cannot be brought back');
+select pg_temp.assert((public.subject_archive(:'k_sami', 'Sami'))->>'ok' = 'true', 'Sami is put away');
+select (public.subject_add('noor', current_date - 5, 'Girl'))->>'id' as k_noor2 \gset
+select pg_temp.assert((public.subject_restore(:'k_sami'))->>'error' = 'too_many' and (public.subject_archive(:'k_lina', 'Lina'))->>'ok' = 'true', 'four again; Lina is put away, which leaves room for one');
+select pg_temp.assert(r->>'error' = 'same_name' and r->>'message' = 'Rename the other child called noor first, then bring Noor back.',
+  'a put-away child whose name was given to another is not brought back under it, and the parent is told which child to rename') from (select public.subject_restore(:'k_noor') as r) x;
+reset role;
+select pg_temp.assert((select count(*) filter (where is_active) = 3 and count(*) = 6 and count(*) filter (where name = 'Five') = 0 from public.care_subjects where household_id = :'k_home')
+  and (select bool_and(not is_active) from public.care_subjects where id in (:'k_noor', :'k_sami', :'k_lina'))
+  and (select array_agg(sort order by created_at, id) from public.care_subjects where household_id = :'k_home') = array[10, 20, 30, 40, 50, 60],
+  'three are active, three are put away, no fifth was made; each new child came after every child the home has had, put-away ones included');
+select pg_temp.assert((select profile->>'sex' is null and profile->>'emergency_mama_phone' = '+971500000001' from public.care_subjects where id = :'k_noor'), 'a child added with no sex has none, and the home''s facts');
+select pg_temp.assert((select count(*) from private.home_starts) = :k_starts2 and (select count(*) from private.home_makers) = :k_makers2, 'and none of it moved 7097''s two counts');
+-- Back to two: Maya and Adam.
+select pg_temp.as_account(:k_pat);
+set role authenticated;
+select pg_temp.assert((public.subject_archive(:'k_noor2', 'noor'))->>'ok' = 'true', 'the last extra child is put away');
+-- A new statement: me() and subjects_archived() are stable, and read as the statement began.
+select pg_temp.assert(jsonb_array_length((public.me())->'subjects') = 2 and jsonb_array_length((public.subjects_archived())->'items') = 4, 'two are left, four are on the parent''s list');
+reset role;
+
+-- A rename that lands between subject_add's name check and its insert: the index refuses the
+-- insert, and the parent gets the same plain answer. The rename is made by a trigger for the
+-- moment, rolled back with everything else.
+begin;
+create function public.k_race() returns trigger language plpgsql as $f$
+begin
+  if new.name = 'Race' then update public.care_subjects set name = 'race' where household_id = new.household_id and name = 'Adam'; end if;
+  return new;
+end $f$;
+create trigger k_race before insert on public.care_subjects for each row execute function public.k_race();
+select pg_temp.as_account(:k_pat);
+set local role authenticated;
+select pg_temp.assert(r->>'ok' = 'false' and r->>'error' = 'same_name' and r->>'message' ~ '^There is already a child called Race here',
+  'subject_add answers same_name, not a raw key error, when a rename takes the name in the same instant') from (select public.subject_add('Race', current_date - 10, null) as r) x;
+reset role;
+select pg_temp.assert((select name = 'Adam' from public.care_subjects where id = :'k_adam') and not exists (select 1 from public.care_subjects where lower(name) = 'race'),
+  'and nothing was written, the rename in the same instant included');
+rollback;
+
+-- Who is credited when an entry moves: whoever had the child it lands on when it was logged,
+-- within the 12 hours before; else whoever logged it. Not someone handed the child after it.
+select pg_temp.as_account(:k_pat);
+set role authenticated;
+select (public.care_entry_log(:'k_maya', 'lana.diaper', now(), null, '{"kind":"Wet"}'::jsonb))->>'id' as k_win1 \gset
+select pg_temp.assert((public.custody_set(:'k_adam', :'k_hala_m'))->>'ok' = 'true', 'after Pat logs a diaper for Maya, Adam goes from Gran to Hala');
+select pg_temp.assert((public.custody_set(:'k_adam', :'k_dad_m'))->>'ok' = 'true', 'and then to Dad');
+select pg_temp.assert(r->'children'->1->>'id' = :'k_adam' and r->'children'->1->'custody'->>'name' = 'Dad' and r->'children'->1->'custody'->>'member_id' = :'k_dad_m',
+  'children_now names who has Adam now: the last hand-over, not the first') from (select public.children_now() as r) x;
+select pg_temp.assert((public.care_entry_move(:'k_win1', :'k_adam'))->>'ok' = 'true', 'Pat moves the diaper to Adam');
+reset role;
+select pg_temp.assert((select subject_id = :'k_adam' and attributed_to = :'k_gran_m' and logged_by = :'k_pat_m' from public.care_entries where id = :'k_win1'),
+  'it is Gran''s, who had Adam when it was logged; not Hala''s or Dad''s, who took him after, nor Pat''s, who logged it');
+update public.care_custody set since = since - interval '13 hours' where subject_id = :'k_adam';
+select pg_temp.as_account(:k_gran);
+set role authenticated;
+select (public.care_entry_log(:'k_maya', 'lana.diaper', now(), null, '{"kind":"Dirty"}'::jsonb))->>'id' as k_win2 \gset
+select pg_temp.assert((public.care_entry_move(:'k_win2', :'k_adam'))->>'ok' = 'true', 'Gran logs a diaper for Maya and moves it to Adam');
+reset role;
+select pg_temp.assert((select subject_id = :'k_adam' and attributed_to = :'k_gran_m' and logged_by = :'k_gran_m' from public.care_entries where id = :'k_win2'),
+  'with nobody handed Adam in the 12 hours before it, it is Gran''s, who logged it, not Dad''s, who had him 13 hours before');
+
+-- children_now: a sleep left on past its limit is not "asleep", as on Home.
+select pg_temp.as_account(:k_pat);
+set role authenticated;
+select (public.care_entry_log(:'k_adam', 'lana.sleep', now() - interval '30 minutes', null, '{}'::jsonb))->>'id' as k_stale \gset
+select pg_temp.assert((r->'children'->1->>'asleep_since')::timestamptz < now(), 'Adam asleep for 30 minutes is asleep in children_now') from (select public.children_now() as r) x;
+reset role;
+update public.care_entries set occurred_at = now() - private.timer_limit('sleep') - interval '1 minute' where id = :'k_stale';
+select pg_temp.as_account(:k_gran);
+set role authenticated;
+select pg_temp.assert(r->'children'->1->>'id' = :'k_adam' and r->'children'->1->>'asleep_since' is null, 'the same sleep left on past its limit is not')
+  from (select public.children_now() as r) x;
+reset role;
+select pg_temp.as_account(:k_pat);
+set role authenticated;
+select pg_temp.assert((public.care_entry_delete(:'k_stale'))->>'ok' = 'true', 'the forgotten sleep is deleted');
+-- A running timer of another kind does not stop a move: Adam's wake window runs, Maya's sleep moves to him.
+select (public.care_entry_log(:'k_adam', 'lana.wake', now() - interval '5 minutes', null, '{}'::jsonb))->>'id' as k_wake \gset
+select (public.care_entry_log(:'k_maya', 'lana.sleep', now() - interval '5 minutes', null, '{}'::jsonb))->>'id' as k_sleep3 \gset
+select pg_temp.assert(:'k_wake' <> '' and :'k_sleep3' <> '', 'a wake window runs for Adam and a sleep for Maya');
+select pg_temp.assert((public.care_entry_move(:'k_sleep3', :'k_adam'))->>'ok' = 'true', 'the running sleep moves to Adam: his running timer is not a sleep');
+select pg_temp.assert((public.care_entry_end(:'k_sleep3', now()))->>'ok' = 'true', 'and is ended');
+reset role;
+update public.care_entries set ended_at = now() where id = :'k_wake' and ended_at is null;
+select pg_temp.assert((select subject_id = :'k_adam' from public.care_entries where id = :'k_sleep3')
+  and not exists (select 1 from public.care_entries e join public.care_entry_types t on t.id = e.type_id
+                   where e.subject_id in (:'k_maya', :'k_adam') and t.has_end and e.ended_at is null and e.deleted_at is null),
+  'no timer is left running for either twin');
+select pg_temp.as_account(:k_pat);
+set role authenticated;
+
+-- A save to one child leaves the other alone: the card, the day, the night, the meal plan, who has
+-- the child, the log. Both are toddlers for this (a day opens at 12 months).
+select pg_temp.assert((public.subject_profile_save(:'k_maya', (select profile from public.care_subjects where id = :'k_maya'), current_date - 400, null))->>'ok' = 'true'
+  and (public.subject_profile_save(:'k_adam', (select profile from public.care_subjects where id = :'k_adam'), current_date - 400, null))->>'ok' = 'true', 'the twins are 13 months old now');
+select pg_temp.assert((public.subject_day_save(:'k_maya', '{"milk": "drink", "naps": 1, "diapers": "diapers", "stores_milk": false}'::jsonb, '19:30', '06:30'))->>'ok' = 'true'
+  and (public.subject_meal_plan_save(:'k_maya', jsonb_build_object(to_char((now() at time zone 'Asia/Dubai')::date, 'YYYY-MM-DD'), '[{"food": "Porridge", "which": "Breakfast"}]'::jsonb)))->>'ok' = 'true',
+  'Maya''s day, her night and her meal plan are saved');
+select pg_temp.assert((public.home_summary(:'k_maya'))->>'ok' = 'true', 'her summary is read once');
+create temp table k_maya_before as select public.home_summary(:'k_maya') as summary, (public.me())->'subjects'->0 as me_row, public.effort_totals(:'k_maya') as effort;
+reset role;
+create temp table k_maya_row as select to_jsonb(s) as j from public.care_subjects s where s.id = :'k_maya';
+select count(*) as k_maya_custody from public.care_custody where subject_id = :'k_maya' \gset
+select count(*) as k_maya_entries, max(updated_at) as k_maya_touched from public.care_entries where subject_id = :'k_maya' \gset
+select pg_temp.as_account(:k_pat);
+set role authenticated;
+select pg_temp.assert((public.subject_day_save(:'k_adam', '{"milk": "clock", "naps": 2, "diapers": "diapers", "stores_milk": false}'::jsonb, '20:15', '07:15'))->>'ok' = 'true'
+  and (public.subject_meal_plan_save(:'k_adam', jsonb_build_object(to_char((now() at time zone 'Asia/Dubai')::date, 'YYYY-MM-DD'), '[{"food": "Pear"}]'::jsonb)))->>'ok' = 'true'
+  and (public.subject_profile_save(:'k_adam', (select profile from public.care_subjects where id = :'k_adam') || '{"blood_group": "A+", "emergency_mama_phone": "+971500000009"}'::jsonb, null, null))->>'ok' = 'true'
+  and (public.custody_set(:'k_adam', :'k_dad_m'))->>'ok' = 'true'
+  and (public.care_entry_log(:'k_adam', 'lana.meal', now(), null, '{"food": "Pear"}'::jsonb))->>'ok' = 'true'
+  and (public.vaccine_record(:'k_adam', 'hexa_1', current_date - 340))->>'ok' = 'true',
+  'Adam''s day, night, meal plan, card, hand-over, a meal and a vaccine are saved');
+select pg_temp.assert((select summary from k_maya_before) = public.home_summary(:'k_maya') and (select me_row from k_maya_before) = (public.me())->'subjects'->0
+  and (select effort from k_maya_before) = public.effort_totals(:'k_maya'), 'Maya''s summary, her row in me() and her totals read exactly as before');
+select pg_temp.assert(a->'day'->>'milk' = 'clock' and a->>'night_from' = '20:15' and a->>'night_to' = '07:15' and m->'day'->>'milk' = 'drink' and m->>'night_from' = '19:30' and m->>'night_to' = '06:30',
+  'me() carries each child''s own day and night') from (select (public.me())->'subjects'->0 as m, (public.me())->'subjects'->1 as a) x;
+reset role;
+select pg_temp.assert((select j from k_maya_row) = (select to_jsonb(s) from public.care_subjects s where s.id = :'k_maya')
+  and (select count(*) from public.care_custody where subject_id = :'k_maya') = :k_maya_custody
+  and (select count(*) = :k_maya_entries and max(updated_at) = :'k_maya_touched' from public.care_entries where subject_id = :'k_maya')
+  and (select count(*) from public.vaccinations where subject_id = :'k_maya') = 1,
+  'and her row (card, day, night, meal plan), her hand-overs, her log and her vaccine book are untouched');
+select pg_temp.assert((select settings->'day'->>'milk' = 'clock' and settings->'meal_plan' is not null and profile->>'blood_group' = 'A+' and profile->>'emergency_mama_phone' = '+971500000009'
+  from public.care_subjects where id = :'k_adam'), 'Adam''s row has his');
+
+-- The stash's one door. No child stores milk: refused, in the first child's name. One does: allowed.
+select count(*) as k_bottles from public.milk_bottles where household_id = :'k_home' \gset
+select pg_temp.as_account(:k_pat);
+set role authenticated;
+select pg_temp.assert(r->>'error' = 'no_stored_milk' and r->>'message' = 'Maya''s day says no milk is stored. A parent turns it on in Maya''s day.', 'with neither twin storing milk, a bottle is refused as before')
+  from (select public.milk_add(120, 'fridge') as r) x;
+reset role;
+select pg_temp.assert((select count(*) from public.milk_bottles where household_id = :'k_home') = :k_bottles, 'and none is put away');
+select pg_temp.as_account(:k_pat);
+set role authenticated;
+select pg_temp.assert((public.subject_day_save(:'k_adam', '{"milk": "clock", "naps": 2, "diapers": "diapers", "stores_milk": true}'::jsonb))->>'ok' = 'true', 'Adam''s day stores milk now; Maya''s, the first child''s, still does not');
+select pg_temp.assert((public.milk_add(120, 'fridge'))->>'ok' = 'true', 'a bottle is put away: the first child''s day no longer locks the second child''s milk');
+select pg_temp.assert((public.subject_archive(:'k_adam', 'Adam'))->>'ok' = 'true' and (public.milk_add(90, 'fridge'))->>'error' = 'no_stored_milk', 'with Adam put away it is refused again: only active children count');
+select pg_temp.assert((public.subject_restore(:'k_adam'))->>'ok' = 'true', 'Adam is brought back');
+reset role;
+select pg_temp.assert((select count(*) from public.milk_bottles where household_id = :'k_home') = :k_bottles + 1, 'one bottle in all');
+
+-- One order, with a tie. Both twins at one sort: the older row is first. Made in the same instant
+-- too: the lower id is first. The three places that pick "the first child" agree each time.
+update public.care_subjects set sort = 10 where id in (:'k_maya', :'k_adam');
+select pg_temp.as_account(:k_pat);
+set role authenticated;
+select pg_temp.assert(private.default_subject('child') = :'k_maya' and (public.me())->'subjects'->0->>'id' = :'k_maya' and (public.home_summary())->'subject'->>'id' = :'k_maya',
+  'at one sort, default_subject, me() and home_summary() all take the child whose row is older');
+reset role;
+update public.care_subjects set created_at = (select created_at from public.care_subjects where id = :'k_maya') where id = :'k_adam';
+select least(:'k_maya'::uuid, :'k_adam'::uuid) as k_low, greatest(:'k_maya'::uuid, :'k_adam'::uuid) as k_high \gset
+select pg_temp.as_account(:k_pat);
+set role authenticated;
+select pg_temp.assert(private.default_subject('child') = :'k_low' and (public.me())->'subjects'->0->>'id' = :'k_low' and (public.me())->'subjects'->1->>'id' = :'k_high'
+  and (public.home_summary())->'subject'->>'id' = :'k_low' and (public.children_now())->'children'->0->>'id' = :'k_low',
+  'made in the same instant too, all of them take the lower id (with names it was Adam for me() and either for the rest)');
+reset role;
+update public.care_subjects set sort = 20, created_at = :'k_adam_made' where id = :'k_adam';
+
+-- A home with one child reads as it did before 7099. With the two bodies main has (default_subject
+-- of migration 3900, subject_names of 6800) put back for a moment, me() and home_summary() answer
+-- Mido, Dana, Wafa and Lilly with the very same bytes. Rolled back.
+begin;
+create temp table k_one (who text, body text, me jsonb, summary jsonb) on commit drop;
+select set_config('request.headers', jsonb_build_object('x-home', :'our_home')::text, true);
+grant all on k_one to authenticated;
+select pg_temp.act_as(:mido);  set local role authenticated; select public.home_summary();
+insert into k_one select 'mido', 'new', public.me(), public.home_summary();   reset role;
+select pg_temp.act_as(:dana);  select set_config('fam.m.member', '', true); set local role authenticated; select public.home_summary();
+insert into k_one select 'dana', 'new', public.me(), public.home_summary();   reset role;
+select pg_temp.act_as(:wafa);  select set_config('fam.m.member', '', true); set local role authenticated; select public.home_summary();
+insert into k_one select 'wafa', 'new', public.me(), public.home_summary();   reset role;
+select pg_temp.act_as(:lilly); select set_config('fam.m.member', '', true); set local role authenticated;
+insert into k_one select 'lilly', 'new', public.me(), public.home_summary();  reset role;
+create or replace function private.default_subject(p_kind text) returns uuid
+language sql stable security definer set search_path = public as $$
+  select id from public.care_subjects
+   where kind = p_kind and is_active and household_id = private.current_household_id()
+   order by sort, created_at limit 1
+$$;
+create or replace function private.subject_names() returns jsonb
+language sql stable security definer set search_path = public as $$
+  select coalesce(jsonb_agg(jsonb_build_object(
+           'id', s.id, 'module_id', s.module_id, 'kind', s.kind, 'name', s.name,
+           'birth_date', s.birth_date, 'names', coalesce(s.profile->'names', '{}'::jsonb),
+           'sex', s.profile->>'sex',
+           'night_from', coalesce(nullif(s.settings->>'night_from', ''), '19:00'),
+           'night_to', coalesce(nullif(s.settings->>'night_to', ''), '07:00'),
+           'day', case when public.has_permission(s.module_id, 'view') then private.subject_day(s.settings, s.birth_date) end) order by s.sort, s.name), '[]'::jsonb)
+    from public.care_subjects s
+   where s.is_active and s.household_id = private.current_household_id()
+$$;
+select pg_temp.act_as(:mido);  select set_config('fam.m.member', '', true); set local role authenticated;
+insert into k_one select 'mido', 'main', public.me(), public.home_summary();  reset role;
+select pg_temp.act_as(:dana);  select set_config('fam.m.member', '', true); set local role authenticated;
+insert into k_one select 'dana', 'main', public.me(), public.home_summary();  reset role;
+select pg_temp.act_as(:wafa);  select set_config('fam.m.member', '', true); set local role authenticated;
+insert into k_one select 'wafa', 'main', public.me(), public.home_summary();  reset role;
+select pg_temp.act_as(:lilly); select set_config('fam.m.member', '', true); set local role authenticated;
+insert into k_one select 'lilly', 'main', public.me(), public.home_summary(); reset role;
+select pg_temp.assert((select count(*) = 4 and bool_and(n.me = o.me and n.summary = o.summary and n.me->>'ok' = 'true' and jsonb_array_length(n.me->'subjects') = 1 and n.me->'subjects'->0->>'id' = :lana)
+    from k_one n join k_one o on o.who = n.who and o.body = 'main' where n.body = 'new')
+  and (select count(*) from k_one where who in ('mido', 'dana') and summary->>'ok' = 'true' and summary->'subject'->>'id' = :lana) = 4,
+  'in the one-child home, me() and home_summary() answer Mido, Dana, Wafa and Lilly exactly as with main''s two function bodies');
+rollback;
+select pg_temp.assert((select prosrc ~ 'order by sort, created_at, id' from pg_proc where oid = 'private.default_subject(text)'::regprocedure), 'and 7099''s bodies are back');
+select set_config('request.headers', '', false);
+
+\echo 'All Step 1 to 6 database checks passed (view-as, adoptions, finishing, perf, chat, vaccines, end_if, milk, parity, smart care, coach, skills, week, helper skills, entry checks, memory, sprouty, timers, preview guards, signed out, end once, many homes, definer scope, home ops, homes per account, home on screen, invite links, helper cards, diaper, family words, milk past its time, after the first birthday, the child''s facts, the answer follows the member, the family''s day, the meal plan, before others join, more children).'
 select count(*) as audit_rows, sum(case when allowed then 0 else 1 end) as denied from public.audit_log;
