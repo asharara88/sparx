@@ -5,7 +5,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Me, MilkReading, RpcError } from "@/lib/types";
 import { can } from "@/lib/types";
 import { todayYmd } from "@/lib/time";
-import { assistantConfigured, MODEL } from "@/lib/assistant/run";
+import { assistantConfigured, pickModel, routeUsage } from "@/lib/assistant/run";
 import { checkAllowance } from "@/lib/assistant/allowance";
 import { anthropicOptions } from "@/lib/server/anthropic";
 
@@ -39,8 +39,9 @@ export async function readMilkPhoto(supabase: SupabaseClient, me: Me, dataUrl: s
   if (!allowed.ok) return allowed;
   const today = todayYmd(me.household.timezone);
   const t0 = Date.now();
+  const route = pickModel({ kind: "milk_photo" });
   const res = await client().beta.messages.parse({
-    model: MODEL,
+    model: route.model,
     max_tokens: 400,
     betas: ["server-side-fallback-2026-07-01"],
     fallbacks: "default",
@@ -59,7 +60,7 @@ export async function readMilkPhoto(supabase: SupabaseClient, me: Me, dataUrl: s
   });
   const reading = res.parsed_output;
   try {
-    await supabase.rpc("assistant_audit", { p_kind: "milk_scan", p_question: "read milk photo", p_answer: reading ? JSON.stringify(reading) : "could not read", p_usage: { model: MODEL, input_tokens: res.usage.input_tokens, output_tokens: res.usage.output_tokens, ms: Date.now() - t0 } });
+    await supabase.rpc("assistant_audit", { p_kind: "milk_scan", p_question: "read milk photo", p_answer: reading ? JSON.stringify(reading) : "could not read", p_usage: { ...routeUsage(route), model: res.model || route.model, input_tokens: res.usage.input_tokens, output_tokens: res.usage.output_tokens, ms: Date.now() - t0 } });
   } catch {
     /* best effort */
   }

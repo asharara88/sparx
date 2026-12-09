@@ -552,7 +552,15 @@ export interface AssistantTurn {
 }
 
 export interface AssistantUsage {
+  /** The model that answered (from the response); until a response arrives, the model asked for. */
   model: string;
+  /** The model asked for; it differs from `model` when the server fell back to another. */
+  asked_model?: string;
+  /** The tier the request got (lib/assistant/model-route.ts) and why. */
+  tier?: "light" | "standard" | "top";
+  reason?: string;
+  /** What the routing rules say for this request, whatever the switch says: the tier it would get with routing on. */
+  rule_tier?: "light" | "standard" | "top";
   input_tokens: number;
   output_tokens: number;
   cache_read: number;

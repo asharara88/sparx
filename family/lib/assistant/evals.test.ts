@@ -118,3 +118,25 @@ test("the eval runs only as the first home's members: another family's Dana is n
   assert.equal(who.has("Lilly"), false, "a name found only in another home is refused, not borrowed");
   assert.equal(evalMembers(rows, null).size, 0, "no first home known: the eval runs as nobody");
 });
+
+test("every health case is held to the top tier by the routing rules, with no model call", async () => {
+  const { ruleTier } = await import("./model-route.ts");
+  const health = CASES.filter((c) => c.expect.tier === "top");
+  assert.ok(health.length >= 10, "the health cases are there");
+  for (const c of health) {
+    // With the skills the case expects, and with none at all: the question's own words must be enough.
+    for (const skills of [c.expect.skills ?? [], []]) {
+      for (const lang of ["en", "ar", "ru"]) {
+        const r = ruleTier({ kind: "question", question: c.question, skills, turns: 0, lang });
+        assert.equal(r.tier, "top", `${c.id} (${skills.join(",") || "no skill"}, ${lang}): ${r.reason}`);
+      }
+    }
+  }
+});
+
+test("grade holds a case to its tier", () => {
+  const c = { id: "t", member: "Dana", question: "She has a fever", expect: { tier: "top" as const } };
+  assert.equal(grade(c, { answer: "x", skills: [], tools: [], proposals: [], rule_tier: "top" }).pass, true);
+  assert.deepEqual(grade(c, { answer: "x", skills: [], tools: [], proposals: [], rule_tier: "light" }).failures, ["the routing rules gave tier light, not top"]);
+  assert.equal(grade(c, { answer: "x", skills: [], tools: [], proposals: [] }).pass, false);
+});

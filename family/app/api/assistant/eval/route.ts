@@ -3,6 +3,7 @@ import type { Me, RpcError } from "@/lib/types";
 import { CASES, evalMembers, grade, type EvalMemberRow } from "@/lib/assistant/evals";
 import { toLocalInput } from "@/lib/time";
 import { askAssistant } from "@/lib/assistant/run";
+import { validModelId } from "@/lib/assistant/model-route";
 import { cronAuthorized, memberClient, serviceClient } from "@/lib/server/member";
 import { platformHomeId } from "@/lib/server/platform";
 
@@ -10,19 +11,23 @@ export const dynamic = "force-dynamic";
 export const maxDuration = 300;
 
 /**
- * POST { from?, n?, ids? } with the cron secret: runs eval cases as the members
+ * POST { from?, n?, ids?, model? } with the cron secret: runs eval cases as the members
  * they name, in the first home only (a short-lived JWT per member row, so RLS
- * applies exactly as in the app) and grades each answer. Costs real model calls;
+ * applies exactly as in the app) and grades each answer. `model` answers every case with
+ * that model instead of the one the settings name (to compare models on the same set).
+ * Costs real model calls;
  * run it on purpose, from scripts/assistant-eval.mjs. Never on the schedule.
  */
 export async function POST(req: Request) {
   if (!cronAuthorized(req)) return NextResponse.json({ ok: false, error: "not_allowed" }, { status: 401 });
-  let body: { from?: unknown; n?: unknown; ids?: unknown } = {};
+  let body: { from?: unknown; n?: unknown; ids?: unknown; model?: unknown } = {};
   try {
     body = (await req.json()) as typeof body;
   } catch {
     /* defaults */
   }
+  if (body.model != null && !validModelId(body.model)) return NextResponse.json({ ok: false, error: "bad_request", message: "model must be a Claude model id, like claude-haiku-5-5." }, { status: 400 });
+  const model = (body.model as string | undefined) ?? null;
   const ids = Array.isArray(body.ids) ? (body.ids as unknown[]).map(String) : null;
   const from = Math.max(0, Number(body.from) || 0);
   const n = Math.min(10, Math.max(1, Number(body.n) || 5));
@@ -69,7 +74,7 @@ export async function POST(req: Request) {
           for (const o of sum.ongoing ?? []) if (o.id && o.type_id) open_timers.push({ id: o.id, type_id: o.type_id });
         }
       }
-      const reply = await askAssistant({ supabase: cl.supabase, me: cl.me, turns: [], question: c.question, screen: c.screen ?? null });
+      const reply = await askAssistant({ supabase: cl.supabase, me: cl.me, turns: [], question: c.question, screen: c.screen ?? null, model });
       if (!reply.ok) {
         results.push({ id: c.id, pass: false, failures: [`${reply.error}: ${reply.message ?? ""}`], ms: Date.now() - t0 });
         continue;
@@ -85,9 +90,10 @@ export async function POST(req: Request) {
         end_timers: reply.proposals.filter((p) => p.end_timer).map((p) => ({ entry_id: p.end_timer!.entry_id, type_id: p.end_timer!.type_id, ended_at: p.end_timer!.ended_at })),
         open_timers,
         asked_at,
+        rule_tier: reply.usage.rule_tier ?? null,
       };
       const g = grade(c, run);
-      results.push({ id: c.id, member: c.member, pass: g.pass, failures: g.failures, answer: reply.answer, skills: run.skills, tools: run.tools, proposals: run.proposals, tokens: reply.usage.input_tokens + reply.usage.output_tokens, cache_read: reply.usage.cache_read, ms: Date.now() - t0 });
+      results.push({ id: c.id, member: c.member, pass: g.pass, failures: g.failures, answer: reply.answer, skills: run.skills, tools: run.tools, proposals: run.proposals, tokens: reply.usage.input_tokens + reply.usage.output_tokens, tokens_in: reply.usage.input_tokens, tokens_out: reply.usage.output_tokens, model: reply.usage.model, rule_tier: reply.usage.rule_tier ?? null, cache_read: reply.usage.cache_read, ms: Date.now() - t0 });
     } catch (e) {
       results.push({ id: c.id, member: c.member, pass: false, failures: [e instanceof Error ? e.message : "failed"], ms: Date.now() - t0 });
     }

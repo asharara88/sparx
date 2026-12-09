@@ -9,6 +9,7 @@ import { checkAllowance } from "./allowance";
 import { loadSituation } from "./situation";
 import { anthropicOptions, modelConfigured } from "@/lib/server/anthropic";
 import { isAbort, withTimeout } from "./wait";
+import { routeConfig, routeModel, ruleTier, type Route, type RouteInput } from "./model-route";
 
 /**
  * The agent loop. One question in, one answer out, with as many tool rounds
@@ -26,7 +27,18 @@ import { isAbort, withTimeout } from "./wait";
  *    that stops the model stream, the wait on any tool, and the next round.
  */
 
-export const MODEL = process.env.ASSISTANT_MODEL ?? "claude-opus-5-5";
+/**
+ * The model for one request: every model call in the app takes it from here
+ * (model-route.test.ts fails when one does not). `override` is the eval's "test this model".
+ */
+export function pickModel(input: RouteInput, override?: string | null): Route & { rule_tier: Route["tier"] } {
+  return { ...routeModel(input, routeConfig(process.env), override), rule_tier: ruleTier(input).tier };
+}
+
+/** What the audit row says about the model: asked for, tier, reason. `model` becomes the one that answered. */
+export function routeUsage(route: Route & { rule_tier: Route["tier"] }) {
+  return { model: route.model, asked_model: route.model, tier: route.tier, reason: route.reason, rule_tier: route.rule_tier };
+}
 const EFFORT = (process.env.ASSISTANT_EFFORT ?? "medium") as "low" | "medium" | "high";
 const MAX_ROUNDS = 6;
 const MAX_TURNS = 14;
@@ -57,14 +69,18 @@ export interface RunInput {
   onEvent?: (e: AssistantEvent) => void;
   /** Aborts when the member ends the conversation or the connection drops: no more model calls or tool rounds. */
   signal?: AbortSignal;
+  /** The eval's "test this model": every tier is this model for this one call (app/api/assistant/eval). */
+  model?: string | null;
 }
 
 /** Sum of usage over the tool-use loop; what the audit row records. */
-function emptyUsage(): AssistantUsage {
-  return { model: MODEL, input_tokens: 0, output_tokens: 0, cache_read: 0, cache_write: 0, ms: 0, tool_calls: 0 };
+function emptyUsage(route: Route & { rule_tier: Route["tier"] }): AssistantUsage {
+  return { ...routeUsage(route), input_tokens: 0, output_tokens: 0, cache_read: 0, cache_write: 0, ms: 0, tool_calls: 0 };
 }
 
 function addUsage(u: AssistantUsage, m: Anthropic.Beta.BetaMessage) {
+  // The model that answered: with fallbacks on, not always the one asked for.
+  if (m.model) u.model = m.model;
   u.input_tokens += m.usage.input_tokens;
   u.output_tokens += m.usage.output_tokens;
   u.cache_read += m.usage.cache_read_input_tokens ?? 0;
@@ -104,7 +120,7 @@ function statusFor(calls: Anthropic.Beta.BetaToolUseBlock[]): string {
   return `${STATUS[first] ?? "Looking"}…`;
 }
 
-export async function askAssistant({ supabase, me, turns, question, screen = null, chat = null, onEvent, signal }: RunInput): Promise<AssistantReply | RpcError> {
+export async function askAssistant({ supabase, me, turns, question, screen = null, chat = null, onEvent, signal, model: testModel = null }: RunInput): Promise<AssistantReply | RpcError> {
   const t0 = Date.now();
   const emit = (e: AssistantEvent) => {
     try {
@@ -124,7 +140,9 @@ export async function askAssistant({ supabase, me, turns, question, screen = nul
   const allowed = await checkAllowance(supabase, me);
   if (!allowed.ok) return allowed;
 
-  const usage = emptyUsage();
+  // Until the skills are matched the request has no route of its own: a stop before then is recorded at the top tier.
+  let route = pickModel({ kind: "question", question, turns: turns.length, lang: me.member.lang ?? null }, testModel);
+  const usage = emptyUsage(route);
   const toolLog: { name: string; input: unknown; ok: boolean }[] = [];
   // The member ended it (or the connection dropped): stop here, record what was spent, say so.
   const stopped = async (): Promise<RpcError> => {
@@ -142,6 +160,9 @@ export async function askAssistant({ supabase, me, turns, question, screen = nul
   if (signal?.aborted) return stopped();
   ctx.situation = await loadSituation(ctx).catch(() => "");
   if (signal?.aborted) return stopped();
+  // One model for the whole question, chosen once the router has matched its skills.
+  route = pickModel({ kind: "question", skills: ctx.selection.routed.map((s) => s.id), question, turns: turns.length, lang: me.member.lang ?? null }, testModel);
+  Object.assign(usage, routeUsage(route));
   const tools = buildTools(ctx);
   const byName = new Map(tools.map((t) => [t.def.name, t]));
   const system = systemBlocks(ctx);
@@ -159,7 +180,7 @@ export async function askAssistant({ supabase, me, turns, question, screen = nul
     const last = round === MAX_ROUNDS - 1;
     const stream = client().beta.messages.stream(
       {
-      model: MODEL,
+      model: route.model,
       max_tokens: MAX_TOKENS,
       betas: ["server-side-fallback-2026-07-01"],
       fallbacks: "default",
@@ -179,6 +200,8 @@ export async function askAssistant({ supabase, me, turns, question, screen = nul
     const partial = { input_tokens: 0, output_tokens: 0, cache_read: 0, cache_write: 0 };
     stream.on("streamEvent", (ev) => {
       if (ev.type === "message_start") {
+        // The model that is answering, known from the first event: a stopped answer records it too.
+        if (ev.message.model) usage.model = ev.message.model;
         partial.input_tokens = ev.message.usage.input_tokens;
         partial.cache_read = ev.message.usage.cache_read_input_tokens ?? 0;
         partial.cache_write = ev.message.usage.cache_creation_input_tokens ?? 0;
@@ -258,11 +281,12 @@ async function runTool(tool: AssistantTool | undefined, call: Anthropic.Beta.Bet
 }
 
 /** A single, tool-free call: used for the briefs. */
-export async function compose(system: Anthropic.Beta.BetaTextBlockParam[], user: string, maxTokens = 1200): Promise<{ text: string; usage: AssistantUsage; refusal: boolean }> {
+export async function compose(kind: "brief" | "digest" | "story" | "week", system: Anthropic.Beta.BetaTextBlockParam[], user: string, maxTokens = 1200): Promise<{ text: string; usage: AssistantUsage; refusal: boolean }> {
   const t0 = Date.now();
-  const usage = emptyUsage();
+  const route = pickModel({ kind });
+  const usage = emptyUsage(route);
   const res = await client().beta.messages.create({
-    model: MODEL,
+    model: route.model,
     max_tokens: maxTokens,
     betas: ["server-side-fallback-2026-07-01"],
     fallbacks: "default",
