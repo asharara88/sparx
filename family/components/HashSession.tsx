@@ -7,9 +7,11 @@ import { supabaseBrowser } from "@/lib/supabase/client";
  * When Supabase cannot use our callback URL (for example a redirect URL that is not on its
  * allow-list), it sends the person to the Site URL with the session in the URL hash:
  * #access_token=…&refresh_token=…&type=recovery. The server never sees a hash, so this
- * picks it up in the browser, stores the session in cookies, and sends them on.
+ * picks it up in the browser, stores the session in cookies, and sends them on. A reset link
+ * opened on the join page stays there (`recoveryTo`, with ?reset=1): she chooses her new password in its
+ * password step, as an account in no home cannot reach the password page.
  */
-export function HashSession() {
+export function HashSession({ recoveryTo }: { recoveryTo?: string }) {
   const router = useRouter();
   useEffect(() => {
     const hash = window.location.hash;
@@ -23,9 +25,9 @@ export function HashSession() {
       const { error } = await supabaseBrowser().auth.setSession({ access_token, refresh_token });
       if (error) return;
       window.history.replaceState(null, "", window.location.pathname);
-      router.replace(type === "recovery" ? "/me/password?reset=1" : "/");
+      router.replace(type === "recovery" ? (recoveryTo ? `${recoveryTo}?reset=1` : "/me/password?reset=1") : (recoveryTo ?? "/"));
       router.refresh();
     })();
-  }, [router]);
+  }, [router, recoveryTo]);
   return null;
 }

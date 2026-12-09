@@ -33,6 +33,10 @@
 \endif
 \o /dev/null
 select set_config('seed.tz', :'tz', false);
+-- These parents start their homes as sign-up does, without a start code (migration 7101): the
+-- switch is turned off for this file and put back as it was at its end.
+select set_config('seed.code_needed', (select start_code_needed::text from private.platform), false);
+update private.platform set start_code_needed = false;
 
 -- Who a request comes from is kept for its transaction (the member is cached in it), so each
 -- call below is one statement, signed in as one account, as a request from that person's phone is.
@@ -202,4 +206,5 @@ select pg_temp.log('00000000-0000-4000-8000-000000007201', 'Zayd', 'lana.feed', 
 update private.home_starts set made_at = made_at - interval '25 hours'
  where user_id in ('00000000-0000-4000-8000-000000007100', '00000000-0000-4000-8000-000000007200')
    and made_at > now() - interval '24 hours';
+update private.platform set start_code_needed = current_setting('seed.code_needed')::boolean;
 \o
