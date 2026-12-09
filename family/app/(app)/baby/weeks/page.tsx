@@ -5,7 +5,7 @@ import type { HomeSummary, Me, RpcError } from "@/lib/types";
 import { can } from "@/lib/types";
 import { ageDays } from "@/lib/norms";
 import { dayRange, fmtDate, todayYmd } from "@/lib/time";
-import type { EntryRow } from "@/lib/types";
+import type { EntryRow, Moment } from "@/lib/types";
 import { endDay, headsUpOn, stretchDates } from "@/lib/stretch-heads-up";
 import { Photo } from "@/components/Photo";
 import { Icon } from "@/components/Icon";
@@ -58,12 +58,16 @@ export default async function WeeksPage({ searchParams }: { searchParams: Promis
   let pics: string[] = [];
   if (behind) {
     const { data } = await supabase.rpc("care_entries_list", { p_subject_id: s.id, p_from: dayRange(behind.from, tz).from, p_to: dayRange(behind.to, tz).from });
-    const list = ((data as { entries?: EntryRow[] } | null)?.entries ?? []) as EntryRow[];
+    const got = data as { entries?: EntryRow[]; moments?: Moment[] } | null;
+    const list = (got?.entries ?? []) as EntryRow[];
     firsts = list.filter((e) => e.type_id === "lana.milestone").sort((a, b) => a.occurred_at.localeCompare(b.occurred_at));
-    pics = list
-      .filter((e) => e.type_id !== "lana.milestone" && e.photos?.length)
-      .sort((a, b) => a.occurred_at.localeCompare(b.occurred_at))
-      .map((e) => e.photos![0].thumb ?? e.photos![0].path)
+    // The entries' photos and the photos kept beside the log (past photos, bursts), oldest first.
+    pics = [
+      ...list.filter((e) => e.type_id !== "lana.milestone" && e.photos?.length).map((e) => ({ at: e.occurred_at, p: e.photos![0].thumb ?? e.photos![0].path })),
+      ...(got?.moments ?? []).map((m) => ({ at: m.taken_at, p: m.thumb ?? m.path })),
+    ]
+      .sort((a, b) => a.at.localeCompare(b.at))
+      .map((x) => x.p)
       .slice(0, 6);
   }
 
