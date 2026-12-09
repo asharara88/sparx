@@ -11,6 +11,7 @@ import { bandOf, dayFacts, dayOffer, loggedDays, readDay, suggestDay } from "@/l
 import { meOnce } from "@/lib/server/me";
 import { PageHeader } from "@/components/PageHeader";
 import { DayForm } from "@/components/DayForm";
+import { homeSummary } from "@/lib/server/child";
 
 export const dynamic = "force-dynamic";
 
@@ -37,7 +38,7 @@ export default async function DayPage({ searchParams }: { searchParams: Promise<
   const tz = me.household.timezone;
   const today = todayYmd(tz);
   const now = Date.now();
-  const [{ data: sumData }, { data: milkData }] = await Promise.all([supabase.rpc("home_summary"), supabase.rpc("milk_list")]);
+  const [{ data: sumData }, { data: milkData }] = await Promise.all([homeSummary(supabase, me), supabase.rpc("milk_list")]);
   const summary = sumData as HomeSummary | RpcError;
   if (!summary.ok) redirect("/");
   const s = summary.subject;

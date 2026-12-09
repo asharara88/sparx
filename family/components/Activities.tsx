@@ -7,7 +7,7 @@ import { useMe } from "@/lib/me-context";
 import { supabaseBrowser } from "@/lib/supabase/client";
 import { Icon } from "@/components/Icon";
 import { Fold } from "@/components/Fold";
-import { childPronouns } from "@/lib/names";
+import { childFor, pronouns } from "@/lib/names";
 
 /**
  * Play ideas for the child's age, a tick each. The next age band shows below as "coming".
@@ -18,7 +18,7 @@ import { childPronouns } from "@/lib/names";
  */
 export function Activities({ subjectId, items }: { subjectId: string; items: Activity[] }) {
   const me = useMe();
-  const pr = childPronouns(me);
+  const pr = pronouns(childFor(me, subjectId)?.sex);
   const router = useRouter();
   const canTick = can(me, "lana", "add");
   const [busy, setBusy] = useState<string | null>(null);

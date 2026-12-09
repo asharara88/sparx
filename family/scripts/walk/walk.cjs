@@ -15,9 +15,18 @@ const PEOPLE = {
   maya24: "00000000-0000-4000-8000-000000002400", yusuf36: "00000000-0000-4000-8000-000000003600",
   noorcarer: "00000000-0000-4000-8000-000000001201", noorsimple: "00000000-0000-4000-8000-000000001202",
   nohome: "00000000-0000-4000-8000-00000000ffff",
+  // The homes with more than one child (kids_homes.sql), walked only with KIDS=1. "<who>+2" is the
+  // same person with the second child shown (the elnunu_child cookie, read from the new build's
+  // switch on Home; the old build without a switch shows its first child).
+  sam: "00000000-0000-4000-8000-000000007100", rima: "00000000-0000-4000-8000-000000007101",
+  rania: "00000000-0000-4000-8000-000000007200", huda: "00000000-0000-4000-8000-000000007201",
 };
+const KIDS = ["sam", "rima", "rania", "huda"];
 // The carer and the simple-screen member of Noor's home exist only with DAYS=1 (toddler_days.sql).
-const who = process.argv.slice(3).length ? process.argv.slice(3) : Object.keys(PEOPLE).filter((k) => process.env.DAYS || !["noorcarer", "noorsimple"].includes(k));
+const who = process.argv.slice(3).length ? process.argv.slice(3) : [
+  ...Object.keys(PEOPLE).filter((k) => (process.env.DAYS || !["noorcarer", "noorsimple"].includes(k)) && !KIDS.includes(k)),
+  ...(process.env.KIDS ? KIDS.flatMap((k) => [k, `${k}+2`]) : []),
+];
 const ROUTES = (process.env.WALK_ROUTES ? process.env.WALK_ROUTES.split(",") : [
   "/", "/baby", "/baby?tab=week", "/baby?tab=about", "/baby/milk", "/baby/meals", "/baby/sleep", "/baby/feed", "/baby/trends",
   // Behind Meals' two doors since 3 December: her foods and the week's plan (a build without them answers 404).
@@ -43,11 +52,20 @@ const text = (page) => page.evaluate(() => (document.querySelector("main") ?? do
     const dir = path.join(OUT, w);
     fs.mkdirSync(dir, { recursive: true });
     // Both builds side by side, page by page, so the clock moves the same on each.
+    const [person, second] = w.split("+");
     const open = await Promise.all(SIDES.map(async ([side, base]) => {
       const ctx = await browser.newContext({ viewport: { width: 390, height: 844 } });
-      await ctx.addCookies([{ name: "shot_as", value: PEOPLE[w], domain: "localhost", path: "/" }]);
+      await ctx.addCookies([{ name: "shot_as", value: PEOPLE[person], domain: "localhost", path: "/" }]);
       return { side, base, ctx, page: await ctx.newPage() };
     }));
+    if (second) {
+      // The second child: the first other child Home's switch offers on the new build.
+      const { base, page } = open[1];
+      await page.goto(base + "/", { waitUntil: "networkidle", timeout: 120_000 });
+      const ids = await page.locator("form[action=\"/api/child/switch\"] input[name=child]").evaluateAll((xs) => xs.map((x) => x.value));
+      if (!ids.length) console.log(`${w}: no switch on Home`);
+      for (const o of open) if (ids[0]) await o.ctx.addCookies([{ name: "elnunu_child", value: ids[0], domain: "localhost", path: "/" }]);
+    }
     for (const r of ROUTES) {
       await Promise.all(open.map(async ({ side, base, page }) => {
         let body;

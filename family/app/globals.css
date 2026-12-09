@@ -863,6 +863,19 @@ a.day-cell:active { background: var(--card-2); }
   display: inline-flex; align-items: center; justify-content: center;
   border-radius: 999px; border: none;
 }
+/* The child's name as the switch (two or more children only, components/ChildSwitch.tsx): the
+   rows open over the page under the name, so the screen gains no block. */
+.child-switch { position: relative; }
+.child-switch > summary { list-style: none; cursor: pointer; min-height: 44px; }
+.child-switch > summary::-webkit-details-marker { display: none; }
+.child-switch-menu {
+  position: absolute; z-index: 40; top: 100%; inset-inline-start: 0;
+  min-width: 14rem; max-width: calc(100vw - 40px); padding: 0;
+  /* A popover over the screen, not a card in the screen (it opens from a heading). */
+  background: var(--card); border: 1px solid var(--line); border-radius: var(--radius);
+  box-shadow: 0 8px 24px rgb(0 0 0 / 0.18);
+}
+.child-switch-big button { min-height: 64px; font-size: 1.25rem; }
 .say-heard {
   position: fixed; inset-inline: 20px; bottom: calc(var(--tabbar-h) + env(safe-area-inset-bottom) + 12px);
   z-index: 40; margin: 0 auto; max-width: 24rem;

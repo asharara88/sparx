@@ -14,6 +14,8 @@ import { PageHeader } from "@/components/PageHeader";
 import { PrintButton } from "@/components/PrintButton";
 import { Icon } from "@/components/Icon";
 import { meOnce } from "@/lib/server/me";
+import { homeSummary } from "@/lib/server/child";
+import { firstChild } from "@/lib/names";
 
 export const dynamic = "force-dynamic";
 
@@ -28,9 +30,11 @@ export default async function StoryPage({ params }: { params: Promise<{ month: s
   const { data: meData } = await meOnce();
   const me = meData as Me;
   if (!can(me, "lana", "view")) redirect("/");
+  // The story is the first child's in this version: another child on screen goes back to About.
+  if (me.shown && me.shown !== firstChild(me)?.id) redirect("/baby?tab=about");
   const tz = me.household.timezone;
   const today = todayYmd(tz);
-  const { data: sumData } = await supabase.rpc("home_summary");
+  const { data: sumData } = await homeSummary(supabase, me);
   const summary = sumData as HomeSummary | RpcError;
   if (!summary.ok || !summary.subject.birth_date) redirect("/baby");
   const s = summary.subject;

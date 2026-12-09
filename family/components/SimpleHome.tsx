@@ -9,7 +9,8 @@ import { supabaseBrowser } from "@/lib/supabase/client";
 import { endOrQueue, mergeOngoing, newClientId, onQueueChange, readQueueFor, sendOrQueue, type QueuedOp } from "@/lib/offline";
 import { fmtTime, todayYmd } from "@/lib/time";
 import { dirOf, fmtAgo, optionLabel, speechLang, t, type Lang } from "@/lib/i18n";
-import { child, childName } from "@/lib/names";
+import { childById, childFor, nameOf, namedChild, queuedName } from "@/lib/names";
+import { ChildSwitch } from "@/components/ChildSwitch";
 import { Icon } from "@/components/Icon";
 import { SavedTick } from "@/components/SavedTick";
 import { ListenButton } from "@/components/ListenButton";
@@ -33,11 +34,15 @@ function recognitionCtor(): (new () => Recognition) | null {
  * the fridge only where milk is kept (R7). A family whose day keeps the feed clock (lib/day.ts)
  * gets the "hungry" line back, and the fridge line follows what the day says about stored milk.
  */
-export function SimpleHome({ summary, recent, milk, plan = null }: { summary: HomeSummary; recent: EntryRow[]; milk: MilkData | null; /** The home's plan (lib/day.ts dayPlan), built by the page. Read only with a saved day: absent, or with no day, the two rules below are worked out here on this phone's clock, as they always were. */ plan?: Pick<DayPlan, "saved" | "milkClock" | "milkNotices"> | null }) {
+export function SimpleHome({ summary, recent, milk, plan = null, others = null }: { summary: HomeSummary; recent: EntryRow[]; milk: MilkData | null; /** Two or more children only: the other children's ids, for the switch on the title. */ others?: string[] | null; /** The home's plan (lib/day.ts dayPlan), built by the page. Read only with a saved day: absent, or with no day, the two rules below are worked out here on this phone's clock, as they always were. */ plan?: Pick<DayPlan, "saved" | "milkClock" | "milkNotices"> | null }) {
   const me = useMe();
   const router = useRouter();
   const lang = (me.member.lang ?? "en") as Lang;
-  const vars = { child: childName(me, lang), sex: child(me)?.sex };
+  // The child the page was drawn for (its summary), in the member's language.
+  const kid = childFor(me, summary.subject.id);
+  const vars = { child: nameOf(kid, lang), sex: kid?.sex };
+  // Two or more children: the name every saved entry carries on this phone (lib/offline.ts).
+  const kidName = namedChild(me, summary.subject.id);
   const L = (k: Parameters<typeof t>[1]) => t(lang, k, vars);
   const { subject, types, ongoing: serverOngoing, timezone, last } = summary;
   // A sleep started with no signal is still on this phone; it counts as running.
@@ -125,7 +130,7 @@ export function SimpleHome({ summary, recent, milk, plan = null }: { summary: Ho
     setBusy(true);
     setMsg(null);
     const nowIso = new Date().toISOString();
-    const r = await sendOrQueue(supabaseBrowser(), { client_id: newClientId(), subject_id: subject.id, type_id: type.id, occurred_at: nowIso, ended_at: ended ? nowIso : null, payload, note: noteText });
+    const r = await sendOrQueue(supabaseBrowser(), { client_id: newClientId(), subject_id: subject.id, type_id: type.id, occurred_at: nowIso, ended_at: ended ? nowIso : null, payload, note: noteText, ...queuedName(kidName) });
     setBusy(false);
     if (r.status === "error") return setMsg(r.message);
     setMsg(r.status === "queued" ? L("savedOffline") : L("saved"));
@@ -189,7 +194,14 @@ export function SimpleHome({ summary, recent, milk, plan = null }: { summary: Ho
       <header className="page-header page-header-large">
         {/* Emergency where the grandmother can find it, as on the full Home (HomeHeader). */}
         <div className="flex items-center gap-3">
-          <h1 className="page-title min-w-0 flex-1">{L("title")}</h1>
+          {others?.length ? (
+            <div className="min-w-0 flex-1">
+              {/* Two or more children: the title is the switch, big rows, names in the member's language. */}
+              <ChildSwitch big next="/" heading={<h1 className="page-title min-w-0">{L("title")}</h1>} others={others.map((id) => ({ id, name: nameOf(childById(me, id), lang) }))} />
+            </div>
+          ) : (
+            <h1 className="page-title min-w-0 flex-1">{L("title")}</h1>
+          )}
           <Link prefetch={false} href="/baby/emergency" className="round-btn tint-danger" aria-label={L("emergency")}>
             <Icon name="phone" size={21} />
           </Link>

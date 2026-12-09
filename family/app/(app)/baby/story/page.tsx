@@ -5,6 +5,8 @@ import { can } from "@/lib/types";
 import { todayYmd } from "@/lib/time";
 import { currentMonth } from "@/lib/story";
 import { meOnce } from "@/lib/server/me";
+import { homeSummary } from "@/lib/server/child";
+import { firstChild } from "@/lib/names";
 
 export const dynamic = "force-dynamic";
 
@@ -14,7 +16,9 @@ export default async function StoryIndex() {
   const { data: meData } = await meOnce();
   const me = meData as Me;
   if (!can(me, "lana", "view")) redirect("/");
-  const { data: sumData } = await supabase.rpc("home_summary");
+  // The story is the first child's in this version: another child on screen goes back to About.
+  if (me.shown && me.shown !== firstChild(me)?.id) redirect("/baby?tab=about");
+  const { data: sumData } = await homeSummary(supabase, me);
   const summary = sumData as HomeSummary | RpcError;
   if (!summary.ok || !summary.subject.birth_date) redirect("/baby");
   const m = currentMonth(summary.subject.birth_date, todayYmd(me.household.timezone));

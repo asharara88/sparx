@@ -2,7 +2,7 @@
 import { useEffect, useState } from "react";
 import type { Brief, RpcError } from "@/lib/types";
 import { useMe } from "@/lib/me-context";
-import { childPronouns } from "@/lib/names";
+import { childFor, pronouns } from "@/lib/names";
 import { Cited } from "./Cited";
 import { apiFetch } from "@/lib/supabase/client";
 
@@ -11,9 +11,9 @@ import { apiFetch } from "@/lib/supabase/client";
  * went, what is due. Written once a week per member (the Sunday push writes it
  * early); "Write it again" refreshes.
  */
-export function WeekCard({ name }: { name: string }) {
+export function WeekCard({ name, subjectId }: { name: string; /** The child the page was drawn for. */ subjectId?: string }) {
   const me = useMe();
-  const pr = childPronouns(me);
+  const pr = pronouns(childFor(me, subjectId)?.sex);
   const [brief, setBrief] = useState<Brief | null>(null);
   const [state, setState] = useState<"idle" | "loading" | "error" | "off">("idle");
   const [msg, setMsg] = useState<string | null>(null);

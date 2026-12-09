@@ -2,7 +2,7 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { supabaseBrowser } from "@/lib/supabase/client";
-import { dismissFailed, flushQueue, onQueueChange, readFailed, readQueue } from "@/lib/offline";
+import { dismissFailed, failedLine, flushQueue, onQueueChange, readFailed, readQueue, waitingNames } from "@/lib/offline";
 import { dismissRefusedPhotos, flushPhotos, onPhotoQueueChange, refusedPhotos, SENT_EVENT, waitingPhotos } from "@/lib/photo-queue";
 
 /**
@@ -13,6 +13,8 @@ import { dismissRefusedPhotos, flushPhotos, onPhotoQueueChange, refusedPhotos, S
  */
 export function OfflineFlusher() {
   const [pending, setPending] = useState(0);
+  // The children the waiting entries name: only entries made in a home with two or more carry one.
+  const [who, setWho] = useState<string[]>([]);
   const [failed, setFailed] = useState<string[]>([]);
   const [photos, setPhotos] = useState(0);
   const [photosRefused, setPhotosRefused] = useState<string[]>([]);
@@ -25,8 +27,10 @@ export function OfflineFlusher() {
     const supabase = supabaseBrowser();
     let owner: string | null | undefined;
     const refresh = () => {
-      setPending(readQueue(owner).length);
-      setFailed(readFailed(owner).map((f) => f.message));
+      const waiting = readQueue(owner);
+      setPending(waiting.length);
+      setWho(waitingNames(waiting));
+      setFailed(readFailed(owner).map(failedLine));
       setPhotosRefused(refusedPhotos());
       // Read from the phone's own store: no request. A photo being sent right now is not "waiting" to the eye,
       // so the line shows only while the phone is offline or a photo has waited more than a minute.
@@ -75,7 +79,7 @@ export function OfflineFlusher() {
       className="fixed inset-x-0 top-[env(safe-area-inset-top)] z-30 mx-auto max-w-2xl bg-[var(--warn-soft)] p-2 text-center text-[var(--warn)] text-sm font-semibold text-amber-900"
     >
       {!online ? "No internet. " : ""}
-      {pending > 0 ? `${pending} ${pending === 1 ? "entry" : "entries"} saved on this phone, waiting to send.` : online || photos > 0 ? "" : "Back online."}
+      {pending > 0 ? `${pending} ${pending === 1 ? "entry" : "entries"} saved on this phone${who.length ? ` (${who.join(", ")})` : ""}, waiting to send.` : online || photos > 0 ? "" : "Back online."}
       {photos > 0 && <span className="block">{photos === 1 ? "One photo is" : `${photos} photos are`} waiting on this phone to send.</span>}
       {photosRefused.length > 0 && (
         <span className="block">

@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
-import type { EntryType, Me, Subject } from "@/lib/types";
+import type { EntryType, Me } from "@/lib/types";
+import { child, childProp } from "@/lib/names";
 import { can } from "@/lib/types";
 import { EntryForm } from "@/components/EntryForm";
 import { meOnce } from "@/lib/server/me";
@@ -18,8 +19,9 @@ export default async function LogPage({ params, searchParams }: { params: Promis
   const me = meData as Me;
   if (!can(me, "lana", "add")) redirect("/");
 
-  const [{ data: subject }, { data: typeRows }] = await Promise.all([
-    supabase.from("care_subjects").select("*").eq("kind", "child").eq("is_active", true).order("sort").limit(1).single(),
+  // The child this phone shows (lib/names.ts), from me(): no read of its own, and never "the first by sort".
+  const subject = child(me);
+  const [{ data: typeRows }] = await Promise.all([
     supabase.from("care_entry_types").select("*").eq("module_id", "lana").eq("is_active", true).order("sort"),
   ]);
   const stored = (typeRows as EntryType[] | null) ?? [];
@@ -31,9 +33,9 @@ export default async function LogPage({ params, searchParams }: { params: Promis
   // nothing of the log is fetched, and those facts are left empty.
   const tz = me.household.timezone;
   const today = todayYmd(tz);
-  const born = (subject as Subject).birth_date;
+  const born = subject.birth_date;
   const age = born ? ageDays(born, today) : null;
-  const plan = dayPlan(readDay((subject as Subject).settings, age, born), age, dayFacts({ types: stored, last: {} }, { now: Date.now(), today, tz, breastfeeds: !!me.member.breastfeeds, inStock: false, week: [], pattern: { expected: false, napsToday: 0 } }));
+  const plan = dayPlan(readDay({ day: subject.day }, age, born), age, dayFacts({ types: stored, last: {} }, { now: Date.now(), today, tz, breastfeeds: !!me.member.breastfeeds, inStock: false, week: [], pattern: { expected: false, napsToday: 0 } }));
   const entryType = typesForDay(stored, { saved: plan.saved, milk: plan.milk, storesMilk: plan.storesMilk, on: plan.on }).find((t) => t.key === type);
   if (!entryType) redirect("/baby");
 
@@ -48,7 +50,7 @@ export default async function LogPage({ params, searchParams }: { params: Promis
   let q = supabase
     .from("care_entries")
     .select("payload")
-    .eq("subject_id", (subject as Subject).id)
+    .eq("subject_id", subject.id)
     .eq("type_id", entryType.id)
     .is("deleted_at", null);
   for (const [k, v] of Object.entries(preset)) q = q.eq(`payload->>${k}`, v);
@@ -58,7 +60,8 @@ export default async function LogPage({ params, searchParams }: { params: Promis
   return (
     <EntryForm
       mode="create"
-      subject={subject as Subject}
+      subject={subject}
+      {...childProp(me, subject.name)}
       entryType={entryType}
       timezone={tz}
       initial={{ payload: lastPayload, occurred_at: new Date().toISOString(), ended_at: null, note: "" }}

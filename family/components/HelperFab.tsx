@@ -6,6 +6,7 @@ import { useMe } from "@/lib/me-context";
 import { can, type HomeSummary, type Me, type RpcError } from "@/lib/types";
 import { childName } from "@/lib/names";
 import { supabaseBrowser } from "@/lib/supabase/client";
+import { homeSummary } from "@/lib/server/child";
 import { quickContextOf, type QuickContext } from "@/lib/assistant/quick-context";
 import { Assistant } from "./Assistant";
 import { Icon } from "./Icon";
@@ -159,10 +160,10 @@ export function HelperFab() {
   const show = () => {
     setTall(false);
     setOpen((n) => (n ?? 0) + 1);
-    if (can(me, "lana", "add") && (me.subjects?.length ?? 1) <= 1) {
+    if (can(me, "lana", "add")) {
       // Offline or refused: no quick logs, and the helper still answers.
-      supabaseBrowser()
-        .rpc("home_summary")
+      // The child this phone shows (me.shown, two or more children), else today's call.
+      homeSummary(supabaseBrowser(), me)
         .then(
           ({ data }: { data: unknown }) => setQuick(quickContextOf(data as HomeSummary | RpcError | null, me)),
           () => setQuick(null),

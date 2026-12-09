@@ -9,6 +9,7 @@ import { isToddler } from "@/lib/stage";
 import { PrintButton } from "@/components/PrintButton";
 import { PageHeader } from "@/components/PageHeader";
 import { meOnce } from "@/lib/server/me";
+import { homeSummary } from "@/lib/server/child";
 
 export const dynamic = "force-dynamic";
 
@@ -30,7 +31,7 @@ export default async function LanaExportPage({ searchParams }: { searchParams: P
   const from = sp.from && /^\d{4}-\d{2}-\d{2}$/.test(sp.from) && sp.from <= to ? sp.from : addDays(to, -13);
   const days = Math.round((new Date(to).getTime() - new Date(from).getTime()) / 86400000) + 1;
 
-  const { data: sumData } = await supabase.rpc("home_summary");
+  const { data: sumData } = await homeSummary(supabase, me);
   const summary = sumData as HomeSummary | RpcError;
   if (!summary.ok) redirect("/baby");
   const s = summary.subject;

@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import type { Medicine } from "@/lib/types";
 import { can } from "@/lib/types";
 import { useMe } from "@/lib/me-context";
+import { namedChild } from "@/lib/names";
 import { supabaseBrowser } from "@/lib/supabase/client";
 import { fmtDate, fmtTime } from "@/lib/time";
 import { Icon } from "@/components/Icon";
@@ -16,6 +17,8 @@ import { Icon } from "@/components/Icon";
  */
 export function Medicines({ subjectId, items, timezone, compact = false }: { subjectId: string; items: Medicine[]; timezone: string; compact?: boolean }) {
   const me = useMe();
+  // Two or more children: the Given button names the child the page was drawn for.
+  const kidName = namedChild(me, subjectId);
   const router = useRouter();
   const canAdd = can(me, "lana", "add");
   const canEdit = can(me, "lana", "edit");
@@ -187,7 +190,7 @@ export function Medicines({ subjectId, items, timezone, compact = false }: { sub
               </div>
               {canAdd && (
                 <button type="button" className={`btn shrink-0 ${tooSoon ? "" : "btn-secondary"}`} disabled={busy === m.id} onClick={() => void give(m)}>
-                  Given
+                  {kidName ? `Given to ${kidName}` : "Given"}
                 </button>
               )}
             </li>

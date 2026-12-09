@@ -12,6 +12,7 @@ import { PhotoButton } from "./PhotoButton";
 import { Attachments } from "./Attachments";
 import { PageHeader } from "@/components/PageHeader";
 import { WhenChips } from "./WhenChips";
+import { forChild } from "@/lib/names";
 import { NOW, whenToIso, type When } from "@/lib/when";
 
 interface Initial {
@@ -24,7 +25,11 @@ interface Initial {
 export function EntryForm(props: {
   mode: "create" | "edit";
   entryId?: string;
-  subject: Subject;
+  subject: Pick<Subject, "id" | "module_id">;
+  /** The child's name, only in a home with two or more children: the title, Save and the queued entry carry it. */
+  childName?: string | null;
+  /** Editing, two or more children: the others, each a "Move to …" row (care_entry_move). */
+  moveTo?: { id: string; name: string }[];
   entryType: EntryType;
   timezone: string;
   initial: Initial;
@@ -107,6 +112,7 @@ export function EntryForm(props: {
         ended_at: endedIso,
         payload: finalPayload,
         note: note.trim() || null,
+        ...(props.childName ? { subject_name: props.childName } : {}),
       });
       if (r.status === "error") {
         setBusy(false);
@@ -160,6 +166,18 @@ export function EntryForm(props: {
     router.refresh();
   }
 
+  /** Logged for the wrong child: the entry moves, nothing else changes (care_entry_move, audited). */
+  async function moveTo(to: { id: string; name: string }) {
+    setBusy(true);
+    setMsg(null);
+    const { data, error } = await supabaseBrowser().rpc("care_entry_move", { p_entry_id: props.entryId, p_subject_id: to.id });
+    setBusy(false);
+    const res = data as { ok: boolean; message?: string } | null;
+    if (error || !res?.ok) return setMsg(res?.message ?? error?.message ?? "Could not move it.");
+    router.push(list);
+    router.refresh();
+  }
+
   // One-tap quick save: when the only thing left to pick is a number with quick values.
   const quickField = visible.find((f) => f.type === "number" && f.quick?.length);
   const canQuickSave = mode === "create" && quickField && missing.every((f) => f.key === quickField.key);
@@ -174,7 +192,7 @@ export function EntryForm(props: {
         save();
       }}
     >
-      <PageHeader back={mode === "create" ? home : list} title={mode === "create" ? t.label : `Edit ${t.label.toLowerCase()}`} />
+      <PageHeader back={mode === "create" ? home : list} title={forChild(mode === "create" ? t.label : `Edit ${t.label.toLowerCase()}`, props.childName)} />
 
       {/* One card, a row per question (DESIGN.md: list rows, no box per field); the time first,
           so it is set before any amount chip that saves at once. */}
@@ -325,6 +343,19 @@ export function EntryForm(props: {
       </fieldset>
       {mode === "edit" && props.entryId && <Attachments module={subject.module_id} table="care_entries" entityId={props.entryId} folder="entries" canAdd={!readOnly} />}
 
+      {/* Two or more children: one row per other child, for an entry logged for the wrong one. */}
+      {mode === "edit" && props.entryId && !readOnly && (props.moveTo?.length ?? 0) > 0 && (
+        <ul className="card p-0">
+          {props.moveTo!.map((k) => (
+            <li key={k.id} className="row px-4">
+              <button type="button" className="min-h-[44px] w-full text-left font-semibold text-[var(--accent)]" onClick={() => void moveTo(k)} disabled={busy}>
+                Move to {k.name}
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+
       {msg && (
         <p role="alert" className="notice notice-danger">
           {msg}
@@ -355,7 +386,7 @@ export function EntryForm(props: {
         !readOnly && (
           <div className="bottom-action">
             <button type="submit" className="btn btn-primary btn-lg w-full" disabled={busy || (mode === "create" && whenBad)}>
-              {busy ? "Saving…" : "Save"}
+              {busy ? "Saving…" : props.childName ? `Save for ${props.childName}` : "Save"}
             </button>
           </div>
         )

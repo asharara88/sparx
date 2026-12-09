@@ -7,6 +7,7 @@ import { CalendarView } from "@/components/CalendarView";
 import { PlanButton } from "@/components/PlanButton";
 import { meOnce } from "@/lib/server/me";
 import { plannedForCalendar } from "@/lib/server/meals";
+import { homeSummary } from "@/lib/server/child";
 
 export const dynamic = "force-dynamic";
 
@@ -27,7 +28,7 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
     supabase.from("members").select("id, display_name").eq("is_active", true).order("display_name"),
     supabase.rpc("suggestions_list"),
     can(me, "lana", "view") ? supabase.rpc("care_due_list", { p_days_ahead: Math.max(14, Math.round((new Date(to).getTime() - new Date(today).getTime()) / 86400000) + 1) }) : Promise.resolve({ data: null }),
-    seesMeals ? supabase.rpc("home_summary") : Promise.resolve({ data: null }),
+    seesMeals ? homeSummary(supabase, me) : Promise.resolve({ data: null }),
   ]);
   const due = ((dueData as { items?: DueItem[] } | null)?.items ?? []).filter((d) => d.kind === "treatment" || d.kind === "vaccine");
   const plan = (((sugData as { suggestions?: Suggestion[] } | null)?.suggestions ?? []) as Suggestion[]).find((s) => s.kind === "plan") ?? null;

@@ -438,3 +438,42 @@ test("two flushes at once send each queued item once", async () => {
   assert.deepEqual(b, a);
   assert.deepEqual(readQueue(), []);
 });
+
+// ---- More than one child (DESIGN.md, "More than one child"): the queue carries the child's name
+// only where there are two or more, and the replay goes by the stored id alone.
+
+test("two children: the name rides with the entry and names its waiting line, and is never sent", async () => {
+  store.clear();
+  const { waitingNames } = await import("./offline.ts");
+  enqueue({ ...start("maya-1", "user-1"), subject_id: "maya", subject_name: "Maya" });
+  enqueue({ ...start("adam-1", "user-1"), subject_id: "adam", subject_name: "Adam" });
+  assert.deepEqual(waitingNames(readQueue("user-1")), ["Maya", "Adam"]);
+  // Whatever the phone shows now (the queue reads no cookie and no screen), each goes to its own child.
+  const { client, calls } = fakeSupabase("user-1", () => ({ ok: true, id: "srv" }));
+  await flushQueue(client);
+  assert.deepEqual(calls.map((c) => [c.args.p_client_id, c.args.p_subject_id]), [["maya-1", "maya"], ["adam-1", "adam"]]);
+  assert.ok(calls.every((c) => !Object.values(c.args).includes("Maya") && !Object.values(c.args).includes("Adam")), "the name is not sent");
+});
+
+test("an entry queued without a name (one child, or before the field) replays and reads as today", async () => {
+  store.clear();
+  const { waitingNames, failedLine, readFailed } = await import("./offline.ts");
+  enqueue(start("old-1", "user-1"));
+  assert.deepEqual(waitingNames(readQueue("user-1")), [], "no name, no names");
+  const { client, calls } = fakeSupabase("user-1", () => ({ ok: false, error: "not_allowed", message: "Not allowed." }));
+  await flushQueue(client);
+  assert.equal(calls[0].args.p_subject_id, "s");
+  assert.equal(failedLine(readFailed("user-1")[0]), "Not allowed.", "the refusal reads exactly as before");
+});
+
+test("a put-away child's entry fails by name and is never sent to another child", async () => {
+  store.clear();
+  const { failedLine, readFailed } = await import("./offline.ts");
+  enqueue({ ...start("gone-1", "user-1"), subject_id: "adam", subject_name: "Adam" });
+  const { client, calls } = fakeSupabase("user-1", (_fn, args) => (args.p_subject_id === "adam" ? { ok: false, error: "not_found", message: "That child is not in this home." } : { ok: true, id: "x" }));
+  const r = await flushQueue(client);
+  assert.deepEqual(r, { sent: 0, failed: 1 });
+  assert.deepEqual(calls.map((c) => c.args.p_subject_id), ["adam"], "sent once, to its own child, never elsewhere");
+  assert.equal(failedLine(readFailed("user-1")[0]), "Adam: That child is not in this home.");
+  assert.deepEqual(readQueue(), []);
+});

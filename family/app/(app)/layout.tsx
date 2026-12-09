@@ -18,8 +18,13 @@ import { BindHome } from "@/components/RememberHome";
 import { PageSwap, PageSwapProvider } from "@/components/PageSwap";
 import { NightScreen } from "@/components/NightScreen";
 import { nightWindow } from "@/lib/night";
+import { firstChild } from "@/lib/names";
+import dynamic from "next/dynamic";
 import { meOnce } from "@/lib/server/me";
 import { START_COOKIE, codeFromCookie } from "@/lib/start-code";
+
+// Drawn only in a home with two or more children (me.shown), so one-child screens load no more script.
+const ChildBind = dynamic(() => import("@/components/ChildBind").then((m) => m.ChildBind));
 
 export default async function AppLayout({
   children,
@@ -89,8 +94,8 @@ export default async function AppLayout({
   }
 
   const large = me.member.large_text ?? me.role.id !== "admin";
-  // The first child's night is the home's night: the screen goes very dark during it.
-  const night = nightWindow(me.subjects?.[0] ?? null);
+  // The first child's night is the home's night: the screen goes very dark during it (whichever child the phone shows).
+  const night = nightWindow(firstChild(me));
   return (
     <MeProvider me={{ ...me, photo_consent_on: consentOn(process.env.PHOTO_CONSENT) }}>
       <PageSwapProvider>
@@ -107,6 +112,7 @@ export default async function AppLayout({
           <Nav />
           <HelperFab />
           <OfflineFlusher />
+          {me.shown && <ChildBind shown={me.shown} />}
           <NightScreen
             from={night.from}
             to={night.to}

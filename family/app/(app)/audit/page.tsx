@@ -4,7 +4,7 @@ import { createClient } from "@/lib/supabase/server";
 import type { AuditRow, BackupRow, JobRun, Me } from "@/lib/types";
 import { can } from "@/lib/types";
 import { addDays, fmtDate, fmtTime, todayYmd, ymdInZone } from "@/lib/time";
-import { childName, possessive } from "@/lib/names";
+import { logName } from "@/lib/names";
 import { PageHeader } from "@/components/PageHeader";
 import { BackupsCard } from "@/components/BackupsCard";
 import { meOnce } from "@/lib/server/me";
@@ -51,7 +51,7 @@ export default async function AuditPage({ searchParams }: { searchParams: Promis
 
   // The family's words for modules and roles, never their ids; the child's log is named after her.
   const moduleLabel = new Map(
-    ((modules as { id: string; label: string }[] | null) ?? []).map((m) => [m.id, m.id === "lana" ? `${possessive(childName(me))} log` : m.id === "assistant" ? "the helper" : m.label]),
+    ((modules as { id: string; label: string }[] | null) ?? []).map((m) => [m.id, m.id === "lana" ? logName(me) : m.id === "assistant" ? "the helper" : m.label]),
   );
   const roleLabel = new Map(((roles as { id: string; label: string }[] | null) ?? []).map((r) => [r.id, r.label]));
 

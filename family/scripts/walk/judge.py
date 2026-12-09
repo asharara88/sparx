@@ -52,6 +52,17 @@ SAVED_DAY_PEOPLE = ["noorcarer", "noorsimple"]
 # A run with saved days (DAYS=1: the folder of a saved-day walker is there, so judging a run again
 # by hand gives the same answer). What a home's own answers turn on is not a false alarm: Noor's
 # day keeps the feed clock and says milk is stored.
+# Homes with more than one child (KIDS=1): who is on screen for each walker ("+2": the second
+# child), the other children of the home, and the on-screen child's sex. On the new build a page
+# about one child (the child's own pages, /baby/...) must not name another child of the home, nor
+# use the other sex's pronouns.
+KIDS = {
+    "sam": ("Maya", ["Adam"], "girl"), "rima": ("Maya", ["Adam"], "girl"),
+    "sam+2": ("Adam", ["Maya"], "boy"), "rima+2": ("Adam", ["Maya"], "boy"),
+    "rania": ("Lila", ["Zayd"], "girl"), "huda": ("Lila", ["Zayd"], "girl"),
+    "rania+2": ("Zayd", ["Lila"], "boy"), "huda+2": ("Zayd", ["Lila"], "boy"),
+}
+GIRL_ONLY = [("he / him / his for a girl", r"(?<![A-Za-z])(He|he|Him|him|His|his|himself)(?![A-Za-z])")]
 SAVED = os.path.isdir(os.path.join(RUN, SAVED_DAY_PEOPLE[0]))
 OWN = {"noor12": {"Feed due now", "Due now", "Missed one?", "Feed ~", "0 feeds", "Fridge is low", "0 bottles", "Pumping 0 /"}} if SAVED else {}
 
@@ -94,7 +105,7 @@ def errors(ps):
     return bad
 
 
-report = {"toddlers": {}, "lana": {}, "errors": {}}
+report = {"toddlers": {}, "lana": {}, "errors": {}, "kids": {}}
 fails = 0
 for who, sex in TODDLERS.items():
     ps = pages(who)
@@ -108,6 +119,20 @@ for who, sex in TODDLERS.items():
             fails += 1
         rows.append((state, lab, before, after))
     report["toddlers"][who] = {"rows": rows, "pages": len(ps)}
+
+for who, (shown, others, sex) in KIDS.items():
+    if not os.path.isdir(os.path.join(RUN, who)):
+        continue
+    ps = pages(who)
+    report["errors"][who] = errors(ps)
+    rules = [(f"another child ({o}) on a page about {shown}", rf"\b{o}\b") for o in others] + (BOY_ONLY[:1] if sex == "boy" else GIRL_ONLY)
+    hits = []
+    for lab, rx in rules:
+        on = [n for n, (_, a) in ps.items() if n.startswith("baby_") and find(rx, a)]
+        if on:
+            fails += 1
+            hits.append((lab, on))
+    report["kids"][who] = {"pages": len(ps), "alarms": hits}
 
 for who in LANA + list(TODDLERS) + SAVED_DAY_PEOPLE + ["nohome"]:
     ps = pages(who)
@@ -146,7 +171,11 @@ for who, r in report["lana"].items():
             print(f"     {l[:170]}")
         if len(d) > 14:
             print(f"     ... {len(d) - 14} more lines")
+for who, r in report["kids"].items():
+    print(f"\n== {who} ({r['pages']} pages): " + ("no alarm" if not r["alarms"] else f"{len(r['alarms'])} alarm(s)"))
+    for lab, on in r["alarms"]:
+        print(f"  FAIL  {lab}: on {', '.join(on)}")
 errs = {w: e for w, e in report["errors"].items() if e}
 print("\nerrors:", json.dumps(errs) if errs else "none")
-print(f"{fails} alarm(s) still on a toddler page")
+print(f"{fails} alarm(s) still on a toddler page" + (" or a page about one child" if report["kids"] else ""))
 json.dump(report, open(os.path.join(RUN, "judge.json"), "w"), indent=1)

@@ -42,9 +42,12 @@ import type { PumpDay } from "@/lib/pumping";
 import { nightWindow } from "@/lib/night";
 import { isToddler, limitsFor, pumpingActive, stageFor } from "@/lib/stage";
 import { tipsFor } from "@/lib/child-guide";
-import { child, pronouns } from "@/lib/names";
+import { child, firstChild, kids, manyChildren, pronouns } from "@/lib/names";
+import { andNames, otherDue, stateLine } from "@/lib/children";
+import type { SwitchRow } from "@/components/ChildSwitch";
 import { defaultMilk } from "@/lib/milk-take";
 import { dayFacts, dayOffer, dayPlan, readDay } from "@/lib/day";
+import { homeSummary } from "@/lib/server/child";
 
 export const dynamic = "force-dynamic";
 
@@ -77,11 +80,14 @@ export default async function HomePage() {
   const greeting = hour < 12 ? "Good morning" : hour < 18 ? "Good afternoon" : "Good evening";
 
   // Four questions to the database, all at once: Home shows only what is needed now.
-  const [{ data: hhData }, { data: sumData }, { data: dueData }, { data: milkData }] = await Promise.all([
+  // With two or more children, one more: each child's state for the switch on the name (children_now).
+  const many = manyChildren(me);
+  const [{ data: hhData }, { data: sumData }, { data: dueData }, { data: milkData }, { data: nowData }] = await Promise.all([
     supabase.rpc("household_today"),
-    can(me, "lana", "view") ? supabase.rpc("home_summary") : Promise.resolve({ data: null }),
+    can(me, "lana", "view") ? homeSummary(supabase, me) : Promise.resolve({ data: null }),
     can(me, "lana", "view") ? supabase.rpc("care_due_list", { p_days_ahead: 14 }) : Promise.resolve({ data: null }),
     can(me, "lana", "view") ? supabase.rpc("milk_list") : Promise.resolve({ data: null }),
+    many && !me.member.simple_mode ? supabase.rpc("children_now") : Promise.resolve({ data: null }),
   ]);
   const milkStash = milkData as MilkData | RpcError | null;
   const milkOk = milkStash && milkStash.ok ? milkStash : null;
@@ -98,6 +104,12 @@ export default async function HomePage() {
   const part: "morning" | "away" | "evening" | "night" = hour < 6 || hour >= 21 ? "night" : mamaWorks && hhm < from ? "morning" : mamaAway ? "away" : "evening";
   const due = ((dueData as { items?: DueItem[] } | null)?.items ?? []) as DueItem[];
   const summary = sumData as HomeSummary | RpcError | null;
+  // Two or more children (DESIGN.md, "More than one child"): the others, for the switch on the
+  // name; and whether the child on screen is the first, whose the home-wide lines stay.
+  const shownId = summary && summary.ok ? summary.subject.id : null;
+  const isFirst = !many || shownId === firstChild(me)?.id;
+  const nowRows = (nowData as { children?: { id: string; last_feed_at?: string | null; asleep_since?: string | null }[] } | null)?.children ?? [];
+  const others: SwitchRow[] | null = many && shownId ? kids(me).filter((k) => k.id !== shownId).map((k) => ({ id: k.id, name: k.name, line: stateLine(nowRows.find((r) => r.id === k.id) ?? {}, now.getTime()) || null })) : null;
 
   // Entries from yesterday noon until now: the night and today, for the child's strip and current state.
   let recent: EntryRow[] = [];
@@ -134,7 +146,7 @@ export default async function HomePage() {
 
   if (me.member.simple_mode && summary && summary.ok) {
     // The simple screen reads the two milk answers only, and only with a saved day; neither rests on the week, which it does not fetch.
-    return <SimpleHome summary={summary} recent={recent} milk={milkOk} plan={{ saved: plan.saved, milkClock: plan.milkClock, milkNotices: plan.milkNotices }} />;
+    return <SimpleHome summary={summary} recent={recent} milk={milkOk} plan={{ saved: plan.saved, milkClock: plan.milkClock, milkNotices: plan.milkNotices }} {...(others ? { others: others.map((o) => o.id) } : {})} />;
   }
 
   const lastFeedAt = summary && summary.ok ? (summary.last["lana.feed"]?.ended_at ?? summary.last["lana.feed"]?.occurred_at ?? null) : null;
@@ -188,7 +200,7 @@ export default async function HomePage() {
   // The morning line, for the other parent: a member who shares her nights was up twice or
   // more. From the night's end until noon; gone once he has cheered it or taken the child.
   let morning: { sharer: { id: string; name: string }; times: number; longestMin: number } | null = null;
-  if (parent && ach?.ok && household.ok && summary && summary.ok && now.getTime() >= lastNight.to && hour < 12 && !(summary.custody?.member_id === me.member.id && Date.parse(summary.custody.since) >= lastNight.to)) {
+  if (parent && isFirst && ach?.ok && household.ok && summary && summary.ok && now.getTime() >= lastNight.to && hour < 12 && !(summary.custody?.member_id === me.member.id && Date.parse(summary.custody.since) >= lastNight.to)) {
     const open = (ach.nights ?? []).filter((n) => !n.cheered).map((n) => n.member_id);
     // Never two lines: whoever breastfeeds first, then the home's own order.
     const sharers = household.members.filter((m) => open.includes(m.id)).sort((a, b) => Number(!!b.breastfeeds) - Number(!!a.breastfeeds));
@@ -202,12 +214,12 @@ export default async function HomePage() {
   }
   // Effort, counted (DESIGN.md): on a monthly birthday and the two days after, one line that
   // leads to "Since {Name} was born". It reads nothing new: the birth date and today.
-  const effortMonths = summary && summary.ok && !me.preview ? effortMonth(summary.subject.birth_date, today) : null;
+  const effortMonths = summary && summary.ok && !me.preview && isFirst ? effortMonth(summary.subject.birth_date, today) : null;
   // The question, on her own Home, until she answers it: only where there is another parent to
   // tell, in the daytime, and only once a real night of hers would give a line to show her.
   // Her answer comes back null again when a new parent joins: a yes was to the names she saw.
   let ask: { names: string; ids: string[]; sample: { name: string; times: number; longestMin: number } } | null = null;
-  if (parent && ach?.ok && "night_share" in ach && ach.night_share == null && household.ok && summary && summary.ok && hour >= 8 && hour < 20) {
+  if (parent && isFirst && ach?.ok && "night_share" in ach && ach.night_share == null && household.ok && summary && summary.ok && hour >= 8 && hour < 20) {
     const others = household.members.filter((m) => m.id !== me.member.id && m.role_id === "admin");
     const got = others.length ? latestNight(week, me.member.id, today, tz, now.getTime(), childMorning) : null;
     if (got) ask = { names: andList(others.map((m) => m.name)), ids: others.map((m) => m.id), sample: { name: nightName(got.win.day, today), ...got.night } };
@@ -250,6 +262,20 @@ export default async function HomePage() {
     : part === "night" ? ["thaw", "countdown"]
     : ["countdown"];
   const vaccine = summary && summary.ok ? due.find((d) => d.kind === "vaccine" && d.subject_id === summary.subject.id) : undefined;
+  // Two or more children: a vaccine or treatment due for a child not on screen, name first (free:
+  // care_due_list answers for every child). Twins due the same visit share the one line.
+  const across = many && shownId ? otherDue(due, shownId, kids(me), vaccine, now.getTime()) : null;
+  const vaccineWho = across?.sameVisit.length && summary && summary.ok ? `${andNames([summary.subject.name, ...across.sameVisit])}: ` : "";
+  const otherLine = across?.line ? (
+    // A tap shows that child's book: the switch's own form, posted (never a link that changes the child).
+    <form method="post" action="/api/child/switch">
+      <input type="hidden" name="child" value={across.line.childIds[0]} />
+      <input type="hidden" name="next" value={across.line.href} />
+      <button type="submit" className={`notice ${across.line.overdue ? "notice-danger" : "tint-meds"} flex w-full items-center gap-2 text-left`}>
+        <Icon name="syringe" size={20} /> <span className="flex-1 font-semibold">{across.line.words}</span> <Icon name="forward" size={18} />
+      </button>
+    </form>
+  ) : null;
 
   // ---- the Now slot (DESIGN.md, rule 3): candidates in order, safety first; only the first
   // that renders anything shows (.now-queue). Whatever else applies waits on the child's page.
@@ -298,7 +324,7 @@ export default async function HomePage() {
   // queue is shown and counted, the other is neither (Home A, 6 December). A red tip leads, a
   // yellow one waits behind the due line.
   const gapSaid = feedIsDue && !!tip?.gap;
-  const known = [vaccine?.overdue, !!tip, mamaAway && !!milkOk && plan.milkNotices, feedIsDue, checks > 0, !!offer, vaccine && !vaccine.overdue, fridgeLow, sitter, !!keep, !!morning, !!ask, effortMonths != null].filter(Boolean).length - (gapSaid ? 1 : 0);
+  const known = [vaccine?.overdue, !!tip, mamaAway && !!milkOk && plan.milkNotices, feedIsDue, checks > 0, !!offer, vaccine && !vaccine.overdue, fridgeLow, sitter, !!keep, !!morning, !!ask, effortMonths != null, !!otherLine].filter(Boolean).length - (gapSaid ? 1 : 0);
 
   // The Now slot's candidates, in rule 3's order. The slot shows the first that renders
   // anything (.now-queue); "More" beside it lists them all in a sheet (NowMore).
@@ -306,10 +332,11 @@ export default async function HomePage() {
     <div key="n0">
       {vaccine?.overdue && (
         <Link prefetch={false} href="/baby/vaccines" className="notice notice-danger flex items-center gap-2 no-underline">
-          <Icon name="syringe" size={20} /> <span className="flex-1 font-semibold">Vaccine overdue</span> <Icon name="forward" size={18} />
+          <Icon name="syringe" size={20} /> <span className="flex-1 font-semibold">{vaccineWho ? `${vaccineWho}vaccines overdue` : "Vaccine overdue"}</span> <Icon name="forward" size={18} />
         </Link>
       )}
     </div>,
+    across?.line?.overdue ? <div key="other-overdue">{otherLine}</div> : null,
     <div key="n1">{tip?.level === "red" ? tipNotice : null}</div>,
     <div key="n2">{mamaAway ? alerts.countdown : null}</div>,
     <div key="n3">
@@ -338,7 +365,7 @@ export default async function HomePage() {
     // this line ends at noon (as the early offer below argues for itself).
     morning ? (
       <div key="night">
-        <NightNotice sharer={morning.sharer} times={morning.times} longestMin={morning.longestMin} nightDay={lastNight.day} subjectId={summary.subject.id} child={summary.subject.name} meId={me.member.id} canTake={can(me, "lana", "add")} holding={summary.custody?.member_id === me.member.id} />
+        <NightNotice sharer={morning.sharer} times={morning.times} longestMin={morning.longestMin} nightDay={lastNight.day} subjectId={summary.subject.id} child={summary.subject.name} meId={me.member.id} canTake={can(me, "lana", "add")} holding={summary.custody?.member_id === me.member.id} {...(others ? { others: others.map((o) => ({ id: o.id, name: o.name })) } : {})} />
       </div>
     ) : null,
     // The day's offer makes its own place only while it is there, so a home with none has the queue as it was.
@@ -346,10 +373,11 @@ export default async function HomePage() {
     <div key="n9">
       {vaccine && !vaccine.overdue && (
         <Link prefetch={false} href="/baby/vaccines" className="notice flex items-center gap-2 no-underline tint-meds">
-          <Icon name="syringe" size={20} /> <span className="flex-1 font-semibold">A vaccine is due</span> <Icon name="forward" size={18} />
+          <Icon name="syringe" size={20} /> <span className="flex-1 font-semibold">{vaccineWho ? `${vaccineWho}vaccines due` : "A vaccine is due"}</span> <Icon name="forward" size={18} />
         </Link>
       )}
     </div>,
+    across?.line && !across.line.overdue ? <div key="other-due">{otherLine}</div> : null,
     offer && !offer.early ? <div key="offer">{offerNotice}</div> : null,
     <div key="n10">
       {milkOk && fridgeLow && (
@@ -393,7 +421,7 @@ export default async function HomePage() {
     <div className="screen-fill">
       {/* It keys its own lines by what is new, and holds an open round-number card through a refresh. */}
       <Celebration fresh={fresh} cheers={cheers} mark={mark} name={summary && summary.ok ? summary.subject.name : ""} today={today} timezone={tz} />
-      <HomeHeader summary={summary} calendar={can(me, "calendar", "view")} />
+      <HomeHeader summary={summary} calendar={can(me, "calendar", "view")} others={others} />
       <HomeState summary={summary} stage={{ toddler: isToddler(age), limits: limitsFor(age) }} timezone={tz} clockIso={now.toISOString()} nap={napWatch && nap?.at != null ? { at: nap.at, isBedtime: !!nap.isBedtime } : null} />
       <TodayStrip summary={summary} entries={week} day={today} timezone={tz} nowIso={now.toISOString()} napExpected={pattern.expected} plan={plan} />
       {/* One thing that needs a look, on one line; the rest wait behind "More" beside it

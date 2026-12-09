@@ -5,7 +5,7 @@ import type { HomeSummary, MilkData } from "@/lib/types";
 import { fmtDuration, fmtTime } from "@/lib/time";
 import { shortFeedHint } from "@/lib/forecast";
 import { useMe } from "@/lib/me-context";
-import { childPronouns } from "@/lib/names";
+import { childFor, pronouns } from "@/lib/names";
 import { Icon } from "./Icon";
 
 /** Three tiles: next feed, asleep or awake for how long, milk in the fridge. */
@@ -24,7 +24,7 @@ export function RightNow({ summary, milk, timezone, milkLasts = null }: { summar
   const n = now ?? Date.parse(summary.today + "T00:00:00Z");
   const since = (iso: string) => fmtDuration(Math.max(0, Math.round((n - Date.parse(iso)) / 60_000)));
   const feedDue = due != null && now != null && due <= now;
-  const hint = feed && typeof feed.fullness === "number" ? shortFeedHint(feed, feed.fullness, childPronouns(me).they) : null;
+  const hint = feed && typeof feed.fullness === "number" ? shortFeedHint(feed, feed.fullness, pronouns(childFor(me, summary.subject.id)?.sex).they) : null;
   const fridge = milk?.fridge_ml ?? 0;
   const bottles = milk?.fridge_count ?? 0;
   const tile = "tile flex min-w-[9.5rem] shrink-0 snap-start flex-col justify-between gap-2";

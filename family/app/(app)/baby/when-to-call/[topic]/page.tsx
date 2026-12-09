@@ -10,6 +10,7 @@ import { todayYmd } from "@/lib/time";
 import { meOnce } from "@/lib/server/me";
 import { ambulanceOf } from "@/lib/emergency";
 import { CallBanner } from "@/components/CallBanner";
+import { homeSummary } from "@/lib/server/child";
 
 export const dynamic = "force-dynamic";
 
@@ -20,7 +21,7 @@ export default async function WhenToCallTopicPage({ params }: { params: Promise<
   const { data: meData } = await meOnce();
   const me = meData as Me;
   if (!can(me, "lana", "view")) redirect("/");
-  const { data: sumData } = await supabase.rpc("home_summary");
+  const { data: sumData } = await homeSummary(supabase, me);
   const summary = sumData as HomeSummary | RpcError;
   if (!summary.ok) redirect("/");
   // The child's own age picks the lines (R9): a toddler's page only takes away.

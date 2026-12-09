@@ -52,6 +52,7 @@ const out = process.env.SPEED_OUT ?? "/tmp/speed-check";
 
 const ADMIN = "00000000-0000-4000-8000-000000000002";
 const SIMPLE = "00000000-0000-4000-8000-000000000003"; // the family carer on the simple screen
+const TWINS = "00000000-0000-4000-8000-000000007100"; // Sam, the twins' parent (supabase/tests/kids_homes.sql)
 
 // Every screen (see the top of the file for where each line comes from).
 const EVERY = { lcp: 2500, blocked: 400, shift: 0.1 };
@@ -69,8 +70,11 @@ const EVERY = { lcp: 2500, blocked: 400, shift: 0.1 };
 // never sees the fifth and Meals' budget does not hold it: seed such a home and Meals reads 5.
 // `must` is something only that screen has: without it on the page, the row fails.
 const SCREENS = [
-  { name: "Home", route: "/", db: 10, js: 940 },
-  { name: "Home, simple screen", route: "/", as: SIMPLE, must: '[data-screen="simple"]', db: 7, js: 940 },
+  // Home's 940 kB became 950 on 9 December ("More than one child", PR 3): 933 to 945 kB, the
+  // helper's "Whose?" for typed logs, the log sheets' names and Undo-to-another-child, and the
+  // small piece that reloads a tab left on the other child (it loads on every screen; 2 kB).
+  { name: "Home", route: "/", db: 10, js: 950 },
+  { name: "Home, simple screen", route: "/", as: SIMPLE, must: '[data-screen="simple"]', db: 7, js: 950 },
   { name: "Child, Today", route: "/baby", db: 6, js: 920 },
   { name: "Child, Week", route: "/baby?tab=week", db: 11, js: 920 },
   { name: "Feeds", route: "/baby/feed", db: 6, js: 900 },
@@ -82,6 +86,12 @@ const SCREENS = [
   { name: "Trends", route: "/baby/trends", db: 5, js: 880 },
   { name: "Calendar", route: "/calendar", db: 6, js: 870 },
   { name: "More", route: "/me", db: 5, js: 860 },
+  // A home with two children (kids_homes.sql, 9 December): Home reads one line per child for the
+  // switch (children_now), one call more than the one-child Home (10 on 9 December, held there);
+  // the child's Today is the same screen for the child on screen (6 then, as the one-child Today).
+  // `must` is the switch, so a seed without the twins fails here.
+  { name: "Home, twins", route: "/", as: TWINS, must: "details.child-switch", db: 10, js: 950 },
+  { name: "Child, Today, twins", route: "/baby", as: TWINS, must: "details.child-switch", db: 7, js: 920 },
 ];
 // Taps. `shown` runs in the page and is true once what the tap opens is there. A tap that
 // stays on the screen should answer inside 300 ms; one that opens another screen waits for

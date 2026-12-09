@@ -21,6 +21,7 @@ import { feedStarts } from "@/lib/feeds";
 import { stageFor } from "@/lib/stage";
 import { napPattern } from "@/lib/child-insights";
 import { dayFacts, dayPlan, readDay } from "@/lib/day";
+import { homeSummary } from "@/lib/server/child";
 
 export const dynamic = "force-dynamic";
 
@@ -45,7 +46,7 @@ export default async function FeedPage({ searchParams }: { searchParams: Promise
   const tz = me.household.timezone;
   const today = todayYmd(tz);
   const nav = dayNav((await searchParams).day, today);
-  const { data: sumData } = await supabase.rpc("home_summary");
+  const { data: sumData } = await homeSummary(supabase, me);
   const summary = sumData as HomeSummary | RpcError;
   if (!summary.ok) redirect("/");
   const feedType = summary.types.find((t) => t.key === "feed");

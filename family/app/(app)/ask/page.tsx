@@ -5,6 +5,7 @@ import { childName } from "@/lib/names";
 import { Assistant } from "@/components/Assistant";
 import { quickContextOf } from "@/lib/assistant/quick-context";
 import { meOnce } from "@/lib/server/me";
+import { homeSummary } from "@/lib/server/child";
 
 export const dynamic = "force-dynamic";
 
@@ -33,7 +34,7 @@ export default async function AskPage({ searchParams }: { searchParams: Promise<
   const [{ data: chatRows }, { data: current }, { data: sumData }] = await Promise.all([
     supabase.from("ask_chats").select("id, title, updated_at").order("updated_at", { ascending: false }).limit(30),
     c && /^[0-9a-f-]{36}$/.test(c) ? supabase.from("ask_chats").select("*").eq("id", c).maybeSingle() : Promise.resolve({ data: null }),
-    quickOn ? supabase.rpc("home_summary") : Promise.resolve({ data: null }),
+    quickOn ? homeSummary(supabase, me) : Promise.resolve({ data: null }),
   ]);
   const quick = quickContextOf(sumData as HomeSummary | RpcError | null, me);
   return <Assistant key={c ?? say ?? "new"} suggestions={s} chats={(chatRows as Pick<AskChat, "id" | "title" | "updated_at">[] | null) ?? []} initial={(current as AskChat | null) ?? null} autoAsk={say?.trim().slice(0, 300) || null} screen={from?.trim().slice(0, 20) || null} quick={quick} />;

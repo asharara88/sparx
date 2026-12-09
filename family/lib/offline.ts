@@ -34,6 +34,12 @@ export interface QueuedEntry {
   owner?: string | null;
   /** the home the screen showed when it was tapped; null for entries queued before this field existed */
   home?: string | null;
+  /**
+   * The child's name, written only in a home with two or more children, so a waiting or failed
+   * line can say whose it was. Never sent: the replay goes by subject_id alone. Absent from
+   * entries queued before it existed and from one-child homes; those lines read as they always did.
+   */
+  subject_name?: string | null;
 }
 
 export interface QueuedEnd {
@@ -469,6 +475,22 @@ async function flushOnce(supabase: SupabaseClient): Promise<{ sent: number; fail
     }
   }
   return { sent, failed };
+}
+
+/** The child an operation names, when it names one (two or more children only). */
+function nameOfOp(op: QueuedOp): string | null {
+  return ((op.op ?? "log") === "log" && (op as QueuedEntry).subject_name) || null;
+}
+
+/** A refused entry's line: "Adam: <why>" when it carries its child's name, else the reason alone, as always. */
+export function failedLine(f: FailedOp): string {
+  const name = nameOfOp(f.op);
+  return name ? `${name}: ${f.message}` : f.message;
+}
+
+/** The children the waiting entries name, in the order first queued; empty when none carries a name. */
+export function waitingNames(ops: QueuedOp[]): string[] {
+  return [...new Set(ops.map(nameOfOp).filter((n): n is string => !!n))];
 }
 
 function fail(e: QueuedOp, message: string) {

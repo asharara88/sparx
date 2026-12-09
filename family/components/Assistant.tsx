@@ -23,7 +23,11 @@ import { cardSpoken, cardTitle as cardLine } from "@/lib/assistant/cards";
 import { recapOf, withOutcomes } from "@/lib/assistant/memory";
 import type { AskChat } from "@/lib/types";
 import { readDiaperAnswer, readQuick, type QuickLog, type QuickWhen } from "@/lib/assistant/quick-log";
-import type { QuickContext } from "@/lib/assistant/quick-context";
+import type { QuickChild, QuickContext } from "@/lib/assistant/quick-context";
+import { whichChild } from "@/lib/assistant/which-child";
+import { phoneMaySave, quickWho, whoseQuestion, withoutNames } from "@/lib/assistant/quick-who";
+import { todayYmd } from "@/lib/time";
+import { namedChild, queuedName } from "@/lib/names";
 
 /**
  * The Ask screen. Type or speak a question; the answer cites the log. If you ask
@@ -238,7 +242,9 @@ export function Assistant({ suggestions, chats = [], initial = null, autoAsk = n
   }, [msgs, aloud, talk, lang]);
 
   // ---- plain logs, read on the phone: saved at once with Undo, no model call, works offline
-  const pendingDiaperRef = useRef<{ at: string } | null>(null);
+  const pendingDiaperRef = useRef<{ at: string; child?: { id: string; name: string } } | null>(null);
+  // Two or more children: a sentence that named nobody, waiting for the tap on a name ("Whose?").
+  const pendingWhoseRef = useRef<{ q: string } | null>(null);
   const [undo, setUndo] = useState<{ pid: string; entryId: string; until: number } | null>(null);
   useEffect(() => {
     if (!undo) return;
@@ -246,12 +252,26 @@ export function Assistant({ suggestions, chats = [], initial = null, autoAsk = n
     return () => clearTimeout(timer);
   }, [undo]);
   /** A card for what was said, a question to ask first (the diaper's kind), or null for the helper. */
-  async function readLocal(q: string): Promise<{ proposal: AssistantProposal } | { choice: AssistantChoice } | null> {
+  async function readLocal(q: string): Promise<{ proposal: AssistantProposal } | { choice: AssistantChoice } | { forward: string } | null> {
     if (!quick) return null;
     // An answer to the helper's own question ("How much?" → "120 ml") goes back to the helper with the
     // conversation, so what was said before (the milk, the time) is not lost.
     const last = msgsRef.current[msgsRef.current.length - 1];
-    if (!pendingDiaperRef.current && last?.role === "assistant" && !last.quick && !last.error && (last.choice || /\?\s*$/.test(last.text))) return null;
+    if (!pendingDiaperRef.current && !pendingWhoseRef.current && last?.role === "assistant" && !last.quick && !last.error && (last.choice || /\?\s*$/.test(last.text))) return null;
+    // Two or more children (lib/assistant/quick-who.ts): the tap on a name answers "Whose?" for the
+    // sentence that waited; anything else typed then is a new message.
+    const kids = quick.children ?? null;
+    const whose = pendingWhoseRef.current;
+    pendingWhoseRef.current = null;
+    let chosen: QuickChild | null = null;
+    let sentence = q;
+    if (whose && kids) {
+      const m = whichChild(kids, q);
+      if (m.ok) {
+        chosen = m.child;
+        sentence = whose.q;
+      }
+    }
     const now = Date.now();
     const nowLocal = toLocalInput(new Date(now).toISOString(), tz);
     const type = (key: string) => quick.types.find((x) => x.key === key && x.is_active !== false);
@@ -260,19 +280,43 @@ export function Assistant({ suggestions, chats = [], initial = null, autoAsk = n
     const diaper = type("diaper");
     const sleep = type("sleep");
     const iso = (w: QuickWhen) => ("agoMin" in w ? new Date(now - w.agoMin * 60_000).toISOString() : fromLocalInput(w.local, tz));
-    const name = quick.subjectName;
+    // The child the card is for: the one on screen, unless two or more children and a name says otherwise.
+    let target = { id: quick.subjectId, name: quick.subjectName };
     const card = (x: EntryType, occurred_at: string, ended_at: string | null, payload: Record<string, unknown>, what: string): AssistantProposal => ({
       id: `quick-${newClientId()}`,
       kind: "care_entry",
-      summary: `${x.icon ?? ""} ${x.label} · ${what ? `${what} · ` : ""}${name} · ${ended_at ? `${fmtTime(occurred_at, tz)} to ${fmtTime(ended_at, tz)}` : fmtTime(occurred_at, tz)}`.trim(),
-      care_entry: { subject_id: quick.subjectId, subject_name: name, module_id: x.module_id, type_id: x.id, type_label: x.label, occurred_at, ended_at, payload, note: null },
+      summary: `${x.icon ?? ""} ${x.label} · ${what ? `${what} · ` : ""}${target.name} · ${ended_at ? `${fmtTime(occurred_at, tz)} to ${fmtTime(ended_at, tz)}` : fmtTime(occurred_at, tz)}`.trim(),
+      care_entry: { subject_id: target.id, subject_name: target.name, module_id: x.module_id, type_id: x.id, type_label: x.label, occurred_at, ended_at, payload, note: null },
     });
     // The answer to "Wet, dirty or both?" asked just before.
     const pending = pendingDiaperRef.current;
     pendingDiaperRef.current = null;
     const kind = pending && diaper ? readDiaperAnswer(q, options(diaper, "kind")) : null;
-    const r: QuickLog | null = kind && pending ? { kind: "diaper", diaper: kind, when: { local: toLocalInput(pending.at, tz) } } : readQuick(q, nowLocal, { name: name.split(" ")[0], diaperKinds: options(diaper, "kind"), milks: options(feed, "milk") });
+    const vocab = { diaperKinds: options(diaper, "kind"), milks: options(feed, "milk") };
+    const r: QuickLog | null =
+      kind && pending ? { kind: "diaper", diaper: kind, when: { local: toLocalInput(pending.at, tz) } }
+      : kids ? readQuick(withoutNames(kids, sentence), nowLocal, vocab)
+      : readQuick(q, nowLocal, { name: quick.subjectName.split(" ")[0], ...vocab });
     if (!r) return null;
+    if (kids) {
+      const today = todayYmd(tz);
+      if (kind && pending?.child) target = pending.child;
+      else if (chosen) {
+        // Named by a tap; a kind the phone does not save for that child goes to the helper with the name.
+        if (!phoneMaySave(r.kind, chosen, quick.subjectId, kids, today)) return { forward: `${chosen.name}: ${sentence}` };
+        target = { id: chosen.id, name: chosen.name };
+      } else {
+        const w = quickWho(kids, sentence, r.kind, quick.subjectId, today);
+        if ("helper" in w) return null;
+        if ("ask" in w) {
+          // Nobody named: nothing is saved. The names are the buttons; one tap saves.
+          pendingWhoseRef.current = { q: sentence };
+          return { choice: { question: whoseQuestion(me.member.lang), options: w.ask.map((k) => k.name) } };
+        }
+        target = { id: w.save.id, name: w.save.name };
+      }
+    }
+    const name = target.name;
     // Queued and just-sent starts count, so "woke up" right after "fell asleep" finds that sleep before the page refreshes.
     const ops = sleep && (r.kind === "wake" || r.kind === "sleep_start" || r.kind === "sleep") ? await readQueueFor(supabaseBrowser()).catch(() => undefined) : undefined;
     const asleep = sleep ? (mergeOngoing(quick.ongoing, quick.subjectId, ops, null, quick.types).find((e) => e.type_id === sleep.id) ?? null) : null;
@@ -283,7 +327,7 @@ export function Assistant({ suggestions, chats = [], initial = null, autoAsk = n
     if (r.kind === "diaper" && diaper) {
       const at = pending && kind ? pending.at : iso(r.when);
       if (!r.diaper) {
-        pendingDiaperRef.current = { at };
+        pendingDiaperRef.current = kids ? { at, child: target } : { at };
         const opts = options(diaper, "kind");
         return opts.length ? { choice: { question: `${opts.slice(0, -1).join(", ")} or ${opts[opts.length - 1]}?`.replace(/^(.)/, (c) => c.toUpperCase()), options: opts } } : null;
       }
@@ -325,9 +369,12 @@ export function Assistant({ suggestions, chats = [], initial = null, autoAsk = n
 
   const ask = useCallback(
     async (question: string) => {
-      const q = question.trim();
+      let q = question.trim();
       if (!q || busy) return;
-      const local = await readLocal(q);
+      const read = await readLocal(q);
+      // A tap on a name the phone cannot save for goes on to the helper with the name in front.
+      if (read && "forward" in read) q = read.forward;
+      const local = read && !("forward" in read) ? read : null;
       if (local) {
         setInput("");
         setUndo(null);
@@ -544,7 +591,7 @@ export function Assistant({ suggestions, chats = [], initial = null, autoAsk = n
     try {
       if (p.kind === "care_entry" && p.care_entry) {
         const c = p.care_entry;
-        const r = await sendOrQueue(supabase, { client_id: newClientId(), subject_id: c.subject_id, type_id: c.type_id, occurred_at: c.occurred_at, ended_at: c.ended_at, payload: c.payload, note: c.note });
+        const r = await sendOrQueue(supabase, { client_id: newClientId(), subject_id: c.subject_id, type_id: c.type_id, occurred_at: c.occurred_at, ended_at: c.ended_at, payload: c.payload, note: c.note, ...queuedName(namedChild(me, c.subject_id)) });
         if (r.status === "error") throw new Error(r.message);
         // A bottle given comes out of the stash, as from Home's bottle sheet (lib/milk-take.ts).
         const from = r.status === "saved" && !r.open ? milkSource(c.payload) : null;

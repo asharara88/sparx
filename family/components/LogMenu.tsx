@@ -12,6 +12,7 @@ import { Backfill } from "./Backfill";
 import { Icon } from "./Icon";
 import { onLogHere, takeLogFrom } from "@/lib/log-bus";
 import type { DayPlan } from "@/lib/day";
+import { forChild, namedChild } from "@/lib/names";
 
 /**
  * The log sheet (DESIGN.md, "The bottom bar"): how she is right now (one tap), every kind
@@ -24,6 +25,8 @@ import type { DayPlan } from "@/lib/day";
 export function LogMenu({ subjectId, types, timezone, day, isToday, entries, todayEntries, feedIntervalMin, milkClock, solids = true, plan = null }: { subjectId: string; types: EntryType[]; timezone: string; day: string; isToday: boolean; entries: EntryRow[]; todayEntries: EntryRow[]; feedIntervalMin: number; /** Milk feeds have a next-due time (a baby, or a toddler whose day keeps the clock): "From earlier" may say a feed looks missed. */ milkClock: boolean; /** Meals are offered once the child eats (lib/stage), or once one was logged. */ solids?: boolean; /** The home's plan (lib/day.ts dayPlan). Absent, or with no saved day, the sheet is as it always was. */ plan?: Pick<DayPlan, "milk" | "diapers" | "on"> | null }) {
   const me = useMe();
   const router = useRouter();
+  // Two or more children: the sheets name the child they log for (the id the page drew them with).
+  const kidName = namedChild(me, subjectId);
   const path = usePathname();
   const params = useSearchParams();
   const [open, setOpen] = useState<"menu" | "earlier" | null>(null);
@@ -59,7 +62,7 @@ export function LogMenu({ subjectId, types, timezone, day, isToday, entries, tod
         </div>
       )}
       {open === "menu" && (
-        <Sheet title="Log" onClose={close}>
+        <Sheet title={forChild("Log", kidName)} onClose={close}>
           <MoodTap bare subjectId={subjectId} today={todayEntries} timezone={timezone} />
           <ul className="card flex flex-col p-0">
             {types
@@ -92,7 +95,7 @@ export function LogMenu({ subjectId, types, timezone, day, isToday, entries, tod
         </Sheet>
       )}
       {open === "earlier" && (
-        <Sheet title={isToday ? "From earlier" : "Add to this day"} onClose={close}>
+        <Sheet title={forChild(isToday ? "From earlier" : "Add to this day", kidName)} onClose={close}>
           <Backfill bare defaultOpen onSaved={close} subjectId={subjectId} types={types} timezone={timezone} day={day} entries={entries} feedIntervalMin={feedIntervalMin} milkClock={milkClock} plan={plan} />
         </Sheet>
       )}
