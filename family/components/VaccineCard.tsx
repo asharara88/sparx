@@ -285,6 +285,8 @@ export function VaccineCard({ child, today, initial }: { child: { id: string; na
 
   const asking = !!cardBirth;
   const anyTicked = step.lines.some((l) => edits[l.idx]?.ticked && tickable(l));
+  // "Not one of these" is a choice too: saving keeps that row as text, so it can be saved alone.
+  const anyNotOne = step.lines.some((l) => !l.decided && edits[l.idx]?.notOne);
   // A visit with nothing left to tick (in the book already, or on another date) moves on with "Next".
   const anyOpen = step.lines.some((l) => !greyWords(l, book));
   const position = passed.length + 1;
@@ -439,8 +441,8 @@ export function VaccineCard({ child, today, initial }: { child: { id: string; na
             Done
           </button>
         ) : (
-          <button type="button" className="btn btn-primary btn-lg w-full" disabled={busy || asking || (anyOpen && !anyTicked)} onClick={() => void save(false)}>
-            {anyOpen ? "Save ticked" : "Next"}
+          <button type="button" className="btn btn-primary btn-lg w-full" disabled={busy || asking || (anyOpen && !anyTicked && !anyNotOne)} onClick={() => void save(false)}>
+            {!anyOpen ? "Next" : anyTicked ? "Save ticked" : anyNotOne ? "Save" : "Save ticked"}
           </button>
         )}
       </div>
