@@ -7,7 +7,7 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { allergenReacted, CLEAN_AFTER_DAYS, CLEAN_AFTER_HOURS, cleanMeal, foodKey, foodLog, foodOf, mealTitle, mealWord, reactionAfter, reactionFor, reactionLine, reactionOf, reactionWord, type LogMeal } from "./log.ts";
+import { allergenReacted, CLEAN_AFTER_DAYS, CLEAN_AFTER_HOURS, cleanMeal, foodKey, foodLog, foodMatches, foodOf, mealTitle, mealWord, reactionAfter, reactionFor, reactionLine, reactionOf, reactionWord, type LogMeal } from "./log.ts";
 import { prefill } from "./plan.ts";
 import { addDays, fromLocalInput } from "../time.ts";
 
@@ -323,4 +323,13 @@ test("each allergen keeps the foods it was saved with, for the guide to read the
   // The same food again: one line, as last typed, counted twice. A meal with no food is "".
   const [first, second, bare] = [meal(3, "12:00", { food: "yoghurt", allergen: "Milk" }), meal(2, "12:00", { food: "Yoghurt", allergen: "Milk" }), meal(1, "12:00", { allergen: "Milk" })];
   assert.deepEqual(log([second, bare, first]).allergens[0].savedWith, [{ food: "Yoghurt", times: 2, cleanTimes: 2, firstAt: first.occurred_at }, { food: "", times: 1, cleanTimes: 1, firstAt: bare.occurred_at }]);
+});
+
+test("the meal box offers a food she has had for what is being typed", () => {
+  const known = ["Zucchini day 2", "Carrot and zucchini", "Zucchini", "Carrot", "zucchini "];
+  assert.deepEqual(foodMatches("zucc", known), ["Zucchini day 2", "Zucchini", "Carrot and zucchini"], "names that start with it first, then a word that does; one per food");
+  assert.deepEqual(foodMatches("  ZUCC ", known, 1), ["Zucchini day 2"], "case and spaces aside, and no more than asked");
+  assert.deepEqual(foodMatches("z", known), [], "one letter offers nothing");
+  assert.deepEqual(foodMatches("carrot", known), [], "a food she has had, typed whole, offers nothing");
+  assert.deepEqual(foodMatches("banana", known), [], "a food she has never had offers nothing");
 });

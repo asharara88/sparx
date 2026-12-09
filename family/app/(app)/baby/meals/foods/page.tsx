@@ -22,7 +22,9 @@ export const dynamic = "force-dynamic";
  *
  * Who gets in is lib/server/meals.ts `mealsGate`, as for Meals: a child who does not eat yet,
  * or a home with the Meal type off, never lands here. Everyone who may see the child reads the
- * same screen; nothing on it is changed here (a meal is fixed from its own row).
+ * same screen. One thing is changed here, by a parent only: a food typed another way is said to be
+ * the same as another ("Same as…" in its opened row, migration 7130 `meal_food_merge`); a single
+ * meal is still fixed from its own row.
  * Database calls: three (me, home_summary, her meal log); a fourth, her reactions, only for a
  * child whose log came back full.
  */
@@ -63,8 +65,8 @@ export default async function FoodsPage() {
         </>
       ) : (
         <>
-          <FoodsList reactions={reactions} allergens={allergens} foods={foods} />
-          <p className="muted px-1 text-sm">{log.complete ? "From what was logged." : `From the last ${MEAL_LOG_CAP.toLocaleString("en-GB")} meals.`} A food typed another way counts as another.</p>
+          <FoodsList reactions={reactions} allergens={allergens} foods={foods} merge={gate.parent && gate.canEdit ? summary.subject.id : null} />
+          <p className="muted px-1 text-sm">{log.complete ? "From what was logged." : `From the last ${MEAL_LOG_CAP.toLocaleString("en-GB")} meals.`}{gate.parent && gate.canEdit ? " A food typed another way counts as another: open it to say which food it is." : " A food typed another way counts as another."}</p>
         </>
       )}
     </div>

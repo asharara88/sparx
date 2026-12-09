@@ -1,6 +1,8 @@
 "use client";
-import { useState } from "react";
+import { useState, useTransition } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { supabaseBrowser } from "@/lib/supabase/client";
 import { Icon } from "./Icon";
 
 /** A reaction on record: the words ("Rash after egg"), the day under them, and the meal it opens. */
@@ -34,11 +36,46 @@ const timesWords = (n: number) => (n === 1 ? "once" : `${n} times`);
  * where it stands to the rest.
  *
  * Nothing here says what to do with a food: the word is always "logged", and the page's last
- * line says what the log cannot know.
+ * line says what the log cannot know. For a parent, an opened food has "Same as…": a food typed
+ * another way ("Zucchini day 2") is given another food's name on every meal it was logged with.
  */
-export function FoodsList({ reactions, allergens, foods }: { reactions: FoodsReaction[]; allergens: FoodsRow[]; foods: FoodsRow[] }) {
+export function FoodsList({ reactions, allergens, foods, merge = null }: { reactions: FoodsReaction[]; allergens: FoodsRow[]; foods: FoodsRow[]; /** Her id, for a parent: an opened food can be said to be the same as another. */ merge?: string | null }) {
   // The one row open, of either list ("a:Egg", "f:carrot").
   const [open, setOpen] = useState<string | null>(null);
+  // "Same as…": the food picked for the open row, and what the database said if it refused.
+  const [same, setSame] = useState("");
+  const [said, setSaid] = useState<string | null>(null);
+  const [busy, startBusy] = useTransition();
+  const router = useRouter();
+  const toggle = (id: string, shown: boolean) => { setOpen(shown ? null : id); setSame(""); setSaid(null); };
+
+  // Every meal of `r` is given the food `to` (migration 7130 `meal_food_merge`, a parent only), then the lists are read again.
+  const mergeInto = (r: FoodsRow, to: string) =>
+    startBusy(async () => {
+      const { data, error } = await supabaseBrowser().rpc("meal_food_merge", { p_subject_id: merge, p_from: r.name, p_to: to });
+      const res = data as { ok?: boolean; message?: string } | null;
+      if (error || !res?.ok) { setSaid(res?.message ?? "Could not change it. Try again in a moment."); return; }
+      setOpen(null); setSame("");
+      router.refresh();
+    });
+
+  // The opened Foods row of a parent: "Same as…" the other foods, and once one is picked, the one button that does it.
+  const sameAs = (r: FoodsRow) => (
+    <div className="flex flex-col gap-2 pb-3">
+      <select className="input" value={same} aria-label={`${r.name} is the same food as`} disabled={busy} onChange={(e) => { setSame(e.target.value); setSaid(null); }}>
+        <option value="">Same as another food…</option>
+        {foods.filter((f) => f.key !== r.key).map((f) => (
+          <option key={f.key} value={f.name}>{f.name}</option>
+        ))}
+      </select>
+      {same && (
+        <button type="button" className="btn btn-primary" disabled={busy} onClick={() => mergeInto(r, same)}>
+          {`Call ${r.times === 1 ? "it" : `all ${r.times}`} ${same}`}
+        </button>
+      )}
+      {said && <p className="text-sm text-[var(--danger)]" role="alert">{said}</p>}
+    </div>
+  );
 
   // Called as a function, not rendered as a component: see Activities.
   const row = (list: "a" | "f", r: FoodsRow, pill: string) => {
@@ -46,7 +83,7 @@ export function FoodsList({ reactions, allergens, foods }: { reactions: FoodsRea
     const shown = open === id;
     return (
       <div key={id} className="row flex-col items-stretch px-4 py-0">
-        <button type="button" className="flex min-h-[48px] w-full items-center gap-3 py-3 text-left" aria-expanded={shown} onClick={() => setOpen(shown ? null : id)}>
+        <button type="button" className="flex min-h-[48px] w-full items-center gap-3 py-3 text-left" aria-expanded={shown} onClick={() => toggle(id, shown)}>
           {/* The name is the family's own words: it may take a second line; its pill then sits under it. */}
           <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1">
             <span className="min-w-0 font-medium [overflow-wrap:anywhere]">{r.name}</span>
@@ -55,6 +92,7 @@ export function FoodsList({ reactions, allergens, foods }: { reactions: FoodsRea
           {!COUNT_INSIDE[list] && <span className="muted shrink-0 whitespace-nowrap text-sm font-semibold tabular-nums">{timesWords(r.times)}</span>}
         </button>
         {shown && <p className="muted pb-3 text-sm">{COUNT_INSIDE[list] ? `${timesWords(r.times)} · last ${r.last}` : `last ${r.last}`}</p>}
+        {shown && list === "f" && merge && foods.length > 1 && sameAs(r)}
       </div>
     );
   };

@@ -23,7 +23,7 @@ import { cap, forChild, kids, namedChild, possessive, pronouns, queuedName, save
 import { isNightAt } from "@/lib/night";
 import { ageInDays } from "@/lib/stage";
 import { homeRows, readDay } from "@/lib/day";
-import { foodKey, foodOf } from "@/lib/food/log";
+import { foodKey, foodMatches, foodOf } from "@/lib/food/log";
 import type { MealRow } from "@/lib/food-day";
 import type { Prefill } from "@/lib/food/plan";
 import { queuePhoto } from "@/lib/photo-queue";
@@ -857,7 +857,7 @@ export function LanaNow({
       )}
       {sheet === "meal" && mealType && (
         <Sheet title={T("Meal")} onClose={closeSheet} when={when} onWhen={setWhen} onWhenValid={(ok) => setWhenBad(!ok)} timezone={timezone} busy={busy} photo={canPhoto ? { file: photo, onFile: setPhoto } : null}>
-          <MealForm types={mealType} value={meal} onChange={setMeal} disabled={off} chips={foodChips} childName={kidName}
+          <MealForm types={mealType} value={meal} onChange={setMeal} disabled={off} chips={foodChips} childName={kidName} subjectId={subject.id}
             onSave={() =>
               run(`${meal.food.trim()} saved.`, async () => {
                 await start(mealType, { food: meal.food.trim(), ...(meal.amount ? { amount: meal.amount } : {}), new_food: meal.isNew ? "Yes" : "No", allergen: meal.allergen, reaction: meal.reaction }, nowIso);
@@ -1010,7 +1010,19 @@ function Sheet({ title, onClose, when, onWhen, onWhenValid, timezone, busy, when
 type MealValue = { food: string; amount: string | null; isNew: boolean; allergen: string; reaction: string };
 /** A food logged this week, offered in the Meal sheet on Meals: a tap fills it in. */
 type FoodChip = { food: string; allergen: string };
-function MealForm({ types, value, onChange, onSave, disabled, chips, childName = null }: { types: EntryType; value: MealValue; onChange: (v: MealValue) => void; onSave: () => void; disabled: boolean; chips: FoodChip[]; /** Two or more children only. */ childName?: string | null }) {
+function MealForm({ types, value, onChange, onSave, disabled, chips, childName = null, subjectId }: { types: EntryType; value: MealValue; onChange: (v: MealValue) => void; onSave: () => void; disabled: boolean; chips: FoodChip[]; /** Two or more children only. */ childName?: string | null; subjectId: string }) {
+  // Her foods (migration 7130 `meal_foods`), read once, on the first letter typed: never when the
+  // sheet opens, so no screen gains a call. Unread, or unreadable offline, the box offers nothing.
+  const [known, setKnown] = useState<string[] | null>(null);
+  const asked = useRef(false);
+  const readKnown = () => {
+    if (asked.current) return;
+    asked.current = true;
+    void supabaseBrowser().rpc("meal_foods", { p_subject_id: subjectId }).then(({ data }: { data: unknown }) => {
+      setKnown(Array.isArray(data) ? data.map((f: { food?: unknown }) => String(f.food ?? "")).filter(Boolean) : []);
+    }, () => setKnown([]));
+  };
+  const matches = known ? foodMatches(value.food, known) : [];
   const opts = (k: string, dflt: string[]) => (types.fields.find((f) => f.key === k)?.options as string[] | undefined) ?? dflt;
   const set = (p: Partial<MealValue>) => onChange({ ...value, ...p });
   return (
@@ -1025,7 +1037,17 @@ function MealForm({ types, value, onChange, onSave, disabled, chips, childName =
           ))}
         </div>
       )}
-      <input className="input" value={value.food} onChange={(e) => set({ food: e.target.value })} placeholder="What was eaten (avocado, porridge…)" aria-label="What was eaten" maxLength={80} autoFocus={chips.length === 0} enterKeyHint="done" />
+      <input className="input" value={value.food} onChange={(e) => { readKnown(); set({ food: e.target.value }); }} placeholder="What was eaten (avocado, porridge…)" aria-label="What was eaten" maxLength={80} autoFocus={chips.length === 0} enterKeyHint="done" />
+      {/* A food logged before, for what is being typed: one tap, and "zucc" is saved as her Zucchini rather than a new name. */}
+      {matches.length > 0 && (
+        <div className="flex flex-wrap gap-2" role="group" aria-label="Logged before">
+          {matches.map((f) => (
+            <button key={f} type="button" className="chip" disabled={disabled} onClick={() => set({ food: f })}>
+              <span className="min-w-0 truncate">{f}</span>
+            </button>
+          ))}
+        </div>
+      )}
       <div className="grid grid-cols-2 gap-2" role="group" aria-label="How much">
         {opts("amount", ["A taste", "A few spoons", "Half a bowl", "A full bowl"]).map((a) => (
           <button key={a} type="button" className="chip" aria-pressed={value.amount === a} disabled={disabled} onClick={() => set({ amount: value.amount === a ? null : a })}>

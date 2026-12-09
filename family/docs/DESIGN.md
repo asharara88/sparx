@@ -698,6 +698,9 @@ are one place, as Feeds and Sleep are.
   The meal sheet opened on Meals has up to six chips of the week's foods over the box (a
   repeat needs no keyboard, and the box takes focus by itself only when there are none);
   Home's Meal sheet is the same form without them.
+  On both, from the second letter typed, up to three foods logged before that match it show
+  as chips under the box ("zucc": "Zucchini"), so a food is saved under the name it already
+  has. Her foods are read once, on the first letter (`meal_foods`), never when the sheet opens.
 - **{Name}'s foods** (`/baby/meals/foods`) is what her log holds, as facts: the word is
   always "logged", never "tried" or "had", and no line says what to do about a food.
   Reactions, only if there are any: each a row ("Rash after egg" over "Mon 30 Nov") that
@@ -706,7 +709,11 @@ are one place, as Feeds and Sleep are.
   on the right ("3 times", "once"); **four rows**, the rest behind a closed row, "All 9
   allergens". Foods, newest first: a plain pill "a taste" when that was the last amount, the
   count on the right; **five rows**, then "All 20 foods". **One number a row**, the count; a
-  row opens where it stands to its last day ("last Mon 30 Nov"), one open at a time. The
+  row opens where it stands to its last day ("last Mon 30 Nov"), one open at a time. For a
+  parent, an opened food also has "Same as another food…": pick one, and one button ("Call it
+  Zucchini", "Call all 3 Zucchini") gives every meal of this food that name
+  (`meal_food_merge`; a parent only, nothing else of a meal changes); the last line then adds
+  "open it to say which food it is". The
   last line, muted, says what a log cannot know: "From what was logged. A food typed another
   way counts as another." (past the newest 1,000 meals it starts "From the last 1,000
   meals."). Nothing logged: "No meals logged yet." and, for someone who may add, a plain
