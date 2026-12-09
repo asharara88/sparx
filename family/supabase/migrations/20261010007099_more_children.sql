@@ -293,7 +293,7 @@ grant execute on function public.children_now() to authenticated;
 -- ---------------------------------------------------------------------------
 -- 4. Logged for the wrong child
 -- ---------------------------------------------------------------------------
---   errors: not_allowed | not_found | medicine_dose | timer_running
+--   errors: not_allowed | not_found | changed | medicine_dose | timer_running
 create or replace function public.care_entry_move(p_entry_id uuid, p_subject_id uuid) returns jsonb
 language plpgsql security definer set search_path = public as $$
 declare
@@ -305,11 +305,25 @@ declare
   v_holder uuid;
   v_timer  boolean;
   v_key    text;
+  v_pre    public.care_entries;
 begin
   if v_home is null then return private.denied(); end if;
   if private.read_only_preview() then return private.denied('Read only while viewing as someone else.'); end if;
+  -- care_entry_log's timer lock for both children (the one the entry leaves and the one it lands
+  -- on), taken before the entry's row and in one order, as care_entry_log takes it before closing
+  -- an overdue timer's row: no deadlock with a start in the same instant, nor with a move the
+  -- other way round. A start for the child it leaves waits, then finds no timer and starts its own.
+  select * into v_pre from public.care_entries where id = p_entry_id and household_id = v_home and deleted_at is null;
+  if found then
+    foreach v_key in array (select array_agg(k order by k) from unnest(array[v_pre.subject_id::text, p_subject_id::text]) k) loop
+      perform pg_advisory_xact_lock(hashtext(v_key || ':' || v_pre.type_id));
+    end loop;
+  end if;
   select * into e from public.care_entries where id = p_entry_id and household_id = v_home and deleted_at is null for update;
   if not found then return jsonb_build_object('ok', false, 'error', 'not_found'); end if;
+  if e.subject_id is distinct from v_pre.subject_id then
+    return jsonb_build_object('ok', false, 'error', 'changed', 'message', 'This entry was just changed. Look again and try once more.');
+  end if;
   -- Whoever may change the log (care_entry_update's own test). And whoever logged the entry and
   -- may add to the log, for its first 10 minutes: a sitter can log but not edit, and a tap on
   -- the wrong twin is hers to put right while she still knows which one it was.
@@ -340,11 +354,7 @@ begin
        and (t.settings->'end_if' is null
             or not exists (select 1 from jsonb_each_text(t.settings->'end_if') k where e.payload->>k.key is distinct from k.value)));
   if v_timer then
-    -- Both children's locks, in one order (no deadlock between two moves the other way round):
-    -- a start for the child it leaves waits for the move, then finds no timer and starts its own.
-    foreach v_key in array (select array_agg(k order by k) from unnest(array[e.subject_id::text, v_to.id::text]) k) loop
-      perform pg_advisory_xact_lock(hashtext(v_key || ':' || e.type_id));
-    end loop;
+    -- Both timer locks are held already (above).
     if private.child_timer_open(v_to.id, e.type_id) then
       return jsonb_build_object('ok', false, 'error', 'timer_running',
         'message', v_to.name || ' already has this timer running. End one of the two first.');
