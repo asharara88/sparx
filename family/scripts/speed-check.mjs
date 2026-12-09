@@ -80,14 +80,19 @@ const SCREENS = [
   // Home's 940 kB became 950 on 9 December ("More than one child", PR 3): 933 to 945 kB, the
   // helper's "Whose?" for typed logs, the log sheets' names and Undo-to-another-child, and the
   // small piece that reloads a tab left on the other child (it loads on every screen; 2 kB).
-  { name: "Home", route: "/", db: 10, js: 950 },
-  { name: "Home, simple screen", route: "/", as: SIMPLE, must: '[data-screen="simple"]', db: 7, js: 950 },
+  // 950 became 960, and Feeds' and Sleep's 900 became 910, on 9 December: today's merges after the
+  // last check loaded 954 and 902, and the check was red on main. Bisected (Home / Feeds, kB):
+  // 945 / 894 before them; food names (PR 204) +1 / +1; "Photos, step 2b: past photos from the
+  // phone" (199) +7 / +4; photo access (206) 0 / +2; meals' "How it went" to the "Both" diaper
+  // count (207 to 210) +1 / +1. Sleep loads what Feeds does.
+  { name: "Home", route: "/", db: 10, js: 960 },
+  { name: "Home, simple screen", route: "/", as: SIMPLE, must: '[data-screen="simple"]', db: 7, js: 960 },
   { name: "Child, Today", route: "/baby", db: 6, js: 920 },
   // Week's 11 became 6 on 9 December: it made 9, 4 of them its closed helper row's two cards
   // asking for their brief on load; they now ask when the row is opened, so it makes 5.
   { name: "Child, Week", route: "/baby?tab=week", db: 6, js: 920 },
-  { name: "Feeds", route: "/baby/feed", db: 6, js: 900 },
-  { name: "Sleep", route: "/baby/sleep", db: 5, js: 900 },
+  { name: "Feeds", route: "/baby/feed", db: 6, js: 910 },
+  { name: "Sleep", route: "/baby/sleep", db: 5, js: 910 },
   { name: "Milk", route: "/baby/milk", db: 6, js: 870 },
   { name: "Meals", route: "/baby/meals", must: '.segmented a[href="/baby/meals"][aria-current="page"]', db: 4, js: 900 },
   // The title and the week's rows under it: an address that sent the person on to Meals or Milk has neither.
@@ -99,7 +104,7 @@ const SCREENS = [
   // switch (children_now), one call more than the one-child Home (10 on 9 December, held there);
   // the child's Today is the same screen for the child on screen (6 then, as the one-child Today).
   // `must` is the switch, so a seed without the twins fails here.
-  { name: "Home, twins", route: "/", as: TWINS, must: "details.child-switch", db: 10, js: 950 },
+  { name: "Home, twins", route: "/", as: TWINS, must: "details.child-switch", db: 10, js: 960 },
   { name: "Child, Today, twins", route: "/baby", as: TWINS, must: "details.child-switch", db: 7, js: 920 },
 ];
 // Taps. `shown` runs in the page and is true once what the tap opens is there. A tap that
