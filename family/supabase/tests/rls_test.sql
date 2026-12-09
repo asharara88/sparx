@@ -1071,6 +1071,24 @@ select pg_temp.assert((select array_agg(f->>'key' order by o) from public.care_e
   and (select f->'options' = '["Ate it", "Ate some", "Refused"]'::jsonb and not (f ? 'default') and f->'labels' ? 'ar' and f->'labels' ? 'ru' from public.care_entry_types t, jsonb_array_elements(t.fields) f where t.id = 'lana.meal' and f->>'key' = 'went')
   and (select f->'options' = '["None", "Gas", "Tummy ache", "Constipation", "Loose stool"]'::jsonb and f->>'default' = 'None' and f->'labels' ? 'ar' and f->'labels' ? 'ru' from public.care_entry_types t, jsonb_array_elements(t.fields) f where t.id = 'lana.meal' and f->>'key' = 'tummy'),
   'migration 7145: How it went after How much, with no default, and Tummy after after Any reaction, None by default, both with Arabic and Russian');
+-- Migration 7150: a note and a payload have a length limit.
+create function pg_temp.entry_refused(p_subject uuid, p_payload jsonb, p_note text) returns boolean language plpgsql as $f$
+begin
+  perform public.care_entry_log(p_subject, 'lana.diaper', now() - interval '3 minutes', null, p_payload, p_note, null);
+  return false;
+exception when check_violation then return true;
+end $f$;
+select pg_temp.act_as(:mido);
+set role authenticated;
+select pg_temp.assert((public.care_entry_log(:lana, 'lana.diaper', now() - interval '3 minutes', null, '{"kind":"Wet"}', repeat('n', 1000), 'aaaaaaaa-0000-4000-8000-000000007150'))->>'ok' = 'true',
+  'migration 7150: a note of 1000 characters, the most the app sends, is kept');
+select pg_temp.assert(pg_temp.entry_refused(:lana, '{"kind":"Wet"}', repeat('n', 1201)), 'a note past 1200 characters is refused');
+select pg_temp.assert(pg_temp.entry_refused(:lana, jsonb_build_object('kind', 'Wet', 'x', repeat('p', 8200)), null), 'a payload past 8 KB is refused');
+reset role;
+select pg_temp.assert((select char_length(note) = 1000 from public.care_entries where client_id = 'aaaaaaaa-0000-4000-8000-000000007150')
+  and (select count(*) from pg_constraint where conrelid = 'public.care_entries'::regclass and conname in ('care_entries_note_length', 'care_entries_payload_size') and convalidated) = 2,
+  'the long note is whole, and both checks are there and validated');
+delete from public.care_entries where client_id = 'aaaaaaaa-0000-4000-8000-000000007150';
 select pg_temp.assert(private.feed_every_min(current_date - 100) = 180 and private.feed_every_min(current_date - 250) = 240
   and private.feed_every_min(current_date - 500) = 300 and private.feed_every_min(null) = 180, 'the feed gap grows with age: 3 h, then 4 h, then 5 h');
 select pg_temp.assert(not has_function_privilege('anon', 'private.feed_every_min(date)', 'execute'), 'anon cannot call the feed gap');
@@ -6270,5 +6288,5 @@ reset role;
 rollback;
 select set_config('request.jwt.claims', '', false);
 
-\echo 'All Step 1 to 6 database checks passed (view-as, adoptions, finishing, perf, chat, vaccines, end_if, milk, parity, smart care, coach, skills, week, helper skills, entry checks, memory, sprouty, timers, preview guards, signed out, end once, many homes, definer scope, home ops, homes per account, home on screen, invite links, helper cards, diaper, family words, milk past its time, after the first birthday, the child''s facts, the answer follows the member, the family''s day, the meal plan, before others join, more children, photo privacy, start codes and the password step, the vaccine card, photo capture, past photos, who sees the photos).'
+\echo 'All Step 1 to 6 database checks passed (view-as, adoptions, finishing, perf, chat, vaccines, end_if, milk, parity, smart care, coach, skills, week, helper skills, entry checks, memory, sprouty, timers, preview guards, signed out, end once, many homes, definer scope, home ops, homes per account, home on screen, invite links, helper cards, diaper, family words, milk past its time, after the first birthday, the child''s facts, the answer follows the member, the family''s day, the meal plan, before others join, more children, photo privacy, start codes and the password step, the vaccine card, photo capture, past photos, who sees the photos, the note limit).'
 select count(*) as audit_rows, sum(case when allowed then 0 else 1 end) as denied from public.audit_log;
