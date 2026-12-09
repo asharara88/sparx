@@ -6196,6 +6196,9 @@ select pg_temp.assert((select jsonb_array_length(e->'photos') = 1 from jsonb_arr
 select pg_temp.assert((select count(*) from storage.objects where name = :'rdir' || 'r-wafa.jpg') = 1
   and (select count(*) from storage.objects where name in (:'rdir' || 'r-11.jpg', :'rdir' || 'r-11.t.jpg')) = 0, 'the file of 11 April, and its small picture, cannot be read: no link can be signed');
 select pg_temp.assert((public.member_photo_rules_save(:lilly, 'all', true))->>'ok' = 'false', 'she cannot widen her own rules');
+-- A row of her own naming the hidden file does not make the file hers.
+select (public.attachment_add('lana', 'care_entries', :'rl_entry', :'rdir' || 'r-11.jpg'))->>'id' as r_alias \gset
+select pg_temp.assert((select count(*) from storage.objects where name = :'rdir' || 'r-11.jpg') = 0, 'a second row of hers pointing at the hidden file does not open it');
 reset role;
 
 -- A relative, by default: every photo.

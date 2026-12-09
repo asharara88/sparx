@@ -116,7 +116,10 @@ export async function savePhoto(path: string, name: string, url?: string): Promi
   try {
     const src = url ?? (await photoUrl(path));
     if (!src) return false;
-    const blob = await (await fetch(src)).blob();
+    const res = await fetch(src);
+    if (!res.ok) return false;
+    const blob = await res.blob();
+    if (blob.type && !blob.type.startsWith("image/")) return false;
     const file = new File([blob], name, { type: blob.type || "image/jpeg" });
     if (navigator.canShare?.({ files: [file] })) {
       await navigator.share({ files: [file] });

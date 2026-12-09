@@ -103,14 +103,21 @@ create policy attachments_photo_rules on public.attachments as restrictive for s
   using (private.photo_visible(entity_table, entity_id, created_by, taken_at));
 
 -- The files: one under an entries folder (a log photo, a child's photo, their small pictures;
--- the old folder without a home in front too) is read only through a row the caller may see.
+-- the old folder without a home in front too) is read only through the rows the caller may see.
+-- Every live row that names the file must be one the caller may see, not just one of them:
+-- else a second row of her own pointing at a hidden photo's file (attachment_add takes any
+-- path in the home) would make that file "hers".
 create or replace function private.photo_file_visible(p_name text) returns boolean
 language sql stable security definer set search_path = public as $$
   select exists (
-    select 1 from public.attachments a
-     where (a.path = p_name or a.thumb_path = p_name) and a.deleted_at is null
-       and a.household_id = private.current_household_id()
-       and private.photo_visible(a.entity_table, a.entity_id, a.created_by, a.taken_at))
+           select 1 from public.attachments a
+            where (a.path = p_name or a.thumb_path = p_name) and a.deleted_at is null
+              and a.household_id = private.current_household_id())
+     and not exists (
+           select 1 from public.attachments a
+            where (a.path = p_name or a.thumb_path = p_name) and a.deleted_at is null
+              and a.household_id = private.current_household_id()
+              and not private.photo_visible(a.entity_table, a.entity_id, a.created_by, a.taken_at))
 $$;
 alter function private.photo_file_visible(text) owner to app_rls;
 revoke execute on function private.photo_file_visible(text) from public, anon;
