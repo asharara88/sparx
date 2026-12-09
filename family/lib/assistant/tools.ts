@@ -16,6 +16,7 @@ import { tipsFor } from "@/lib/child-guide";
 import type { EntryRow } from "@/lib/types";
 import { ambulanceOf } from "@/lib/emergency";
 import { bottleAction, matchBottle, matchMedicine, matchMember, matchVaccines, mergeEntry, type Bottle, type VaccineItem } from "./write-match";
+import { whichChild, whichChildQuestion } from "./which-child";
 
 /**
  * The assistant's tools are thin wrappers over the RPCs the screens already use,
@@ -37,6 +38,15 @@ export interface SubjectInfo {
   species?: string | null;
   /** The ambulance number the family gave (profile.emergency_ambulance), or null. */
   ambulance?: string | null;
+  /** The name in other languages (profile.names: { ar: "لانا", ru: "Лана" }); set only in a home with two or more children. */
+  names?: Record<string, string>;
+}
+
+/** profile.names, the strings only. */
+function otherNames(profile: Record<string, unknown> | null): Record<string, string> {
+  const n = profile?.names;
+  if (!n || typeof n !== "object") return {};
+  return Object.fromEntries(Object.entries(n as Record<string, unknown>).filter((e): e is [string, string] => typeof e[1] === "string" && !!e[1].trim()));
 }
 
 /**
@@ -167,11 +177,43 @@ function whenGiven(s: unknown, ctx: ToolContext): { at: string } | { error: "bad
   return { at };
 }
 
-function findSubject(ctx: ToolContext, name: unknown): SubjectInfo | null {
-  const q = String(name ?? "").trim().toLowerCase();
-  if (!q) return ctx.subjects[0] ?? null;
-  return ctx.subjects.find((s) => s.name.toLowerCase() === q || s.module_id === q) ?? ctx.subjects.find((s) => s.name.toLowerCase().startsWith(q)) ?? null;
+/** A tool's answer when the child is not clear in a home with two or more: the names to ask with. */
+export interface WhichChild {
+  error: "which_child";
+  which_child: string[];
+  message: string;
 }
+
+/**
+ * The child a tool is about. With one child, exactly as it has always been: no name is that
+ * child, and a name or the module id finds it. With two or more the helper never guesses
+ * (lib/assistant/which-child.ts): no name, a name that fits nobody or more than one, and the
+ * tool answers `which_child` with the names instead of reading or preparing anything. A tool
+ * that would write (`write`) also puts the names on buttons for the member to tap, unless a
+ * question is already waiting.
+ */
+function findSubject(ctx: ToolContext, name: unknown, write = false): SubjectInfo | WhichChild | null {
+  if (ctx.subjects.length < 2) {
+    const q = String(name ?? "").trim().toLowerCase();
+    if (!q) return ctx.subjects[0] ?? null;
+    return ctx.subjects.find((s) => s.name.toLowerCase() === q || s.module_id === q) ?? ctx.subjects.find((s) => s.name.toLowerCase().startsWith(q)) ?? null;
+  }
+  const m = whichChild(ctx.subjects, name);
+  if (m.ok) return m.child;
+  const names = ctx.subjects.map((s) => s.name);
+  const said = String(name ?? "").trim();
+  if (write && !ctx.choice) ctx.choice = { question: whichChildQuestion(ctx.me.member.lang), options: names };
+  const why = m.why === "none" ? "No child was named." : m.why === "unclear" ? `"${said}" fits more than one child.` : `No child here is called "${said}".`;
+  return {
+    error: "which_child",
+    which_child: names,
+    message: write
+      ? `${why} Never guess the child. The names are on buttons for the member: write "Which child?" as your answer, one short line in the member's language, and prepare nothing until they answer.`
+      : `${why} Never guess the child: call again with the child's name in subject (once per child for a question about them all), or ask which with ask_choice, the names as options.`,
+  };
+}
+
+const isWhich = (s: SubjectInfo | WhichChild | null): s is WhichChild => !!s && "which_child" in s;
 
 /** The child's age facts from the context; a baby's, with nothing read, when the context has none for them. */
 export function childNowOf(ctx: ToolContext, s: SubjectInfo): ChildNow {
@@ -326,6 +368,7 @@ function careNow(ctx0: ToolContext): AssistantTool {
     },
     run: async (input, ctx) => {
       const s = findSubject(ctx, input.subject);
+      if (isWhich(s)) return s;
       if (!s) return { error: "unknown_subject", known: ctx.subjects.map((x) => x.name) };
       const r = await rpc(ctx, "home_summary", { p_subject_id: s.id });
       if (!r.ok) return r;
@@ -380,6 +423,7 @@ function careEntries(ctx0: ToolContext): AssistantTool {
     },
     run: async (input, ctx) => {
       const s = findSubject(ctx, input.subject);
+      if (isWhich(s)) return s;
       if (!s) return { error: "unknown_subject", known: ctx.subjects.map((x) => x.name) };
       const from = parseWhen(input.from as string, ctx.tz, new Date(ctx.now.getTime() - 24 * 3600 * 1000));
       let to = input.to ? parseWhen(input.to as string, ctx.tz, ctx.now) : new Date(ctx.now.getTime() + 3600 * 1000).toISOString();
@@ -413,6 +457,7 @@ function careStats(ctx0: ToolContext): AssistantTool {
     },
     run: async (input, ctx) => {
       const s = findSubject(ctx, input.subject);
+      if (isWhich(s)) return s;
       if (!s) return { error: "unknown_subject", known: ctx.subjects.map((x) => x.name) };
       const from = String(input.from).slice(0, 10);
       let to = String(input.to ?? from).slice(0, 10);
@@ -499,7 +544,8 @@ function proposeCareEntry(ctx0: ToolContext): AssistantTool {
       ),
     },
     run: async (input, ctx) => {
-      const s = findSubject(ctx, input.subject);
+      const s = findSubject(ctx, input.subject, true);
+      if (isWhich(s)) return s;
       if (!s || !can(ctx.me, s.module_id, "add")) return { error: "not_allowed", message: "You cannot log for that subject." };
       const t = ctx.types.find((x) => x.id === input.type_id && x.module_id === s.module_id);
       if (!t) return { error: "bad_type", known: ctx.types.filter((x) => x.module_id === s.module_id).map((x) => x.id) };
@@ -591,7 +637,8 @@ function proposeEndTimer(ctx0: ToolContext): AssistantTool {
       ),
     },
     run: async (input, ctx) => {
-      const s = findSubject(ctx, input.subject);
+      const s = findSubject(ctx, input.subject, true);
+      if (isWhich(s)) return s;
       if (!s || !can(ctx.me, s.module_id, "add")) return { error: "not_allowed", message: "You cannot log for that subject." };
       const r = await rpc(ctx, "home_summary", { p_subject_id: s.id });
       if (!r.ok) return r;
@@ -611,7 +658,8 @@ function proposeEndTimer(ctx0: ToolContext): AssistantTool {
         id: newId(),
         kind: "end_timer",
         summary: `${t?.icon ?? ""} ${label} ended · ${s.name} · ${local(o.occurred_at, ctx.tz)} → ${local(e.at, ctx.tz)?.slice(11)}`.trim(),
-        end_timer: { entry_id: o.id, subject_name: s.name, type_id: o.type_id, type_label: label, since: o.occurred_at, ended_at: e.at },
+        // The child's id rides on the card only where there is more than one child (a correction replaces the same child's card).
+        end_timer: { entry_id: o.id, subject_name: s.name, ...(ctx.subjects.length > 1 ? { subject_id: s.id } : {}), type_id: o.type_id, type_label: label, since: o.occurred_at, ended_at: e.at },
         ...(input.replaces_previous === true ? { replaces: true } : {}),
       };
       ctx.proposals.push(p);
@@ -672,6 +720,7 @@ function coachPlan(ctx0: ToolContext): AssistantTool {
     },
     run: async (input, ctx) => {
       const s = findSubject(ctx, input.subject);
+      if (isWhich(s)) return s;
       if (!s || s.kind !== "child") return { error: "unknown_subject" };
       return rpc(ctx, "coach_plan_active", { p_subject_id: s.id });
     },
@@ -687,6 +736,7 @@ function sleepRhythm(ctx0: ToolContext): AssistantTool {
     },
     run: async (input, ctx) => {
       const s = findSubject(ctx, input.subject);
+      if (isWhich(s)) return s;
       if (!s || s.kind !== "child") return { error: "unknown_subject" };
       const r = await rpc(ctx, "care_entries_list", { p_subject_id: s.id, p_from: new Date(ctx.now.getTime() - 14 * 86_400_000).toISOString(), p_to: ctx.now.toISOString() });
       if (!r.ok) return r;
@@ -729,6 +779,7 @@ function ageOutlookTool(ctx0: ToolContext): AssistantTool {
     },
     run: async (input, ctx) => {
       const s = findSubject(ctx, input.subject);
+      if (isWhich(s)) return s;
       if (!s || s.kind !== "child") return { error: "unknown_subject" };
       const w = leapWeek(ageDaysOf(ctx, s));
       return { subject: s.name, ...outlookOf(ctx, s, ageDaysOf(ctx, s)), week: w ? { week: w.week, stretch: w.band.title, expect: w.band.expect, often_harder: w.band.tough, tip: w.band.tip, next_stretch: w.next?.title ?? null, weeks_to_next: w.weeksToNext } : null };
@@ -766,6 +817,7 @@ function dayScheduleTool(ctx0: ToolContext): AssistantTool {
     },
     run: async (input, ctx) => {
       const s = findSubject(ctx, input.subject);
+      if (isWhich(s)) return s;
       if (!s || s.kind !== "child") return { error: "unknown_subject" };
       const m = /^(\d{1,2}):(\d{2})$/.exec(String(input.wake_time ?? "").trim());
       if (!m) return { error: "bad_time", message: "wake_time as HH:MM" };
@@ -809,6 +861,7 @@ function redFlagCheck(ctx0: ToolContext): AssistantTool {
     },
     run: async (input, ctx) => {
       const s = findSubject(ctx, input.subject);
+      if (isWhich(s)) return s;
       if (!s || s.kind !== "child") return { error: "unknown_subject" };
       const d = Math.min(3, Math.max(1, Math.round(Number(input.days) || 1)));
       const r = await rpc(ctx, "care_entries_list", { p_subject_id: s.id, p_from: new Date(ctx.now.getTime() - (d + 6) * 86_400_000).toISOString(), p_to: ctx.now.toISOString() });
@@ -832,6 +885,7 @@ function planHistory(ctx0: ToolContext): AssistantTool {
     },
     run: async (input, ctx) => {
       const s = findSubject(ctx, input.subject);
+      if (isWhich(s)) return s;
       if (!s || s.kind !== "child") return { error: "unknown_subject" };
       return rpc(ctx, "coach_plan_history", { p_subject_id: s.id, p_limit: 8 });
     },
@@ -876,7 +930,8 @@ function proposePlan(ctx0: ToolContext): AssistantTool {
       ),
     },
     run: async (input, ctx) => {
-      const s = findSubject(ctx, input.subject);
+      const s = findSubject(ctx, input.subject, true);
+      if (isWhich(s)) return s;
       if (!s || !can(ctx.me, s.module_id, "add")) return { error: "not_allowed" };
       const goal = String(input.goal ?? "").trim().slice(0, 120);
       const raw = Array.isArray(input.steps) ? (input.steps as { day?: unknown; step?: unknown }[]) : [];
@@ -1009,7 +1064,8 @@ function proposeCustody(ctx0: ToolContext): AssistantTool {
       ),
     },
     run: async (input, ctx) => {
-      const s = findSubject(ctx, input.subject);
+      const s = findSubject(ctx, input.subject, true);
+      if (isWhich(s)) return s;
       if (!s || !can(ctx.me, s.module_id, "add")) return { error: "not_allowed", message: "You cannot change who has that child." };
       const m = matchMember(ctx.people, input.member, ctx.me.member.id);
       if (!m.ok) return { error: m.error === "ambiguous" ? "ambiguous_member" : "unknown_member", options: m.options.map((p) => p.name), message: m.error === "ambiguous" ? "More than one person fits: ask which with ask_choice." : "Nobody of that name in the house: ask who, with the names as options." };
@@ -1270,6 +1326,7 @@ function medicinesTool(ctx0: ToolContext): AssistantTool {
     },
     run: async (input, ctx) => {
       const s = findSubject(ctx, input.subject);
+      if (isWhich(s)) return s;
       if (!s) return { error: "unknown_subject", known: ctx.subjects.map((x) => x.name) };
       const r = await rpc(ctx, "medicines_list", { p_subject_id: s.id });
       if (!r.ok) return r;
@@ -1302,7 +1359,8 @@ function proposeMedicineDose(ctx0: ToolContext): AssistantTool {
       ),
     },
     run: async (input, ctx) => {
-      const s = findSubject(ctx, input.subject);
+      const s = findSubject(ctx, input.subject, true);
+      if (isWhich(s)) return s;
       if (!s || !can(ctx.me, s.module_id, "add")) return { error: "not_allowed", message: "You cannot log for that child." };
       const r = await rpc(ctx, "medicines_list", { p_subject_id: s.id });
       if (!r.ok) return r;
@@ -1385,7 +1443,8 @@ function proposeVaccines(ctx0: ToolContext): AssistantTool {
       ),
     },
     run: async (input, ctx) => {
-      const s = findSubject(ctx, input.subject);
+      const s = findSubject(ctx, input.subject, true);
+      if (isWhich(s)) return s;
       if (!s || !can(ctx.me, s.module_id, "add")) return { error: "not_allowed", message: "You cannot record vaccines for that child." };
       const today = todayYmd(ctx.tz, ctx.now);
       const day = String(input.given_on ?? "").trim().slice(0, 10) || today;
@@ -1566,7 +1625,8 @@ export async function loadContext(supabase: SupabaseClient, me: Me, now = new Da
   type MemberRow = { id: string; display_name: string; routine: string | null; role_id: string; relationship: string | null };
   type SubjectRow = Omit<SubjectInfo, "sex" | "species"> & { profile: Record<string, unknown> | null; settings?: unknown };
   const [{ data: subjects }, { data: types }, { data: members }, { data: roles }, { data: memData }, { data: skillData }, { data: recapData }] = await Promise.all([
-    supabase.from("care_subjects").select("id,name,module_id,kind,birth_date,profile,settings").eq("is_active", true).order("sort"),
+    // The one order of the children, as me().subjects has it: sort, then when added, then id.
+    supabase.from("care_subjects").select("id,name,module_id,kind,birth_date,profile,settings").eq("is_active", true).order("sort").order("created_at").order("id"),
     supabase.from("care_entry_types").select("*").eq("is_active", true).order("module_id").order("sort"),
     supabase.from("members").select("id,display_name,routine,role_id,relationship").eq("is_active", true).order("display_name"),
     supabase.from("roles").select("id,label"),
@@ -1577,13 +1637,16 @@ export async function loadContext(supabase: SupabaseClient, me: Me, now = new Da
   ]);
   // The settings hold "{Name}'s day". They are read once, below, and are not part of what the tools know of a subject.
   const settings = new Map<string, unknown>();
-  const subs: SubjectInfo[] = (((subjects as SubjectRow[] | null) ?? []) as SubjectRow[]).map(({ profile, settings: stored, ...s }) => {
+  const rows = ((subjects as SubjectRow[] | null) ?? []) as SubjectRow[];
+  const subs: SubjectInfo[] = rows.map(({ profile, settings: stored, ...s }) => {
     settings.set(s.id, stored);
     return {
       ...s,
       sex: typeof profile?.sex === "string" ? profile.sex : null,
       species: typeof profile?.species === "string" ? profile.species : null,
       ambulance: ambulanceOf(profile),
+      // With two or more children a request is matched to a child by name, in any language the family gave.
+      ...(rows.length > 1 ? { names: otherNames(profile) } : {}),
     };
   });
   const people = ((members as MemberRow[] | null) ?? []).map((m) => ({ id: m.id, name: m.display_name, routine: m.routine, relationship: m.relationship, role: roleLabel(m.role_id, (roles as { id: string; label: string }[] | null) ?? []) }));

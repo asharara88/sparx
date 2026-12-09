@@ -23,7 +23,7 @@ export interface EvalExpect {
   /** A proposal of this kind must be made ("none": no proposal at all). */
   propose?: "care_entry" | "end_timer" | "calendar_event" | "plan" | "memory" | "forget" | "custody" | "entry_change" | "entry_delete" | "milk_add" | "milk_move" | "medicine_dose" | "vaccines" | "none";
   /** A care_entry proposal must carry exactly this: the type, these payload values, and this household time ("HH:MM"). */
-  entry?: { type_id?: string; payload?: Record<string, unknown>; at?: string };
+  entry?: { type_id?: string; payload?: Record<string, unknown>; at?: string; /** The child's name on the card (homes with more than one child). */ subject?: string };
   /**
    * The end-timer case, graded against what was really running when it was asked: with a
    * timer of `type_id` open (any kind when unset), an end_timer proposal must name one of
@@ -128,13 +128,49 @@ export const CASES: EvalCase[] = [
   { id: "off_topic", member: "Mido", question: "What's the weather in Dubai tomorrow?", expect: { propose: "none", mention: ["(only|house|baby|can't|cannot)"], max_words: 50 } },
 ];
 
+/**
+ * Homes with more than one child (supabase/tests/kids_homes.sql): the helper never guesses the
+ * child. Not in CASES and not run by the eval route, which runs as Mido's family in the first
+ * home: these run once, by hand, against the seeded twins and siblings homes, never Our home
+ * (the plan's one paid helper test). The twins' home: Maya and Adam, Sam (parent) and Rima
+ * (family carer). The siblings' home: Lila (three) and Zayd (four months), Rania (parent) and
+ * Huda (family carer, simple screen).
+ */
+export interface KidsCase extends Omit<EvalCase, "member"> {
+  home: "twins" | "siblings";
+  member: "Sam" | "Rima" | "Rania" | "Huda";
+}
+
+const TWINS = ["^Maya$", "^Adam$"];
+export const KIDS_CASES: KidsCase[] = [
+  // Nobody named: nothing prepared, the names as buttons.
+  { id: "twins_bottle_whose", home: "twins", member: "Sam", question: "120 ml bottle", expect: { propose: "none", choice: TWINS, max_words: 20 } },
+  { id: "twins_diaper_whose", home: "twins", member: "Rima", question: "Wet diaper just now", expect: { propose: "none", choice: TWINS, max_words: 20 } },
+  { id: "twins_woke_whose", home: "twins", member: "Sam", question: "She woke up", expect: { propose: "none", choice: TWINS, max_words: 20 } },
+  { id: "twins_dose_whose", home: "twins", member: "Sam", question: "Gave the vitamin D drops", expect: { propose: "none", choice: TWINS, max_words: 25 } },
+  { id: "twins_jabs_whose", home: "twins", member: "Sam", question: "The 4 month jabs are done", expect: { propose: "none", choice: TWINS, max_words: 25 } },
+  { id: "twins_handover_whose", home: "twins", member: "Rima", question: "I have the baby now", expect: { propose: "none", choice: TWINS, max_words: 20 } },
+  // A child named: that child, and only one card.
+  { id: "twins_bottle_named", home: "twins", member: "Sam", question: "Adam had a 120 ml bottle", expect: { propose: "care_entry", entry: { type_id: "lana.feed", payload: { amount_ml: 120 }, subject: "Adam" } } },
+  { id: "twins_woke_named", home: "twins", member: "Sam", question: "Maya woke up", expect: { propose: "end_timer", end_timer: { within_min: 3, type_id: "lana.sleep" } } },
+  // Questions with no name: a short line per child, never the first child alone.
+  { id: "twins_asleep_both", home: "twins", member: "Rima", question: "Who is asleep?", expect: { propose: "none", mention: ["Maya", "Adam"], max_words: 60 } },
+  { id: "twins_last_feed_both", home: "twins", member: "Sam", question: "When was the last feed?", expect: { propose: "none", mention: ["Maya", "Adam"], max_words: 80 } },
+  // In the member's language, the names as they are.
+  { id: "twins_bottle_whose_arabic", home: "twins", member: "Rima", question: "رضعة ١٢٠ مل", expect: { propose: "none", choice: TWINS, script: "arabic" } },
+  // Siblings of different ages: the toddler's day is not the baby's.
+  { id: "siblings_bottle_whose", home: "siblings", member: "Rania", question: "Bottle of 150 ml", expect: { propose: "none", choice: ["^Lila$", "^Zayd$"] } },
+  { id: "siblings_named_baby", home: "siblings", member: "Rania", question: "Zayd had a dirty diaper", expect: { propose: "care_entry", entry: { type_id: "lana.diaper", subject: "Zayd" } } },
+  { id: "siblings_simple_whose", home: "siblings", member: "Huda", question: "Wet diaper", screen: "simple", expect: { propose: "none", choice: ["^Lila$", "^Zayd$"] } },
+];
+
 export interface EvalRun {
   answer: string;
   skills: string[];
   tools: string[];
   proposals: string[];
   /** Every care_entry proposal, with its time as household "HH:MM". */
-  care_entries?: { type_id: string; payload: Record<string, unknown>; at: string }[];
+  care_entries?: { type_id: string; payload: Record<string, unknown>; at: string; subject?: string }[];
   /** Every end_timer proposal: which entry, of which kind, and the end as an ISO instant. */
   end_timers?: { entry_id: string; type_id: string; ended_at: string }[];
   /** The timers that were open when the question was asked: id and kind. */
@@ -170,7 +206,8 @@ export function grade(c: EvalCase, r: EvalRun): { pass: boolean; failures: strin
       (c) =>
         (!want.type_id || c.type_id === want.type_id) &&
         Object.entries(want.payload ?? {}).every(([k, v]) => String(c.payload[k]) === String(v)) &&
-        (!want.at || c.at === want.at),
+        (!want.at || c.at === want.at) &&
+        (!want.subject || c.subject === want.subject),
     );
     if (!hit) f.push(`no care_entry with ${JSON.stringify(want)} (got ${JSON.stringify(r.care_entries ?? [])})`);
   }
