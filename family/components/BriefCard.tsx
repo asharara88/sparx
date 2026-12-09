@@ -1,13 +1,14 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useRef, useState } from "react";
 import type { Brief, RpcError } from "@/lib/types";
 import { useMe } from "@/lib/me-context";
 import { Cited } from "./Cited";
 import { apiFetch } from "@/lib/supabase/client";
+import { useWhenOpen } from "@/lib/use-when-open";
 
 /**
  * This morning's brief (from 06:00) or this evening's digest (from 17:00), written
- * once per member per day the first time the screen is opened, then kept.
+ * once per member per day the first time it is shown (its row opened, when it sits in one), then kept.
  */
 export function BriefCard({ hour }: { hour: number }) {
   const me = useMe();
@@ -35,10 +36,8 @@ export function BriefCard({ hour }: { hour: number }) {
       setMsg("No connection.");
     }
   }
-  useEffect(() => {
-    void load();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [kind]);
+  const box = useRef<HTMLElement>(null);
+  useWhenOpen(box, () => void load(), !!kind);
 
   if (!kind) return null;
   if (state === "off") {
@@ -46,7 +45,7 @@ export function BriefCard({ hour }: { hour: number }) {
     return me.role.id === "admin" ? <p className="muted px-1 text-sm">The brief is off. {msg}</p> : null;
   }
   return (
-    <section className="card" aria-labelledby="brief-h">
+    <section ref={box} className="card" aria-labelledby="brief-h">
       <div className="flex items-baseline justify-between gap-2">
         <h2 id="brief-h" className="text-xl font-semibold">
           {kind === "morning" ? "This morning" : "Today, in short"}

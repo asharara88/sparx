@@ -25,6 +25,13 @@
 // test's own hand reaching the screen). The server's own answer time is printed but has no
 // budget: in screenshot mode it is mostly psql starting.
 //
+// Serve it without a model key (in a cloud session: env -u ANTHROPIC_API_SECRET_KEY npx next start).
+// The workflow has none; a server that has one calls the model wherever the app would, and the
+// first visit of a fresh database then counts what writing a brief costs, not what the screen does.
+// Until 9 December that was Week, at 36 to 40 database calls where a second run read 9: its two
+// helper cards wrote the day's brief and the week's note on load, from inside a closed row. They
+// now load when that row is opened (lib/use-when-open.ts), so Week reads 5 with a key or without.
+//
 // The demo home has nobody on the simple screen, so the database needs one line after
 // demo_data.sql, or the "Home, simple screen" row would time the full Home a second time
 // (it did until 26 November; the row now fails when the simple screen is not what it got):
@@ -76,7 +83,9 @@ const SCREENS = [
   { name: "Home", route: "/", db: 10, js: 950 },
   { name: "Home, simple screen", route: "/", as: SIMPLE, must: '[data-screen="simple"]', db: 7, js: 950 },
   { name: "Child, Today", route: "/baby", db: 6, js: 920 },
-  { name: "Child, Week", route: "/baby?tab=week", db: 11, js: 920 },
+  // Week's 11 became 6 on 9 December: it made 9, 4 of them its closed helper row's two cards
+  // asking for their brief on load; they now ask when the row is opened, so it makes 5.
+  { name: "Child, Week", route: "/baby?tab=week", db: 6, js: 920 },
   { name: "Feeds", route: "/baby/feed", db: 6, js: 900 },
   { name: "Sleep", route: "/baby/sleep", db: 5, js: 900 },
   { name: "Milk", route: "/baby/milk", db: 6, js: 870 },
