@@ -81,7 +81,13 @@ export function Nav() {
           return (
             <li key={it.href}>
               <Link prefetch={false} href={it.href} onClick={(e) => go(e, it.href)} aria-current={active ? "page" : undefined} className="tab">
-                <Icon name={it.icon} size={24} strokeWidth={active ? 2.25 : 1.75} />
+                {it.icon === "home" ? (
+                  // The first tab is the bear (Mido, 9 December): the house icon left for it, so the logo is on every
+                  // screen and no screen grew. Drawn by CSS from public/brand/mark-mono.svg (.tab-bear), so it adds no JavaScript.
+                  <span aria-hidden="true" className="tab-bear" />
+                ) : (
+                  <Icon name={it.icon} size={24} strokeWidth={active ? 2.25 : 1.75} />
+                )}
                 <span>{it.label}</span>
               </Link>
             </li>

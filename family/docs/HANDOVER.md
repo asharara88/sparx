@@ -225,7 +225,7 @@ Done and live:
   from 24 weeks to 12 months. Every line of it is health text in `docs/HEALTH_CLAIMS.md` (24 rows), each with
   its source; **no paediatrician has read it**, and the NHS pages were checked through a search,
   not opened. Still to come: asking the helper to change the week.
-- Photos, step 2 (9 December, `…7110`): capture. One small camera icon (`components/PhotoButton.tsx`)
+- Photos, step 2 (9 December, `…7120`): capture. One small camera icon (`components/PhotoButton.tsx`)
   in the quick sheets Home's rows open and in the entry form, with "Library" beside it; never
   on Home's first screen, never a step. A library photo offers its own time (read from the file
   on the phone, `exifTakenAt` in `lib/jpeg.ts`) and the member taps Use or No. The entry is
@@ -376,57 +376,74 @@ Open:
   closes one left on since yesterday instead of handing it back.
 - **The assistant eval has never been run** against the deployed app. It costs
   real model calls: `EVAL_URL=… npm run eval:assistant` with `CRON_SECRET` set.
-- **Confirm e-mail: ON before Google, and before other families join. It narrows the hole;
-  it does not close it.** Since migration `…7097` joining a home is by invite link only
-  (migration 5300): no account is linked to a member row by its e-mail. But "Confirm email"
-  was still OFF in Supabase Auth on 6 November, so anyone can register an address that is
-  not theirs, with a password, and the account is confirmed at once. When the real owner of
-  that address later signs in with Google, or with an e-mail link, Supabase puts them on
-  that same account and the stranger's password still works: once they accept their invite,
-  the stranger is that person in their home.
-  - What ON covers. The stranger's account stays unconfirmed, and an unconfirmed account
-    cannot sign in. When the real person signs in with Google, with an e-mail link or
-    through "Forgot password", Supabase removes a password that was set before the address
-    was confirmed. Google is in Supabase's own docs; the other two were read in the auth
-    server's source on 7 December, not tested on the live project. This is for accounts
-    made after the switch: one made while it was off is confirmed already and stays so
-    (look through Authentication → Users once, when switching it on).
-  - What ON does not cover (read in the same source, not tested). If a stranger registered
-    the address first and the real person then taps "Create account" with her own password,
-    Supabase keeps the first password and sends her a confirmation mail, and her tap on it
-    confirms the account with the stranger's password on it. The same if she taps the
-    confirmation mail the stranger's sign-up caused. After either tap the stranger can sign
-    in to her account.
-  - Until the app closes this (the join page asking anyone who did not type her password in
-    that visit to choose one: put to Mido, not built), tell every invited person: after
-    joining, set your password once more under More → Password (`/me/password`), which
-    replaces whatever password was on the account and signs every other device out (read,
-    not tested; a device already signed in can go on until its sign-in runs out, an hour by
-    default); and do not tap a confirmation mail you did not ask for. If it answers that
-    the new password must be different from the old one, the password on the account is
-    already yours and there is nothing more to do (not tested on the live project). An
-    admin who joined this way also looks once at Members and the Audit screen for a person
-    or an invite link they did not make: the new password does not undo what a stranger
-    did while signed in.
-  - The order: custom SMTP (Supabase's built-in sender is for testing, a few mails an
-    hour), then "Confirm email" ON, and only then the Google provider. Leave Google off
-    until then. On 7 December the live project had one Google identity, so the provider has
-    been on: check it. If "Confirm email" is still off, switch Google off, but first check
-    that each admin can sign in with a password (one live account has a Google identity).
-    The sign-up form already says "check your e-mail".
-- **Other families.** Anyone can sign up and start a home (an account keeps at most 3 it
-  started and starts at most 3 in a day; everyone together 10 a day: migration `…7097`).
-  A stranger with several accounts (four are enough) can still use up the day's 10 places,
-  and a family is then told to try tomorrow; no screen shows it. Who used them:
+- **Confirm e-mail: still worth turning ON; it no longer guards a home on its own.** "Confirm
+  email" was OFF in Supabase Auth on 6 November, so anyone can register an address that is not
+  theirs, with a password, and the account is confirmed at once. When the real owner later signs
+  in with Google, an e-mail link or a reset link, Supabase puts her on that same account and the
+  stranger's password still works on it. Since migration `…7101` (the password step) that is not
+  a way into a home:
+  - Joining. The invite page asks for a password when the account has one that this visit did
+    not prove: she came by Google, an e-mail link or a reset link (the token's `amr` has no
+    `password`), and the account has a password. Saving her choice replaces his and signs every
+    other session out; the page then signs in with it and joins. `member_invite_accept` refuses
+    (`password_first`) until the session is a password sign-in, or the account has no password at
+    all (Google only, e-mail link only, the setup script's placeholders: nobody can sign in to
+    those with a password, so they are not asked) and no other session signed in to it. A used,
+    old or gone link says so first. When accept answers `password_first` with no boxes shown,
+    the page signs other sessions out and asks once more (a Google-only person on two phones
+    still joins in one tap; a stranger's anonymous session on her address is signed out).
+  - Starting a home. `household_create` checks the same rule for everyone but an active admin of
+    the first home (being in some home already is no proof: a stranger can put her account in a
+    home of his first), and the start form shows the same two boxes.
+  - Already in the home: the join page asks nothing (`need_password` is set only when accept
+    would stop at the rule), so an admin checking a link she made is not made to change hers.
+  - "Forgot password" from the join page comes back to the join page with `?reset=1`
+    (`afterRecovery` in `lib/join.ts`, and `HashSession`), and there the two boxes show whatever
+    the link's state (open, or already joined): she sets the password she asked for. A PKCE
+    `?code=` reset link carries no type; it lands on the join page without `?reset=1`, as before.
+  - With "Confirm email" ON, a new person who taps Create account on an invite comes back from
+    the confirmation mail on an e-mail-link session, and the step asks for a password once more.
+    Typing the same one counts as saved (`same_password`).
+  - Still open. An access token already issued to a stranger keeps working until it expires (an
+    hour by default); his refresh tokens are dead once she chooses her password. The calls that
+    hand out a lasting place (an invite link, joining, starting a home, a start code, a phone's
+    notifications through `push_subscribe`) refuse a
+    token whose session is gone (`private.session_alive()`, reading `auth.sessions`); reads and
+    everyday writes do not (that needs a check in `current_member_id()`, which every request
+    runs: not done, to leave the live home untouched). Check on live once: tokens carry
+    `session_id`, and `select count(*) from auth.sessions` works as postgres (if not, the check
+    lets everything through). After a join that needed the step, an admin glances at the Audit
+    screen for that first hour. Read in the auth server's source at the commit Supabase ran on 4 December
+    (`same_password`, `weak_password`, `reauthentication_needed`, `current_password_required`,
+    the `amr` claim), not tested on the live project.
+  - Settings the step relies on: no CAPTCHA on sign-in, a minimum password length of 8 or less,
+    and "Secure password change" (reauthentication) and "Require current password" off; with
+    either on, the page tells her to sign out and in again, or to use Forgot password.
+  - Keep OFF in Supabase Auth: "Allow anonymous sign-ins", "Manual linking" and the Phone
+    provider (each lets a stranger keep a session on her account that her password does not
+    replace), and best also multi-factor (TOTP) enrolment: the app has no screen for it, and a
+    factor a stranger set up stops her saving a password (`insufficient_aal`; the page says a
+    second sign-in step she did not set up is on the account). Cure: delete that auth user in
+    Supabase, then send a new link. Mido checks these once.
+  - The order is unchanged and still Mido's: custom SMTP (Supabase's built-in sender is for
+    testing, a few mails an hour), then "Confirm email" ON, then the Google provider. On 7
+    December the live project had one Google identity, so the provider has been on: check it.
+- **Other families.** Starting a home needs a start code (migration `…7101`). An admin of the
+  first home makes one under Members, Home settings, Start codes, and sends its link
+  (`/start/XXXX-XXXX-XXXX`) by hand; it works once, for seven days, and up to 10 can wait at
+  once. Only its sha256 is stored; the screen shows it once. A wrong, used, cancelled or old code
+  gets one plain message and is not counted against the day. The first home's admins need no
+  code. The limits of `…7097` stay behind it: an account keeps at most 3 homes it started and
+  starts at most 3 in a day, everyone together 10 a day. Who used the day's places:
   `select user_id, count(*) from private.home_starts where made_at > now() - interval '24 hours' group by 1;`
   To free them:
   `delete from private.home_starts where user_id = '<that id>' and made_at > now() - interval '24 hours';`
-  and ban the account in Supabase Auth. The real cure is a start code Mido gives to
-  families (put to him, not built). The helper is capped per home and per member each day
-  (README, "Spending limit"); the child's emergency number is the
-  family's own (new homes get it from the time zone where certain, else they type it). Still
-  shared by every home and editable only from the first: roles and permissions, entry types,
-  the UAE vaccine schedule and the helper's skills.
+  and ban the account in Supabase Auth. To open sign-ups to anyone again (the database owner
+  only; no API role can): `update private.platform set start_code_needed = false;`. The helper
+  is capped per home and per member each day (README, "Spending limit"); the child's emergency
+  number is the family's own (new homes get it from the time zone where certain, else they type
+  it). Still shared by every home and editable only from the first: roles and permissions, entry
+  types, the UAE vaccine schedule and the helper's skills.
 - **A home too big to back up (open).** `care_entries.note` has no length limit, so one
   account can make its own home slow or too large for the nightly backup (a probe stored
   2 MB notes as an ordinary new account). What holds it for now: that home may use at most

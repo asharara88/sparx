@@ -18,7 +18,7 @@ export function DeleteHome({ household, platform }: { household: Household; plat
   if (platform) {
     return (
       <p className="muted text-sm">
-        This is the first home on elnunu. It holds the roles, entry types and helper skills every home shares, so it cannot be deleted from the app.
+        The first home on elnunu cannot be deleted.
       </p>
     );
   }

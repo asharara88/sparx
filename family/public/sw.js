@@ -1,7 +1,7 @@
 /* Minimal app-shell cache so the installed app opens offline and queued
    entries can be made. Data always comes from the network. */
-const CACHE = "elnunu-shell-v7";
-const SHELL = ["/", "/baby", "/calendar", "/send", "/manifest.webmanifest", "/icons/icon-192.png", "/icons/icon-512.png"];
+const CACHE = "elnunu-shell-v8";
+const SHELL = ["/", "/baby", "/calendar", "/send", "/manifest.webmanifest", "/icons/icon-192.png", "/icons/icon-512.png", "/brand/mark-mono.svg"];
 
 self.addEventListener("install", (event) => {
   event.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL).catch(() => {})));

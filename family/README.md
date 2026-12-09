@@ -302,42 +302,54 @@ testing and sends only a few mails an hour). The order is custom SMTP, then "Con
 ON, then the Google provider, all **before other families join**. Leave Google off until
 then.
 
-Why. Joining a home is by invite link only (migration 7097), but anyone can register an
-address that is not theirs, with a password. While "Confirm email" is off, that account is
-confirmed at once. When the real owner of the address later signs in with Google or an
-e-mail link, Supabase puts her on that same account and the stranger's password still
-works: once she accepts her invite, the stranger is that person in her home.
+Why. Anyone can register an address that is not theirs, with a password, and while "Confirm
+email" is off that account is confirmed at once. When the real owner later signs in with
+Google or an e-mail link, Supabase puts her on that same account and the stranger's password
+still works on it. ON narrows this (an unconfirmed account cannot sign in, and a Google, e-mail
+link or "Forgot password" sign-in removes a password set before the address was confirmed); it
+does not close it (a "Create account" tap or a confirmation-mail tap can still confirm the
+account with his password on it). Read in the auth server's source, not tested on live.
 
-**ON narrows this. It does not close it.**
+**The app closes it (migration 7101): a password step, and a start code.**
 
-- What ON covers. The stranger's account stays unconfirmed, and an unconfirmed account
-  cannot sign in. When the real person signs in with Google, with an e-mail link or through
-  "Forgot password", Supabase removes a password that was set before the address was
-  confirmed. (Google: Supabase's own docs. The e-mail link and "Forgot password": read in
-  the auth server's source on 7 December 2026, not tested on the live project.) This is for
-  accounts made after the switch: one made while it was off is confirmed already and stays
-  so.
-- What ON does not cover (read in the same source, not tested). If a stranger registered
-  the address first and the real person then taps "Create account" with her own password,
-  Supabase keeps the first password, not hers, and sends her a confirmation mail; her tap
-  on it confirms the account with the stranger's password on it. The same if she taps the
-  confirmation mail the stranger's sign-up caused. After either tap the stranger can sign
-  in to her account.
+- Joining needs a password typed on the join page, unless the account has none. When the
+  signed-in session was not opened with the account's password (Google, an e-mail link, a
+  reset link) and the account has a password, the page asks her to choose one: saving it
+  replaces any other password and signs every other session out, then the page signs in with
+  it and joins. `member_invite_accept` refuses until then (`password_first`). An account with
+  no password at all (Google only) is not asked: nobody can sign in to it with a password. It
+  must also have no other session signed in (a stranger could hold one: an anonymous sign-in
+  that then took her address, or a sign-in he linked to it); when one is, the page signs it out
+  and asks again, so she still joins with one tap.
+- Starting a home needs a start code from an admin of the first home (Members, Home settings,
+  Start codes; it works once, for seven days, sent as a link `/start/XXXX-XXXX-XXXX`). The
+  first home's admins need none. Anyone else starting a home goes through the same password
+  step. The limits stay behind it: 3 homes kept per account, 3 a day per
+  account, 10 a day for everyone. `private.platform.start_code_needed` is the operator's
+  switch (true; only the database owner can change it).
+- Left open: an access token a stranger already holds works until it expires (an hour by
+  default) for reading and everyday writes; his refresh tokens die when she chooses her
+  password, and his token can no longer make an invite link, join, start a home, make a
+  start code or add a phone for notifications.
+- With "Confirm email" ON, someone who taps Create account on an invite meets the step once
+  more after the confirmation mail; typing the same password again is fine.
 
-The app does not close this yet. What would: the join page asking anyone who did not type
-her password in that visit to choose one (put to Mido, not built). Until then, tell every
-invited person:
+Settings the step relies on (Authentication → Sign In / Providers and → Policies): no CAPTCHA
+on sign-in, a minimum password length of 8 or less, and "Secure password change" and "Require
+current password" off. With either of those on, the page tells her to sign out and in again,
+or to use "Forgot password", which brings her back to the join page.
 
-- After joining, set your password once more under More → Password (`/me/password`). That
-  replaces whatever password was on the account and signs every other device out (read,
-  not tested; a device that is already signed in can go on until its sign-in runs out, an
-  hour by default). If it answers that the new password must be different from the old
-  one, the password on the account is already yours and there is nothing more to do (not
-  tested on the live project).
+Keep these OFF (Authentication → Sign In / Providers): "Allow anonymous sign-ins", "Manual
+linking" and the Phone provider. Each lets a stranger hold a session on her account that her
+new password does not replace (an anonymous account that takes her address; his own Google or
+phone linked to her account). Multi-factor (TOTP) enrolment is best off too: the app has no
+screen for it, and a stranger who sets one up on her account stops her saving a password (the
+page says so: "a second sign-in step that you did not set up"). The cure then is for Mido to
+delete that auth user in Supabase and send a new link.
+
 - Do not tap a confirmation mail you did not ask for.
-- An admin who joined this way also looks once at Members and the Audit screen for a
-  person or an invite link they did not make: the new password does not undo what a
-  stranger did while signed in.
+- An admin who joined through the password step looks once at the Audit screen for that
+  first hour: the new password does not undo what a stranger did before it.
 
 #### Google sign-in
 
@@ -503,10 +515,10 @@ signed-in account that is in no home gets the "Not in a home yet" screen: ask fo
 invite link, or start a home. An admin invites people from the Members screen: add
 the name and role, then *Send an invite link* (any e-mail they sign in with joins
 them as that member; migration 5300). That is the only way in: an e-mail on the row
-links nothing (migration 7097). Before other families join, "Confirm email" must be on
-(section 1, Auth settings, which also says what it leaves open and what to tell each
-invited person). One account keeps at most 3 homes it started and starts at most 3 in a
-day; everyone together starts at most 10 in a day.
+links nothing (migration 7097). Joining asks for a password on the invite page unless the
+account has none, and starting a home needs a start code from an admin of the first home
+(migration 7101; section 1, Auth settings). One account keeps at most 3 homes it started and
+starts at most 3 in a day; everyone together starts at most 10 in a day.
 Since migration 4300 one account can be in several homes (a grandmother helping two
 families): the Me screen lists them with a switcher and "Create another home", and
 an admin can delete a home from the Members screen by typing its name. The setup

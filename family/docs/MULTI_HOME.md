@@ -67,8 +67,18 @@ nothing of any other.
 ## Joining
 
 - **Create a home:** a signed-in account calls
-  `household_create(name, timezone, child name, birth date, sex, your name)`.
-  It becomes the home's first admin, the child is made, and the account runs
+  `household_create(name, timezone, child name, birth date, sex, your name, code)`.
+  The last four may be left out (a call with three to six arguments works as it
+  did); `p_code` is the start code (migration 7101). The checks, in order: signed
+  in, not a preview, and the token's session still alive; the inputs; the start code, unless the caller is an
+  active admin of the first home, the deployment has nobody in it yet, or
+  `private.platform.start_code_needed` is false (none: `need_code`; wrong, used,
+  cancelled or older than a week: `bad_code`, one message); for every caller but
+  an active admin of the first home, the password rule below (`password_first`;
+  being in some home already is no proof, as a stranger can put her account in a
+  home of his first); the three limits. A refusal
+  writes nothing: no start is counted and the code stays good. Once the home is
+  made the code is marked used, by whom and for which home. It becomes the home's first admin, the child is made, and the account runs
   as that home from then on. An account in no home gets the screen on sign-in;
   a member makes another home from "Create another home" on the Me screen. If
   the e-mail is already on some home's list, the first sign-in lands there
@@ -92,33 +102,43 @@ nothing of any other.
   stay linked. The setup script links the accounts it makes itself, with the
   service role, and a signed-in user cannot set a row's account by a direct
   write. An account in no home gets a screen that says to ask for an invite
-  link; starting a new home is a second, deliberate tap. One account keeps at
+  link; starting a new home is a second, deliberate tap, and needs a start code. One account keeps at
   most 3 homes it started (the homes it made that still exist; joined ones do
   not count) and starts at most 3 in any 24 hours; everyone together starts at
   most 10 in any 24 hours. For both day limits deleted homes count, so deleting
   and remaking frees no place that day. An account in no home leaves no row in
   any home's audit log.
-- **"Confirm email" must be ON** in Supabase Auth (after custom SMTP) before
-  the Google provider is switched on and before other families join; leave
-  Google off until then. It narrows a hole and does not close it. Joining is by
-  invite link only, but a stranger can register a person's address first, with
-  a password. While it is off, that account is confirmed at once: when the
-  person signs in with Google or an e-mail link, Supabase puts them on that same
-  account and the stranger's password still works, so the stranger is them in
-  their home. With it on, the stranger's account stays unconfirmed, an
-  unconfirmed account cannot sign in, and Google, an e-mail link and "Forgot
-  password" each remove a password set before the address was confirmed. What
-  is left: the person taps "Create account" with her own password on an address
-  a stranger registered first (Supabase keeps the first password, and her tap on
-  the confirmation mail confirms the account with it), or taps a confirmation
-  mail she did not ask for. Until the join page closes that, each invited person
-  sets their password once more under More → Password after joining, and taps
-  no confirmation mail they did not ask for. If it answers that the new password
-  must be different from the old one, the password on the account is already
-  theirs and there is nothing more to do (not tested on the live project). An
-  admin who joined this way also looks once at Members and the Audit screen for
-  a person or an invite link they did not make. README, "Auth settings", has it in
-  full, with what was read in the auth server's source and not tested.
+- **Start codes** (migration 7101). An admin of the first home, on Members,
+  Home settings, Start codes, makes a code for a family (`start_code_create`,
+  with an optional note: who it is for), sees the last eight
+  (`start_code_list`: who for, by whom, waiting, used, cancelled or ran out;
+  never the code) and cancels a waiting one (`start_code_cancel`). The code is
+  12 signs of 32 (no 0, O, 1 or I), shown once as `XXXX-XXXX-XXXX` with a link
+  `/start/<code>`; `private.start_codes` keeps its sha256 only. It works once,
+  for seven days; at most 10 wait at once. The three functions run as app_rls,
+  which alone may read and write that table. The link leaves the code in a
+  cookie for a day and opens the start form with it filled in.
+- **The password rule** (migration 7101), `private.password_proven()`: the
+  session was opened with the account's password (the token's `amr` holds
+  `password`), or the account has no password at all and no other session is
+  signed in to it (peek ignores other sessions: the page signs them out and asks
+  again when accept answers `password_first`). It is checked in
+  `member_invite_accept` (after the refusals that name the link) and in
+  `household_create` for everyone but an active admin of the first home;
+  `member_invite_peek` reports `need_password` only when accept would stop there
+  (an open link, a place nobody has signed in to, a caller not in that home). Why: with "Confirm email" off, a stranger can register a
+  person's address first with a password; when she later signs in with Google
+  or an e-mail link she lands on that account and his password still works. The
+  join page (and the start form) asks her to choose a password before she is
+  let in: saving it replaces his and signs every other session out, and the
+  page signs in with it. An account with no password (Google only) is not asked.
+  Left open: an access token he already holds works until it expires (an hour
+  by default) for reading and everyday writes; `private.session_alive()` (the
+  token's `session_id` still in `auth.sessions`) refuses it in the calls that
+  hand out a lasting place: `member_invite_create`, `member_invite_accept`,
+  `household_create`, `start_code_create`, `push_subscribe`. A token with no `session_id`, or a
+  database where `auth.sessions` cannot be read, counts as alive. "Confirm email" ON (after custom SMTP) is still worth doing
+  before Google; README, "Auth settings", has the settings the step relies on.
 - **Leave or delete:** an admin deactivates a member on their page, as before.
   An admin deletes the whole home from the Members screen by typing its name
   (`household_delete`): every row the home owns goes with it by cascade, the

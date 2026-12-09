@@ -229,7 +229,7 @@ export interface EntryRow {
   logged_by_name?: string | null;
   attributed_to?: string | null;
   attributed_name?: string | null;
-  /** The entry's photos, oldest first (care_entries_list, migration 7110); absent when it has none. */
+  /** The entry's photos, oldest first (care_entries_list, migration 7120); absent when it has none. */
   photos?: { id: string; path: string; thumb?: string }[];
 }
 

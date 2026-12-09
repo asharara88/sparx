@@ -26,6 +26,10 @@
 \endif
 select set_config('seed.tz', :'tz', false);
 \o /dev/null
+-- These parents start their homes as sign-up does, without a start code (migration 7101): the
+-- switch is turned off for this file and put back as it was at its end.
+select set_config('seed.code_needed', (select start_code_needed::text from private.platform), false);
+update private.platform set start_code_needed = false;
 do $$
 declare
   tz text := current_setting('seed.tz');
@@ -127,4 +131,5 @@ begin
   end loop;
   perform set_config('request.jwt.claims', '', false);
 end $$;
+update private.platform set start_code_needed = current_setting('seed.code_needed')::boolean;
 \o
