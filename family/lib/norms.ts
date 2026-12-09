@@ -160,6 +160,8 @@ export interface CheckRow {
 
 export interface DayTotals {
   breast_count: number;
+  /** Every breastfeed entry (care_daily_stats, migration 7110): any at all means the day is not bottle-only. */
+  breast_entries?: number;
   bottle_count: number;
   bottle_ml: number;
   diapers_wet: number;
@@ -202,7 +204,9 @@ export function checkDay(t: DayTotals, days: number, complete: boolean, logged: 
   const rows: CheckRow[] = [];
   const feeds = t.breast_count + t.bottle_count;
   rows.push({ key: "feeds", label: "Feeds", value: count(feeds), typical: `${feedNorm.low} to ${feedNorm.high}`, verdict: judge(feeds, feedNorm), note: feedNorm.note });
-  if (t.bottle_count > 0 && t.breast_count === 0) {
+  // Bottle-only is no breastfeed entry at all: a breastfeed that followed a bottle within 30 minutes
+  // is the same feed (lib/feeds.ts) and not in breast_count, and the bottle amounts are still not the whole of it.
+  if (t.bottle_count > 0 && t.breast_count === 0 && !((t.breast_entries ?? 0) > 0)) {
     rows.push({ key: "ml", label: "Milk by bottle", value: `${Math.round(t.bottle_ml)} ml`, typical: `${mlNorm.low} to ${mlNorm.high} ml`, verdict: judge(t.bottle_ml, mlNorm) });
   } else if (t.bottle_ml > 0) {
     rows.push({ key: "ml", label: "Milk by bottle", value: `${Math.round(t.bottle_ml)} ml`, typical: "", note: "No usual amount alongside breastfeeds", verdict: complete ? "ok" : "so_far" });
@@ -238,6 +242,7 @@ function toddlerRows(t: DayTotals, norms: AgeNorms, complete: boolean, logged: L
 /** Each daily number the averages know, and the kind of entry it comes from. */
 const KIND_OF = {
   breast_count: "feed",
+  breast_entries: "feed",
   breast_min: "feed",
   left_count: "feed",
   right_count: "feed",
@@ -305,7 +310,7 @@ export function dayAverages(days: readonly AverageDay[], dayBefore: AverageDay |
   const counted = { feed: sets.feed.length, diaper: sets.diaper.length, sleep: sets.sleep.length };
   const loggedDays = days.filter((d) => has.feed(d) || has.diaper(d) || has.sleep(d)).length;
   return {
-    totals: { breast_count: mean("breast_count"), bottle_count: mean("bottle_count"), bottle_ml: mean("bottle_ml"), diapers_wet: mean("diapers_wet"), diapers_dirty: mean("diapers_dirty"), sleep_min: mean("sleep_min"), night_sleep_min: mean("night_sleep_min") },
+    totals: { breast_count: mean("breast_count"), breast_entries: mean("breast_entries"), bottle_count: mean("bottle_count"), bottle_ml: mean("bottle_ml"), diapers_wet: mean("diapers_wet"), diapers_dirty: mean("diapers_dirty"), sleep_min: mean("sleep_min"), night_sleep_min: mean("night_sleep_min") },
     mean,
     counted,
     logged: { feed: counted.feed > 0, diaper: counted.diaper > 0, sleep: counted.sleep > 0 },

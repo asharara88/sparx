@@ -59,3 +59,11 @@ test("the handover counts feeds the same way", () => {
   const s = windowStats(rows, at("07:00"), at("13:00"));
   assert.deepEqual({ breast: s.breast, bottles: s.bottles, ml: s.ml }, { breast: 1, bottles: 1, ml: 210 });
 });
+
+test("a day of bottles each followed by the breast is not judged as bottle-only", async () => {
+  const { checkDay } = await import("./norms.ts");
+  const t = { breast_count: 0, bottle_count: 8, bottle_ml: 240, diapers_wet: 6, diapers_dirty: 2, sleep_min: 900, night_sleep_min: 600 };
+  const ml = (x: typeof t & { breast_entries?: number }) => checkDay(x, 60, true, { feed: true, diaper: true, sleep: true }).find((r) => r.key === "ml");
+  assert.equal(ml(t)?.verdict, "short", "bottles alone: 240 ml is little");
+  assert.deepEqual([ml({ ...t, breast_entries: 8 })?.verdict, ml({ ...t, breast_entries: 8 })?.typical], ["ok", ""], "with breastfeeds, no usual amount");
+});

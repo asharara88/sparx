@@ -4192,7 +4192,7 @@ create temp table one_feed_mido as select public.effort_totals(:lana) as r;
 reset role;
 select pg_temp.assert((select r->>'ok' = 'true' and r->'days'->0->>'breast_count' = '2' and r->'days'->0->>'bottle_count' = '4' from one_feed_days),
   'ten entries that day are six feeds: two that began at the breast and four that began with a bottle');
-select pg_temp.assert((select r->'days'->0->>'bottle_ml' = '500' and r->'days'->0->>'breast_min' = '90' and r->'days'->0->>'left_count' = '2' and r->'days'->0->>'right_count' = '1' from one_feed_days),
+select pg_temp.assert((select r->'days'->0->>'bottle_ml' = '500' and r->'days'->0->>'breast_min' = '90' and r->'days'->0->>'breast_entries' = '3' and r->'days'->0->>'left_count' = '2' and r->'days'->0->>'right_count' = '1' from one_feed_days),
   'what went in is every entry''s: the millilitres, the minutes at the breast and the sides are summed as before');
 select pg_temp.assert((select r->'days'->0->>'night_feeds' = '1' and r->'days'->1->>'breast_count' = '0' and r->'days'->1->>'bottle_count' = '0' and r->'days'->1->>'bottle_ml' = '50' from one_feed_days),
   'the bottle at 23:50 and the one at 00:10 are one night feed, of the day it began; the next day has its millilitres and no feed of its own');

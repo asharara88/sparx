@@ -15,7 +15,9 @@
 --
 -- Three functions count feeds, and each is written again here with only that changed:
 --   home_summary      today_counts, for the feed kind (migration 6800's otherwise)
---   care_daily_stats  breast_count, bottle_count, night_feeds (migration 0600's otherwise)
+--   care_daily_stats  breast_count, bottle_count, night_feeds (migration 0600's otherwise),
+--                     and one new number, breast_entries: every breastfeed entry, so a
+--                     day with any breastfeeding can still be told from a bottle-only day
 --   effort_sums       feeds (migration 7090's otherwise). A member's total may be lower
 --                     than before; the round numbers she was already told stay told
 --                     (effort_marks only moves up).
@@ -196,6 +198,8 @@ begin
     select jsonb_agg(to_jsonb(q) order by q.day) from (
       select x.day,
              count(*) filter (where x.in_day and x.type_id = 'lana.feed' and not x.joined and x.payload->>'method' = 'Breast') as breast_count,
+             -- every breastfeed entry, joined or not: a day of bottles each followed by the breast is not a bottle-only day
+             count(*) filter (where x.in_day and x.type_id = 'lana.feed' and x.payload->>'method' = 'Breast') as breast_entries,
              coalesce(sum(extract(epoch from (x.ended_at - x.occurred_at)) / 60) filter (where x.in_day and x.type_id = 'lana.feed' and x.payload->>'method' = 'Breast'), 0)::int as breast_min,
              count(*) filter (where x.in_day and x.type_id = 'lana.feed' and x.payload->>'side' = 'Left') as left_count,
              count(*) filter (where x.in_day and x.type_id = 'lana.feed' and x.payload->>'side' = 'Right') as right_count,
