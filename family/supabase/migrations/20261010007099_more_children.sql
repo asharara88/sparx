@@ -298,6 +298,7 @@ declare
   v_from   text;
   v_holder uuid;
   v_timer  boolean;
+  v_key    text;
 begin
   if v_home is null then return private.denied(); end if;
   if private.read_only_preview() then return private.denied('Read only while viewing as someone else.'); end if;
@@ -333,7 +334,11 @@ begin
        and (t.settings->'end_if' is null
             or not exists (select 1 from jsonb_each_text(t.settings->'end_if') k where e.payload->>k.key is distinct from k.value)));
   if v_timer then
-    perform pg_advisory_xact_lock(hashtext(v_to.id::text || ':' || e.type_id));
+    -- Both children's locks, in one order (no deadlock between two moves the other way round):
+    -- a start for the child it leaves waits for the move, then finds no timer and starts its own.
+    foreach v_key in array (select array_agg(k order by k) from unnest(array[e.subject_id::text, v_to.id::text]) k) loop
+      perform pg_advisory_xact_lock(hashtext(v_key || ':' || e.type_id));
+    end loop;
     if private.child_timer_open(v_to.id, e.type_id) then
       return jsonb_build_object('ok', false, 'error', 'timer_running',
         'message', v_to.name || ' already has this timer running. End one of the two first.');
