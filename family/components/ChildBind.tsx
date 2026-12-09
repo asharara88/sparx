@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
 import { useMe } from "@/lib/me-context";
 import { CHILD_COOKIE, shownChild } from "@/lib/child-cookie";
@@ -20,6 +20,22 @@ export function ChildBind({ shown }: { shown: string }) {
   const me = useMe();
   const path = usePathname();
   const [behind, setBehind] = useState<string | null>(null);
+  // Typed into since this screen opened. React keeps a controlled input's defaultValue equal to
+  // its value, so comparing the two cannot tell a half-filled form: any input or change counts.
+  const typed = useRef(false);
+
+  useEffect(() => {
+    typed.current = false;
+    const mark = () => {
+      typed.current = true;
+    };
+    document.addEventListener("input", mark, true);
+    document.addEventListener("change", mark, true);
+    return () => {
+      document.removeEventListener("input", mark, true);
+      document.removeEventListener("change", mark, true);
+    };
+  }, [path]);
 
   useEffect(() => {
     const check = () => {
@@ -28,7 +44,7 @@ export function ChildBind({ shown }: { shown: string }) {
       const want = shownChild(me.subjects, jar ? decodeURIComponent(jar.slice(CHILD_COOKIE.length + 1)) : null);
       if (!want || want === shown) return setBehind(null);
       if (!navigator.onLine) return;
-      const busy = !!document.querySelector('[role="dialog"]') || Array.from(document.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>("main input, main textarea")).some((el) => el.type !== "hidden" && el.type !== "checkbox" && el.type !== "radio" && el.value !== el.defaultValue);
+      const busy = typed.current || !!document.querySelector('[role="dialog"]');
       const mark = `elnunu.child-bind:${shown}:${want}`;
       let tried = false;
       try {
