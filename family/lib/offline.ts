@@ -57,6 +57,10 @@ let queueHome: string | null = null;
 export function setQueueHome(id: string | null) {
   queueHome = id;
 }
+/** The home the page shows (lib/photo-queue.ts stamps it on a waiting photo). */
+export function getQueueHome(): string | null {
+  return queueHome;
+}
 
 export interface FailedOp {
   op: QueuedOp;
@@ -234,7 +238,7 @@ export async function readQueueFor(supabase: SupabaseClient): Promise<PendingOp[
   return [...readQueue(await currentOwner(supabase)), ...readPending()];
 }
 
-async function currentOwner(supabase: SupabaseClient): Promise<string | null> {
+export async function currentOwner(supabase: SupabaseClient): Promise<string | null> {
   try {
     const { data } = await supabase.auth.getSession();
     return data.session?.user.id ?? null;

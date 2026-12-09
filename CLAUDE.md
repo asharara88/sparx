@@ -141,7 +141,14 @@ says how) and, if the budget must rise, raise it there with the reason.
   file), a removed photo's file is erased (migration 7100, the daily job retries), and a
   parent downloads or deletes all of them under Members, Photos. The consent screen is built
   and off: `PHOTO_CONSENT=1` on Vercel turns it on, and its wording (`family/lib/photo-consent.ts`)
-  is a draft Mido has not approved. Do not switch it on for him.
+  is a draft Mido has not approved. Do not switch it on for him. A log photo is added from
+  one small camera icon in the quick sheets and the entry form (never on Home itself), is kept
+  on the phone (`family/lib/photo-queue.ts`, IndexedDB) and sent in the background after its
+  entry, and has a small picture the day's list shows (migration 7120). The small pictures'
+  paths ride on `care_entries_list`: do not add a call for them.
+- Model routing for the helper (9 December) is built and off: `ASSISTANT_ROUTING=1` and the
+  three tier settings are Mido's to set in Vercel (`family/VERCEL_ENV.md`). Every model call
+  takes its model from `family/lib/assistant/model-route.ts`; a unit test fails when one does not.
 
 ## How to behave
 

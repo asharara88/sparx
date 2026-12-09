@@ -76,6 +76,32 @@ function segments(b: Uint8Array): { list: Segment[]; end: number } | null {
   return null;
 }
 
+/**
+ * The blocks before the picture itself, as far as the bytes given go. Unlike segments() this
+ * does not need the whole file: the caller may hand over only the file's first part (the
+ * camera's notes sit at the front), and a block cut off by that is simply not listed.
+ */
+function headerBlocks(b: Uint8Array): Segment[] {
+  const list: Segment[] = [];
+  if (b.length < 4 || b[0] !== 0xff || b[1] !== SOI) return list;
+  let i = 2;
+  while (i + 3 < b.length && b[i] === 0xff) {
+    while (i + 1 < b.length && b[i + 1] === 0xff) i++;
+    const marker = b[i + 1];
+    if (marker === EOI || marker === SOS) break;
+    if ((marker >= 0xd0 && marker <= 0xd7) || marker === 0x01) {
+      i += 2;
+      continue;
+    }
+    if (i + 3 >= b.length) break;
+    const len = (b[i + 2] << 8) | b[i + 3];
+    if (len < 2 || i + 2 + len > b.length) break;
+    list.push({ marker, start: i, end: i + 2 + len });
+    i += 2 + len;
+  }
+  return list;
+}
+
 function ascii(b: Uint8Array, at: number, text: string): boolean {
   for (let k = 0; k < text.length; k++) if (b[at + k] !== text.charCodeAt(k)) return false;
   return true;
@@ -147,3 +173,57 @@ export function stripJpeg(bytes: Uint8Array): Uint8Array | null {
   return out;
 }
 
+
+/**
+ * When the camera says the photo was taken: EXIF DateTimeOriginal (or, failing that, the
+ * file's DateTime), as the wall-clock time the camera wrote ("2026-12-01T14:05:09") and the
+ * camera's offset from UTC when it wrote one ("+04:00"). Read from the ORIGINAL file, on the
+ * phone, before it is redrawn; the redrawn file that is uploaded carries none of it. Null
+ * when the file is not a JPEG or says nothing usable.
+ */
+export function exifTakenAt(bytes: Uint8Array): { wall: string; offset: string | null } | null {
+  for (const g of headerBlocks(bytes)) {
+    if (g.marker !== APP1 || !ascii(bytes, g.start + 4, "Exif\0\0")) continue;
+    const t = bytes.subarray(g.start + 10, g.end);
+    if (t.length < 8) return null;
+    const le = t[0] === 0x49 && t[1] === 0x49;
+    if (!le && !(t[0] === 0x4d && t[1] === 0x4d)) return null;
+    const u16 = (o: number) => (le ? t[o] | (t[o + 1] << 8) : (t[o] << 8) | t[o + 1]);
+    const u32 = (o: number) => (le ? (t[o] | (t[o + 1] << 8) | (t[o + 2] << 16) | (t[o + 3] << 24)) >>> 0 : ((t[o] << 24) | (t[o + 1] << 16) | (t[o + 2] << 8) | t[o + 3]) >>> 0);
+    /** An ASCII tag's text in the directory at `ifd`, or null. */
+    const text = (ifd: number, tag: number): string | null => {
+      if (!ifd || ifd + 2 > t.length) return null;
+      const n = u16(ifd);
+      for (let k = 0; k < n; k++) {
+        const e = ifd + 2 + k * 12;
+        if (e + 12 > t.length) return null;
+        if (u16(e) !== tag || u16(e + 2) !== 2) continue;
+        const count = u32(e + 4);
+        const at = count <= 4 ? e + 8 : u32(e + 8);
+        if (count < 1 || count > 64 || at + count > t.length) return null;
+        let out = "";
+        for (let c = 0; c < count && t[at + c] !== 0; c++) out += String.fromCharCode(t[at + c]);
+        return out.trim();
+      }
+      return null;
+    };
+    const pointer = (ifd: number, tag: number): number => {
+      if (ifd + 2 > t.length) return 0;
+      const n = u16(ifd);
+      for (let k = 0; k < n; k++) {
+        const e = ifd + 2 + k * 12;
+        if (e + 12 > t.length) return 0;
+        if (u16(e) === tag) return u32(e + 8);
+      }
+      return 0;
+    };
+    const ifd0 = u32(4);
+    const exif = pointer(ifd0, 0x8769);
+    const raw = text(exif, 0x9003) ?? text(exif, 0x9004) ?? text(ifd0, 0x0132);
+    const m = raw ? /^(\d{4}):(\d{2}):(\d{2}) (\d{2}):(\d{2}):(\d{2})$/.exec(raw) : null;
+    if (!m || m[1] === "0000") return null;
+    const off = text(exif, 0x9011) ?? text(exif, 0x9010);
+    return { wall: `${m[1]}-${m[2]}-${m[3]}T${m[4]}:${m[5]}:${m[6]}`, offset: off && /^[+-]\d{2}:\d{2}$/.test(off) ? off : null };
+  }
+  return null;
+}

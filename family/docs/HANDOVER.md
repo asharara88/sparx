@@ -238,6 +238,20 @@ Done and live:
   and rows P25 to P28 came after it and **have not been read**, so the switch stays off until they
   are. Under `parents` a carer does not see a meal planned from an idea (question 22 there). Still
   to come: asking the helper to change the week.
+- Photos, step 2 (9 December, `…7120`): capture. One small camera icon (`components/PhotoButton.tsx`)
+  in the quick sheets Home's rows open and in the entry form, with "Library" beside it; never
+  on Home's first screen, never a step. A library photo offers its own time (read from the file
+  on the phone, `exifTakenAt` in `lib/jpeg.ts`) and the member taps Use or No. The entry is
+  saved first; the photo is redrawn, kept in IndexedDB (`lib/photo-queue.ts`; the entry queue's
+  localStorage cannot hold pictures) and sent by the same `OfflineFlusher`, entries first.
+  `entry_photo_add` names the entry by id or by the client id it was saved with, answers
+  "not_yet" until a queued entry has arrived, and adds the same file once however often it is
+  asked. A 320 px small picture goes up with each photo; `care_entries_list` carries each
+  entry's photos, and the day's list signs its small pictures in one storage request, only
+  when the day has any. A photo waits a week at most, then is let go and said. Known limits:
+  a photo taken in one home is sent only while the phone shows that home; files of a refused
+  photo are named to `entry_photo_discard` and erased by the daily job (best effort); photos from before this step have no small picture and
+  show the photo itself in lists.
 - Photos, step 1 (9 December, `…7100`): privacy, before other families add photos. Every
   photo is redrawn on the phone before upload, whatever its size (`lib/photos.ts`), so the file
   kept holds the picture and not where or on which phone it was taken; `lib/jpeg.ts` checks the

@@ -100,3 +100,61 @@ test("what is not a JPEG is said to be so, never passed as clean", () => {
     assert.equal(stripJpeg(bytes), null);
   }
 });
+
+// ---- When the photo was taken (a library photo offers it as the entry's time)
+
+/** An EXIF block with a DateTimeOriginal, and the camera's offset when `offset` is given. */
+function exifWithTime(when: string, offset: string | null, little = false): Uint8Array {
+  const b: number[] = [];
+  const u16 = (n: number) => (little ? b.push(n & 0xff, (n >> 8) & 0xff) : b.push((n >> 8) & 0xff, n & 0xff));
+  const u32 = (n: number) => (little ? b.push(n & 0xff, (n >> 8) & 0xff, (n >> 16) & 0xff, (n >>> 24) & 0xff) : b.push((n >>> 24) & 0xff, (n >>> 16) & 0xff, (n >> 8) & 0xff, n & 0xff));
+  const entry = (tag: number, type: number, count: number, value: number) => { u16(tag); u16(type); u32(count); u32(value); };
+  if (little) b.push(0x49, 0x49); else b.push(0x4d, 0x4d);
+  u16(42); u32(8);
+  // IFD0 at 8: one entry (the Exif pointer), no next. 8 + 2 + 12 + 4 = 26.
+  u16(1); entry(0x8769, 4, 1, 26); u32(0);
+  // Exif IFD at 26: one or two entries, no next.
+  const n = offset ? 2 : 1;
+  const data = 26 + 2 + n * 12 + 4;
+  u16(n);
+  entry(0x9003, 2, 20, data);
+  if (offset) entry(0x9011, 2, 7, data + 20);
+  u32(0);
+  b.push(...text(`${when}\0`));
+  if (offset) b.push(...text(`${offset}\0`));
+  return join(text("Exif\0\0"), new Uint8Array(b));
+}
+const withExif = (exif: Uint8Array) => { const p = plain(); return join(p.subarray(0, 20), segment(0xe1, exif), p.subarray(20)); };
+
+test("a photo says when it was taken, with the camera's offset when it wrote one", async () => {
+  const { exifTakenAt } = await import("./jpeg.ts");
+  assert.deepEqual(exifTakenAt(withExif(exifWithTime("2026:12:01 14:05:09", "+04:00"))), { wall: "2026-12-01T14:05:09", offset: "+04:00" });
+  assert.deepEqual(exifTakenAt(withExif(exifWithTime("2026:12:01 14:05:09", null))), { wall: "2026-12-01T14:05:09", offset: null });
+  assert.deepEqual(exifTakenAt(withExif(exifWithTime("2026:11:30 23:59:59", "-05:00", true))), { wall: "2026-11-30T23:59:59", offset: "-05:00" }, "little-endian, as most phones write it");
+});
+
+test("the time is read from the file's first part alone (a big photo is not read whole)", async () => {
+  const { exifTakenAt } = await import("./jpeg.ts");
+  const whole = withExif(exifWithTime("2026:12:01 14:05:09", "+04:00"));
+  // Cut inside the picture data, as a 256 kB slice of a 3 MB photo is.
+  assert.deepEqual(exifTakenAt(whole.subarray(0, whole.length - 3)), { wall: "2026-12-01T14:05:09", offset: "+04:00" });
+});
+
+test("a photo that says nothing usable gives no time", async () => {
+  const { exifTakenAt } = await import("./jpeg.ts");
+  assert.equal(exifTakenAt(plain()), null, "no EXIF at all");
+  assert.equal(exifTakenAt(fromAPhone()), null, "EXIF with a position but no time");
+  assert.equal(exifTakenAt(withExif(exifWithTime("0000:00:00 00:00:00", null))), null, "a camera with no clock set");
+  assert.equal(exifTakenAt(withExif(exifWithTime("not a date at all!!", null))), null);
+  assert.equal(exifTakenAt(new Uint8Array([1, 2, 3, 4])), null, "not a JPEG");
+  // A cut-off block must not read past its end.
+  const cut = withExif(exifWithTime("2026:12:01 14:05:09", "+04:00").subarray(0, 40));
+  assert.equal(exifTakenAt(cut), null);
+});
+
+test("the redrawn file would carry no time either: stripping removes it", async () => {
+  const { exifTakenAt } = await import("./jpeg.ts");
+  const stripped = stripJpeg(withExif(exifWithTime("2026:12:01 14:05:09", "+04:00")));
+  assert.ok(stripped);
+  assert.equal(exifTakenAt(stripped!), null);
+});

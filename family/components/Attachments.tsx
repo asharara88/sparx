@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import type { Attachment } from "@/lib/types";
 import { apiFetch, supabaseBrowser } from "@/lib/supabase/client";
 import { uploadPhoto } from "@/lib/photos";
+import { flushPhotos, queuePhoto } from "@/lib/photo-queue";
 import { Photo } from "./Photo";
 import { PhotoPicker } from "./PhotoPicker";
 import { PhotoGate } from "./PhotoConsent";
@@ -46,6 +47,18 @@ export function Attachments({
     setBusy(true);
     setMsg(null);
     try {
+      if (table === "care_entries") {
+        // A log photo goes the one way they all go (lib/photo-queue.ts): redrawn, with its small
+        // picture, kept on the phone until the server has it. With a signal that is a moment.
+        const supabase = supabaseBrowser();
+        await queuePhoto(supabase, { file, entryId: entityId, ocrText: text || null });
+        const { sent } = await flushPhotos(supabase);
+        setFile(null);
+        setText("");
+        if (sent === 0) setMsg("The photo is kept on this phone and will be sent when there is a signal.");
+        await load();
+        return;
+      }
       const path = await uploadPhoto(file, folder);
       const { data, error } = await supabaseBrowser().rpc("attachment_add", { p_module: module, p_table: table, p_entity_id: entityId, p_path: path, p_caption: null, p_ocr_text: text || null });
       const res = data as { ok: boolean; message?: string } | null;
@@ -97,7 +110,7 @@ export function Attachments({
           {/* A photo on the log waits for the home's consent while that switch is on; a profile picture does not. */}
           {table === "care_entries" ? (
             <PhotoGate disabled={busy}>
-              <PhotoPicker label="Add a photo" file={file} onFile={setFile} withText={withText} onText={setText} disabled={busy} />
+              <PhotoPicker library label="Add a photo" file={file} onFile={setFile} withText={withText} onText={setText} disabled={busy} />
             </PhotoGate>
           ) : (
             <PhotoPicker label="Add a photo" file={file} onFile={setFile} withText={withText} onText={setText} disabled={busy} />
