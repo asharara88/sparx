@@ -947,6 +947,25 @@ test("the short-word hold reads no joining word, measure or number as a food", (
   assert.equal(heldBack({ food: "PB" }, pb, false), true);
 });
 
+test("an amount is no food word: a shared amount marks no other food and keeps it on the list to buy", () => {
+  const cases: [string, string][] = [
+    ["Banana 100g", "Carrot 100g"],
+    ["Rice 2 tsp", "Avocado 2 tsp"],
+    ["Pear 1 cup", "Chicken 1 cup"],
+    ["Mango 50 grams", "Lentils 50 grams"],
+  ];
+  for (const [food, after] of cases) {
+    const log = logOf([...BASE, meal(5, "12:00", { food: after, reaction: "Rash" })]);
+    assert.equal(ruledOut({ food }, log), false, `${food} is not ruled out after a rash on ${after}`);
+    assert.equal(reactionOn({ food }, log), null, `${food} wears no mark after ${after}`);
+    assert.equal(nearReaction(food, log), false, `${food} is not held after ${after}`);
+    assert.deepEqual(buyList({ v: 1, days: { [day(2)]: [{ food }] } }, TODAY, (m) => ruledOut(m, log)).map((i) => i.item), [food], `${food} stays on To buy`);
+  }
+  // The control: the same food in another amount is still ruled out.
+  const carrot = logOf([...BASE, meal(5, "12:00", { food: "Carrot 100g", reaction: "Rash" })]);
+  assert.equal(ruledOut({ food: "Carrot 50g" }, carrot), true, "Carrot 50g after a rash on Carrot 100g");
+});
+
 test("M7: an idea is not offered when its own row would say a reaction is on record", () => {
   // Carrot mash, banana and oats twice each; then a rash after "Mashed potato", saved with None, which the app can place.
   const log = logOf([...["Carrot mash", "Banana", "Oats"].flatMap((food, i) => [meal(20 + i, "12:00", { food }), meal(15 + i, "12:00", { food })]), meal(5, "12:00", { food: "Mashed potato", reaction: "Rash" })]);

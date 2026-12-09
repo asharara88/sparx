@@ -106,7 +106,9 @@ An allergen stands in one of three places, and each rule names the one it means.
    (rule 3). A like name is read wide here, by its first letters: "Pear" is held after a rash
    on "Peas" or on "Peanut butter". A word of one or two letters is read whole: "PB" is held
    after a rash on "PB toast". Joining words, measures and numbers are not read as foods
-   ("w/", "g", "ml", "pm", "x2"; "مع", "في"): "Rice 50 g" is not held after a rash on "Egg 30 g". An idea is held as a food is: "Sweet potato mash" is not
+   ("w/", "g", "ml", "pm", "x2"; "مع", "في"), and neither is an amount however it is written
+   ("100g", "2 tsp", "50 grams"): "Rice 50 g" is not held after a rash on "Egg 30 g", and
+   "Banana 100g" is not marked or left off the list to buy after a rash on "Carrot 100g". An idea is held as a food is: "Sweet potato mash" is not
    offered, as a chip, in the guide or from its page, after a rash on "Mashed potato". Second,
    every allergen it points at: the one picked on a meal it counts against,
    one the same food was saved with on another day, and any the food's name may hold (rule 5).

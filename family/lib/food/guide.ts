@@ -226,7 +226,14 @@ export function holdsNew(log: FoodLog, cardAllergies: unknown): boolean {
 
 /** Words of a food's name that say how it is made or joined, not what it is. */
 const FILLER = new Set(["and", "with", "the", "mash", "mashed", "puree", "pureed", "plain", "soft", "chopped", "fingers", "stewed", "boiled", "hard", "cooked", "steamed", "baked"]);
-const nameWords = (name: string | null | undefined) => nameKey(name).split(" ").filter((w) => w.length >= 3 && !FILLER.has(w));
+/**
+ * An amount, not a food: a word with a number in it ("100g", "2x", "50ml") or a measure written
+ * out ("grams", "tsp", "cups"). Shared amounts never tie two foods together ("Carrot 100g" and
+ * "Banana 100g").
+ */
+const MEASURES = new Set(["gram", "grams", "tsp", "tbsp", "cup", "cups", "spoon", "spoons", "ounce", "ounces", "غرام", "جرام", "ملعقة", "كوب"]);
+const amount = (w: string) => /\p{N}/u.test(w) || MEASURES.has(w);
+const nameWords = (name: string | null | undefined) => nameKey(name).split(" ").filter((w) => w.length >= 3 && !FILLER.has(w) && !amount(w));
 /**
  * Words too short for `nameWords` that may still be a food ("PB", "OJ"): one or two letters,
  * read only for the hold, and only whole (`nearReaction`). A joining word, a measure or a time
@@ -258,7 +265,7 @@ const LEFT_OUT = new Set(["without", "no", "non"]);
 /** The words of a food's name that can tell an allergen: its words, less one the name says is left out. */
 const tellingWords = (food: string) => {
   const all = nameKey(food).split(" ");
-  return all.filter((w, i) => w.length >= 3 && !FILLER.has(w) && all[i + 1] !== "free" && !LEFT_OUT.has(all[i - 1] ?? ""));
+  return all.filter((w, i) => w.length >= 3 && !FILLER.has(w) && !amount(w) && all[i + 1] !== "free" && !LEFT_OUT.has(all[i - 1] ?? ""));
 };
 
 /**
