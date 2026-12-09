@@ -75,10 +75,13 @@ export function childrenNamed<T extends NamedChild>(kids: T[], texts: string[]):
   );
 }
 
+/** Answers that mean every child offered, as nameKey gives them. */
+const ALL_OF_THEM = new Set(["both", "both of them", "all", "all of them", "الاثنين", "الاتنين", "كلاهما", "كلهم", "الكل", "оба", "обе", "обоих", "все"]);
+
 /**
  * What the member said in this chat, for childrenNamed: the question, then their earlier
- * messages. A tap on "Both" (or any option that is not a name) under a question whose options
- * were the children's names answers it for all of them, so every child counts as named. The
+ * messages. A tap on "Both" (or "All", in the member's language) under a question whose options
+ * were the children's names answers it for each child offered, so they count as named. The
  * same tap under "Wet, dirty or both?" names nobody: those options are not names.
  */
 export function namesSaid<T extends NamedChild>(kids: T[], question: string, turns: { role: "user" | "assistant"; text: string; choice?: string[] }[]): string[] {
@@ -88,7 +91,9 @@ export function namesSaid<T extends NamedChild>(kids: T[], question: string, tur
     const asked = i > 0 && all[i - 1].role === "assistant" ? all[i - 1].choice : undefined;
     if (t.role !== "user" || !asked || childrenNamed(kids, asked).length < 2) return;
     const tapped = asked.find((o) => nameKey(o) === nameKey(t.text));
-    if (tapped && !childrenNamed(kids, [tapped]).length) out.push(...kids.map((k) => k.name));
+    // Only "all of them" counts, and only for the children on the buttons: "Neither" or
+    // "Not sure" names nobody, and a third child who was not offered stays unnamed.
+    if (tapped && ALL_OF_THEM.has(nameKey(tapped))) out.push(...childrenNamed(kids, asked).map((k) => k.name));
   });
   return out;
 }

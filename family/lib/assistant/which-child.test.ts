@@ -91,3 +91,15 @@ test("namesSaid: 'Both' under a which-child question names every child; under an
   assert.equal(named("Both", []), "", "typed with no question before it");
   assert.equal(named("She woke up", []), "");
 });
+
+test("namesSaid: 'Neither' names nobody, and 'Both' names only the children on the buttons", () => {
+  const LILA = { id: "l", name: "Lila" };
+  const THREE = [MAYA, ADAM, LILA];
+  const named = (q: string, choice: string[]) => childrenNamed(THREE, namesSaid(THREE, q, [{ role: "user", text: "Gave the drops" }, { role: "assistant", text: "Which child?", choice }])).map((c) => c.id).join(",");
+  assert.equal(named("Neither", ["Maya", "Adam", "Neither"]), "");
+  assert.equal(named("Not sure", ["Maya", "Adam", "Not sure"]), "");
+  assert.equal(named("Both", ["Maya", "Adam", "Both"]), "m,a", "Lila was not offered");
+  assert.equal(named("All", ["Maya", "Adam", "Lila", "All"]), "m,a,l");
+  assert.equal(named("الاثنين", ["Maya", "Adam", "الاثنين"]), "m,a");
+  assert.equal(named("Оба", ["Maya", "Adam", "Оба"]), "m,a");
+});
