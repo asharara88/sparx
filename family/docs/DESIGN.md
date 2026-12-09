@@ -680,15 +680,43 @@ are one place, as Feeds and Sleep are.
   `MEAL_IDEAS` on the server: unset shows it to nobody, `parents` to a home's parents, `all` to
   everyone who sees the plan (`seesIdeas` in `lib/food/guide.ts`). It runs from 24 weeks to 12
   months and not after: a toddler's food needs its own reading. With the switch off nothing in
-  this bullet exists and the plan is the screen above.
+  this bullet exists and the plan is the screen above. It is still switched off (7 December):
+  the register goes to a paediatrician first, with its rules in plain sentences, its questions
+  for the reader, and each row beside the pages that were opened.
   - **The plan, for a parent.** Under the week: one plain button, **Fill the week**, only
     while a row is empty; then the doors, one white list as on Meals: "Food guide" (its hint is
     her age, "Around 6 months") and "To buy this week" ("5 things"); and, while the switch says
     `parents`, one muted line: "Only parents see a meal planned from an idea, for now." The
     day's sheet gains a second group of chips, **Ideas**: four plain ones that are not in her
     log, then at most two that hold a first allergen (egg, then peanut), and none of those
-    while a reaction or an allergy is on record. A tap plans it and closes, as a food chip
+    while a reaction or an allergy is on record. A first allergen is offered only on a day
+    three days or more from every other first taste, logged or planned (`gapDays`); on a day
+    too close its chip is not there. While such a chip is on offer the page is read again as
+    the sheet opens (her log may hold a first taste from another phone): the chips are drawn
+    at once, in their places, and that chip cannot be tapped until the reading lands; a chip the
+    new reading no longer offers stays in place, dimmed, so nothing arrives or moves under a
+    finger. A tap plans it and closes, as a food chip
     does. Under Save, the link "All ideas"; on a day planned from an idea, "How to make it".
+    Her own foods' chips leave out a food a reaction on record points at, a food with an
+    allergen while a reaction cannot be placed, and a food the "Not yet" list rules out under
+    12 months (honey, whole nuts, milk as a drink: `notYet` in `lib/food/names.ts`), and Log
+    it opens the sheet for each; and, under 12 months too, a food whose name may hold an
+    allergen that is not in her log, a first taste the three days could not hold (`noChip`; it
+    can still be typed; from 12 months, where the guide and its three days end, that chip is
+    back: a toddler's "Toast" always saved with "None").
+    A meal planned before a
+    reaction that now rules it out wears the amber "Rash on record" where "New" stood (the
+    reaction's own word, for everyone who sees the row), is never one tap, and is left off the
+    list to buy. The mark is a fact of her log, so it reads a name narrowly (`ruledOut`): that
+    very food, however it is written ("PB"); a whole word shared with the reaction's food, give
+    or take its ending ("Carrots", "Apple sauce"); an allergen the meal carries or names; its
+    idea. The hold reads a name wide (`pointsAt`): "Pear" after a rash on "Peanut butter" has
+    no chip and no one tap, wears no mark and stays on the list. An idea is held whenever its
+    own row would wear the mark or its name is near the reaction's food (`held`): "Sweet potato
+    mash" after a rash on "Mashed potato" is not a chip, not listed in the guide, has no "Plan
+    it" and is not filled. A meal that is only held (a first taste while a reaction is on
+    record, or any meal with an allergen while one cannot be placed) keeps its row and its
+    place on the list: only its one tap goes.
   - **Fill the week** opens a sheet: a meal for each empty row (the day, the food, a "New"
     pill where it is not in her log), the line "Only the empty rows are filled. Change any of
     them after.", and one button, **Use these**. The week is read again first ("Reading the
@@ -708,24 +736,42 @@ are one place, as Feeds and Sleep are.
     "Eggs"). A reaction points at more than the allergen its meal was logged with: at what
     the same food was logged with on another day, and at what the food's name tells (a rash
     after "Omelette fingers" logged with "None" points at egg); what it points at is held,
-    is not kept in, and is not saved by Log it in one tap. The guide's card states only what
+    is not kept in, and is not saved by Log it in one tap. A food's name is read wider, and
+    only ever to hold back (7 December; `lib/food/names.ts`, rows P25 to P27): "Labneh",
+    "Salmon" or "Hummus" saved with "None" name an allergen, so after a reaction that points
+    at it they are held, and before one they count as a first taste for the three days;
+    "Egg yolk" or "Oat milk" saved with the allergen do not count it as tried; a reaction
+    counts against every meal that had not settled when it was logged (egg at 08:00, a rash
+    logged alone at 10:30; a meal settles when its day is over and it is 12 hours old); a
+    food the "Not yet" list rules out is never proposed; and a reaction that cannot be placed
+    (no food, or a food the app cannot read) holds every allergen. The guide's card states only what
     is on record: an allergen that is only pointed at is in no line. A row nothing fits stays
     empty. Nothing is proposed when her log could not be
     read whole. A refusal is brought into view, wherever the tap was.
   - **Food guide** (`/baby/meals/guide`). The question: what does she eat at this age? Her
     age's card (how many meals, what texture: three to five lines); **Allergens**, read from
     her log (a reaction on record; logged with none; logged too lately to say, until a meal
-    with it is a day old; not logged yet) and how a new one goes in, or, while a reaction or
+    with it has settled; not logged yet) and how a new one goes in, or, while a reaction or
     an allergy is on record, one amber line to ask the doctor first (a card that says "None"
-    or "None known" names no allergy); **Ideas** for her age, five rows and then "All 14 ideas", each with one pill at
+    or "None known" names no allergy; while a reaction cannot be placed the line says instead
+    that nothing with an allergen is offered (a meal already planned keeps its row, so it does
+    not say "planned"), and no allergen is listed as logged with none); **Ideas** for her age, five rows and then "All 14 ideas", each with one pill at
     most (the allergen it holds, else "logged"), an idea that is held not listed at all; a
     closed fold, **Not yet** (honey, whole nuts, salt and the rest); and the source in one
-    muted line.
+    muted line, which says that no paediatrician has read it yet.
   - **An idea** (`/baby/meals/guide/{id}`): its name, the allergen as an amber pill, "You
     need", "How" (two to four short steps), one line under them (the texture for her age,
-    "Serve lukewarm." for a cooked one, and always "Stay with the baby for the whole meal."),
+    "Serve lukewarm." for a cooked one, and always "Stay with the baby for the whole meal.";
+    under it, small and muted in the same block, "Not yet read by a paediatrician."),
     and for a parent one button, **Plan it**, which asks "Which day?" with the plan's seven
-    days (a day that holds it says "planned", a full one "full"). A tap on a day reads the
+    days (a day that holds it says "planned", a full one "full"; for a first taste of an
+    allergen a day within three days of another first taste says "too soon", and one muted
+    line under the days says why; for a first taste the page is read again as the sheet opens,
+    so the days follow her log as it is now, and no day can be tapped until it lands; there,
+    if the week read again differs at all from the one
+    the page read, nothing is saved and the page is read again, and the save says all seven
+    days as it read them, so the database refuses it too if any of them changed in the moment
+    between). A tap on a day reads the
     plan again from the phone before it saves (her row, one light select), so the idea goes
     after what that day holds now (the other parent may have planned it since the page
     opened); the day tapped reads "Checking…", then "Saving…". If the day has taken the idea
@@ -741,6 +787,7 @@ are one place, as Feeds and Sleep are.
   - **To buy this week** (`/baby/meals/plan/buy`): what the seven days need, each thing once,
     with the first day it is needed on the right, and one button, "Copy the list", to send to
     whoever shops. Nothing is ticked and nothing is stored: the list is the plan, read again.
+    A meal a reaction on record rules out is left off it.
   - **Anyone the switch leaves out** (a carer while it says `parents`) reads "Nothing planned"
     on a row that was planned from an idea (and the Calendar leaves that meal out, by the same
     rule: `ideaRowsFor`), has no button, no doors and no idea's name, and
@@ -801,6 +848,59 @@ the one above this paragraph. Phone checks read zero on all of them at 390 and 3
 makes 3 database calls, switch on or off, and loads 867 kB of JavaScript (it was 863); the guide
 and an idea make 3, the list to buy 2. `scripts/idea-scenario.mjs` taps it through on a production
 build, with the switch on (34 checks) and off (11).
+
+The safety fixes, 7 December (rows P25 to P28 of the register), change words, not blocks. The
+guide's last line lost "It is general, and" and gained "Not yet read by a paediatrician.", and
+its credit was cut from "From NHS guidance on first foods." to "NHS first foods guidance.", so
+the line is as long as it was (15 words): with an allergen in her log and no reaction the guide
+sits at its 150 words on main, and the reader's line alone had put it at 152. No bend is named
+for the guide. While a reaction cannot be placed its amber line is 9 words longer. An idea
+gained the same six words inside the block that says how it is served, and nothing left it:
+every other line there is the recipe or a safety line. **A rule bent, and named**, as above;
+the longest idea is 129 of its 150 words (it was 123). "Plan it" gains "too soon" on a day and
+one line under the days, in a sheet. The list to buy reads her log to leave out what a reaction
+rules out: 3 database calls where it made 2 (it is not one of the speed check's screens).
+With the switch off every screen is as it was. `scripts/idea-scenario.mjs` holds each fix where
+a screen shows it (parts 8b, 9b and 9c): 66 checks with the switch on, 13 off (two of the 66
+are main's, for migration 7095).
+
+Measured on 7 December, main's build beside this one, on the same demo home as an admin at
+390 px with `MEAL_IDEAS=parents`: the guide 7 · 3 · 125 · 1.5 → 7 · 3 · 127 · 1.5; an idea
+7 · 4 · 55 · 1 → 7 · 4 · 61 · 1; a held one 8 · 2 · 64 · 1 → 8 · 2 · 70 · 1. The same on both
+builds: the plan 5 · 2 · 47 · 1 (5 · 1 · 47 · 1 on an empty week, 4 · 2 · 48 · 1 after Fill the
+week), the list to buy 3 · 0 · 16 · 1 (3 · 0 · 21 · 1 after Fill), Meals 8 · 7 · 50 · 1, and a
+family carer's plan 3 · 0 · 27 · 1. With the egg rash taken off and a rash logged alone, which
+cannot be placed (the week as Fill left it): the guide 7 · 3 · 121 · 1.5 → 7 · 3 · 134 · 1.5;
+the plan 4 · 2 · 48 · 1 → 4 · 2 · 51 · 1 ("Rash on record" on the food she ate before it); the
+list to buy 3 · 0 · 21 · 1 → 3 · 0 · 19 · 1 (that food is off it). The longest idea is White
+fish and potato mash at 10 months: 8 · 3 · 112 · 1.2 → 8 · 3 · 118 · 1.2 with the egg rash on
+record, 8 · 3 · 123 · 1.2 → 8 · 3 · 129 · 1.2 with nothing on record. Phone checks read zero on
+all of them at 390 px, and at 320 px on the guide, three ideas, the plan, the list and Meals.
+Not from these fixes, and still open: an allergen idea she has not had yet, with nothing on
+record (the first-time line and "Plan it" both show), counts 9 blocks where the budget is 8,
+on main's build as on this one (Hard-boiled egg 9 · 2 · 69 · 1 → 9 · 2 · 75 · 1). The guide, an
+idea and the plan make 3 database calls on both builds; the list to buy 2 → 3. The speed check,
+switch off, reads every screen inside its budget, with the figures of main's build: Meals
+4 calls and 861 kB, the plan 3 and 871 kB. The review's fixes of the same day were measured
+again by the check that followed, and every figure above came out the same. That check also
+read a state this paragraph had not: with an allergen in her log and no reaction (the demo egg
+meal with its rash taken off) the guide is 7 · 3 · 150 · 1.6 on main and was 7 · 3 · 152 · 1.6
+here, two words over. The last round, the same day, took those two words out of the guide's
+credit and "planned or" out of the amber line, and its check measured it all again, beside
+main as it stood that evening: the guide reads 125 where this paragraph says 127 and 150 where
+the check read 152, as on main both times, and 130 where it says 134 while a reaction cannot
+be placed; the plan loads 872 kB on both builds where it says 871; every other figure came out
+the same. Still over on both builds, and not from these fixes: the guide with one allergen in
+and another first taste that morning (155 words). The same round made the mark narrower than
+the hold (above): a row marked in the states measured here is still marked, and one marked
+only for the first letters of its name ("Pear" after "Peanut butter") now reads as on main,
+three words fewer.
+Measured again on 9 December beside main at d7da027, after the day's sheet was made to draw
+its chips at once: every figure above the same (the guide 125, an idea 55 → 61, a held one
+64 → 70, the plan 47, the list to buy 16, Meals 50; the speed check, switch off, Meals 4 calls
+and 864 kB, the plan 3 and 875 kB on both builds). On the day's sheet a first-taste chip is
+dimmed in its place until the page is read again, and in 240 frames after a tap nothing
+arrived, left or moved.
 
 ### Milk
 

@@ -1,10 +1,10 @@
 import { redirect } from "next/navigation";
-import { mealsGate } from "@/lib/server/meals";
+import { mealsGate, readMealLog } from "@/lib/server/meals";
 import { PageHeader } from "@/components/PageHeader";
 import { CopyList } from "@/components/CopyList";
 import { dayLabel } from "@/lib/by-day";
 import { readPlan } from "@/lib/food/plan";
-import { buyList } from "@/lib/food/guide";
+import { buyList, ruledOut } from "@/lib/food/guide";
 
 export const dynamic = "force-dynamic";
 
@@ -15,17 +15,20 @@ export const dynamic = "force-dynamic";
  *
  * A meal planned from an idea lists what the idea is made of; a food typed by hand is listed
  * as it was typed. One button copies the list, to send to whoever shops. Nothing is ticked
- * and nothing is stored: the list is the plan, read again each time.
+ * and nothing is stored: the list is the plan, read again each time. A meal a reaction on
+ * record rules out (lib/food/guide.ts `ruledOut`) is left off: nobody shops for it.
  *
  * Only for a viewer who is shown the ideas (lib/server/meals.ts `ideas`: off unless MEAL_IDEAS
  * is set, parents first); anyone else goes back to Meals.
- * Database calls: two (me, home_summary): the plan comes with home_summary.
+ * Database calls: three (me, home_summary, her meal log, for what a reaction rules out); a
+ * fourth, her reactions, only for a child whose log came back full.
  */
 export default async function BuyPage() {
   const gate = await mealsGate({ sub: true });
   const { summary, today, ideas } = gate;
   if (!ideas) redirect("/baby/meals");
-  const items = buyList(readPlan(summary.subject.settings, today, { recipeRows: true }), today);
+  const log = await readMealLog(gate);
+  const items = buyList(readPlan(summary.subject.settings, today, { recipeRows: true }), today, log ? (m) => ruledOut(m, log) : undefined);
 
   return (
     <div className="flex flex-col gap-4">

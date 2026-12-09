@@ -18,7 +18,8 @@
  */
 import { SOLIDS_FROM_DAYS } from "../stage.ts";
 import { addDays, ymdInZone } from "../time.ts";
-import { allergenReacted, foodKey, NONE, type FoodLog, type LoggedFood } from "./log.ts";
+import { allergenReacted, foodKey, NONE, reactionFor, type FoodLog, type LoggedAllergen, type LoggedFood, type LoggedReaction } from "./log.ts";
+import { forms, named, notYet, placesBy, setAside } from "./names.ts";
 import { PLAN_DAYS, PLAN_FOOD_MAX, type MealPlan, type PlanDay, type PlanMeal, type Proposal } from "./plan.ts";
 import { allergenWords, carriers, holdsWord, IDEA_ALLERGENS, nameKey, namesMain, otherNames, recipeById, RECIPES, type IdeaFrom, type Recipe } from "./recipes.ts";
 
@@ -48,6 +49,16 @@ export function guideBand(ageDays: number | null): IdeaFrom | null {
   if (ageDays === null || !Number.isFinite(ageDays) || ageDays < SOLIDS_FROM_DAYS) return null;
   const months = ageDays / MONTH;
   return months >= 12 ? null : months >= 10 ? 10 : months >= 7 ? 7 : 6;
+}
+
+/**
+ * The "Not yet" reading (lib/food/names.ts `notYet`) runs for this age: under 12 months, also
+ * before solids start (a baby of 22 weeks whose meals are logged), and with no birth date,
+ * which lib/stage.ts reads as a baby too. Wider than the guide's bands on purpose: honey
+ * matters most for the youngest.
+ */
+export function underOne(ageDays: number | null): boolean {
+  return ageDays === null || !Number.isFinite(ageDays) || ageDays / MONTH < 12;
 }
 
 /**
@@ -91,10 +102,14 @@ export const ALLERGEN_HOW = "One new one at a time, a small taste, on a day with
 export const ALLERGEN_ASK = "With eczema or a known food allergy, ask the doctor before a new one.";
 /** In their place while new allergens are held (`holdsNew`). */
 export const ALLERGEN_HELD = "Ask the doctor before a new allergen: a reaction or an allergy is on record.";
+/** In its place while a reaction on record cannot be placed (`unplaced`): nothing with an allergen is proposed, offered or saved in one tap. A meal already on the plan stays there (`ruledOut`), so the line does not say "planned". */
+export const ALLERGEN_UNPLACED = "A reaction is on record after a meal that may have held an allergen. Nothing with an allergen is offered: ask the doctor first.";
 /** An allergen idea's page, while the allergen is not in her log. */
 export const ALLERGEN_FIRST = "The first time: a small taste, early in the day, and no other new food that day.";
 /** An idea's page, in place of "Plan it", when the idea is held (`held`). */
 export const IDEA_HELD = "Not offered: a reaction or an allergy is on record. Ask the doctor first.";
+/** In "Plan it", while a day is too close to another first taste for this one (`gapDays`). */
+export const IDEA_GAP = "A day within three days of another first taste of an allergen is not offered.";
 /** On an idea that would bring a first allergen with another food that is not in her log (`carrierLogged`). */
 export const IDEA_WAITS = "The other food in it is not in the log yet. Offer that one on its own first, so that only one thing is new.";
 /** The Allergens card: what her log says of each, as facts. Each is followed by the allergens' names. */
@@ -119,15 +134,31 @@ export const NOT_YET = [
   "Rice drinks.",
 ];
 
-/** The guide's last line: where it comes from, and what it does not know. */
-export const GUIDE_SOURCE = "From NHS guidance on first foods. It is general, and the doctor knows this child.";
+/** Said on the guide and on every idea's page until a paediatrician has read them (docs/HEALTH_CLAIMS.md: no row is read yet). */
+export const GUIDE_READER = "Not yet read by a paediatrician.";
+/** The guide's last line: where it comes from, who has not read it, and what it does not know. Its credit is four words, so that the page keeps to its 150 (docs/DESIGN.md). */
+export const GUIDE_SOURCE = `NHS first foods guidance. ${GUIDE_READER} The doctor knows this child.`;
 
 /** Every sentence above, for the test that holds them to docs/HEALTH_CLAIMS.md. */
 export function guideSentences(): string[] {
-  return [...Object.values(GUIDE).flatMap((g) => [g.age, ...g.lines]), ...GUIDE_ALWAYS, ...Object.values(TEXTURE), SERVE_WARM, STAY, ALLERGEN_HOW, ALLERGEN_ASK, ALLERGEN_HELD, ALLERGEN_FIRST, IDEA_HELD, IDEA_WAITS, ...Object.values(ALLERGEN_LINES), ...NOT_YET, GUIDE_SOURCE];
+  return [...Object.values(GUIDE).flatMap((g) => [g.age, ...g.lines]), ...GUIDE_ALWAYS, ...Object.values(TEXTURE), SERVE_WARM, STAY, ALLERGEN_HOW, ALLERGEN_ASK, ALLERGEN_HELD, ALLERGEN_UNPLACED, ALLERGEN_FIRST, IDEA_HELD, IDEA_GAP, IDEA_WAITS, ...Object.values(ALLERGEN_LINES), ...NOT_YET, GUIDE_READER, GUIDE_SOURCE];
 }
 
 // ---- her log and the allergens ------------------------------------------------------------------
+
+/** A reaction's meals: the one it was saved on, and those that had not settled when it came (lib/food/log.ts `also`). It counts against each. */
+const reactionMeals = (log: FoodLog) => log.reactions.flatMap((r) => [{ food: r.food, allergen: r.allergen }, ...r.also]);
+
+/** The foods an allergen was saved with that count for it: those whose name does not set it aside (lib/food/names.ts `setAside`: "Egg yolk", "Oat milk"). */
+const counting = (a: LoggedAllergen) => a.savedWith.filter((w) => !setAside(w.food, a.allergen));
+/** Tried: a clean meal with it (lib/food/log.ts `cleanMeal`) counts. Only what a parent picked, and never under a name that sets it aside. */
+const tried = (a: LoggedAllergen) => counting(a).some((w) => w.cleanTimes > 0);
+
+/** In her log: a meal was saved with this allergen whose food's name does not set it aside. */
+export function allergenIn(log: FoodLog, allergen: string | null | undefined): boolean {
+  const k = (allergen ?? "").toLowerCase();
+  return log.allergens.some((a) => a.allergen.toLowerCase() === k && counting(a).length > 0);
+}
 
 /**
  * The Meal entry's "Allergen in it" answers against her log, each in the entry's order and
@@ -136,11 +167,11 @@ export function guideSentences(): string[] {
  * is in no line: the card does not say it has a reaction, and does not say it has none.
  */
 export type AllergenStatus = {
-  /** Logged, a meal with it is clean (lib/food/log.ts `cleanMeal`), and no reaction is on record after it. */
+  /** Logged, a meal with it is clean (lib/food/log.ts `cleanMeal`) under a name that does not set it aside (`tried`), and no reaction is on record after it. Empty while a reaction cannot be placed (`unplaced`). */
   kept: string[];
-  /** Logged with no reaction on record, and no meal with it is clean yet: eaten today, or late yesterday. */
+  /** Logged with no reaction on record, and no meal counts yet: eaten today or late yesterday, or only as a food whose name sets it aside ("Egg yolk"). */
   fresh: string[];
-  /** A reaction is on record after a meal logged with it, ever. */
+  /** A reaction is on record after a meal logged with it, ever: saved on that meal, or on a later one before that meal had settled. */
   reacted: string[];
   /** Not in her log. Empty for a child past the cap, whose older meals were not read. */
   notYet: string[];
@@ -150,15 +181,21 @@ export function allergenStatus(log: FoodLog, options: string[]): AllergenStatus 
   const logged = new Map(log.allergens.map((a) => [a.allergen.toLowerCase(), a]));
   const status: AllergenStatus = { kept: [], fresh: [], reacted: [], notYet: [] };
   const pointed = reactedAllergens(log, options);
+  const unsettled = new Set(log.reactions.flatMap((r) => r.also.map((m) => (m.allergen ?? "").toLowerCase())));
+  // While a reaction cannot be placed (`unplaced`) no allergen is said to have none: it goes in no line.
+  const open = unplaced(log);
   const seen = new Set<string>();
   for (const raw of options) {
     const o = typeof raw === "string" ? raw.trim() : "";
     const k = o.toLowerCase();
     if (!o || k === NONE.toLowerCase() || seen.has(k)) continue;
     seen.add(k);
-    if (allergenReacted(log, o)) status.reacted.push(o);
+    if (allergenReacted(log, o) || unsettled.has(k)) status.reacted.push(o);
     else if (pointed.has(k)) continue;
-    else if (logged.has(k)) (logged.get(k)!.cleanTimes > 0 ? status.kept : status.fresh).push(o);
+    else if (logged.has(k)) {
+      if (!tried(logged.get(k)!)) status.fresh.push(o);
+      else if (!open) status.kept.push(o);
+    }
     else if (log.complete) status.notYet.push(o);
   }
   return status;
@@ -189,7 +226,26 @@ export function holdsNew(log: FoodLog, cardAllergies: unknown): boolean {
 
 /** Words of a food's name that say how it is made or joined, not what it is. */
 const FILLER = new Set(["and", "with", "the", "mash", "mashed", "puree", "pureed", "plain", "soft", "chopped", "fingers", "stewed", "boiled", "hard", "cooked", "steamed", "baked"]);
-const nameWords = (name: string | null | undefined) => nameKey(name).split(" ").filter((w) => w.length >= 3 && !FILLER.has(w));
+/**
+ * An amount, not a food: a word with a number in it ("100g", "2x", "50ml") or a measure written
+ * out ("grams", "tsp", "cups"). Shared amounts never tie two foods together ("Carrot 100g" and
+ * "Banana 100g").
+ */
+const MEASURES = new Set(["gram", "grams", "tsp", "tbsp", "cup", "cups", "spoon", "spoons", "ounce", "ounces", "غرام", "جرام", "ملعقة", "كوب"]);
+const amount = (w: string) => /\p{N}/u.test(w) || MEASURES.has(w);
+const nameWords = (name: string | null | undefined) => nameKey(name).split(" ").filter((w) => w.length >= 3 && !FILLER.has(w) && !amount(w));
+/**
+ * Words too short for `nameWords` that may still be a food ("PB", "OJ"): one or two letters,
+ * read only for the hold, and only whole (`nearReaction`). A joining word, a measure or a time
+ * of day is not a food (English and Arabic: "w" as in "w/", "g", "ml", "pm"; "مع", "في"), and
+ * neither is a word with a number in it ("2", "x2", "2x"): none of these holds anything.
+ */
+const JOINS = new Set([
+  "a", "an", "s", "on", "in", "of", "or", "no", "to", "at", "by", "n", "w", "x", "am", "pm",
+  "g", "gr", "kg", "mg", "ml", "cl", "dl", "l", "oz", "lb", "tb", "ts", "pc",
+  "و", "ب", "ل", "ع", "مع", "في", "من", "او", "مش", "غ", "مل", "كغ",
+]);
+const shortWords = (name: string | null | undefined) => nameKey(name).split(" ").filter((w) => w.length > 0 && w.length < 3 && !/\p{N}/u.test(w) && !JOINS.has(w));
 /** One food typed two ways: "egg" and "eggs", "strawberry" and "strawberries". Wide on purpose ("pea" and "pear"). */
 const sameWord = (a: string, b: string) => {
   const n = Math.max(3, Math.min(a.length, b.length) - 1);
@@ -198,42 +254,90 @@ const sameWord = (a: string, b: string) => {
 
 /** The same word, give or take its ending: "eggs" and "eggy" tell "egg"; "eggplant" and "veggie" do not. */
 const tells = (word: string, of: string) => word.startsWith(of) && word.length - of.length <= 2;
+/** One whole word, give or take its ending: "carrot" and "carrots", "tomato" and "tomatoes", "strawberry" and "strawberries", "egg" and "eggy". Not "pea" and "pear", nor "corn" and "coriander" (`sameWord` joins those). */
+const likeWord = (a: string, b: string) => {
+  const [short, long] = a.length <= b.length ? [a, b] : [b, a];
+  return ["", "s", "es", "y"].some((end) => long === short + end) || (short.endsWith("y") && long === `${short.slice(0, -1)}ies`);
+};
 
 /** Words that say a food is left out: "without egg", "no egg". "Egg-free" is read by the word after. */
 const LEFT_OUT = new Set(["without", "no", "non"]);
 /** The words of a food's name that can tell an allergen: its words, less one the name says is left out. */
 const tellingWords = (food: string) => {
   const all = nameKey(food).split(" ");
-  return all.filter((w, i) => w.length >= 3 && !FILLER.has(w) && all[i + 1] !== "free" && !LEFT_OUT.has(all[i - 1] ?? ""));
+  return all.filter((w, i) => w.length >= 3 && !FILLER.has(w) && !amount(w) && all[i + 1] !== "free" && !LEFT_OUT.has(all[i - 1] ?? ""));
 };
 
 /**
- * The allergens a reaction on record points at, in lower case. Three ways, the first a fact of
- * her log and the other two a reading of it:
+ * The allergens a reaction on record points at, in lower case. A reaction counts against the
+ * meal it was saved on and against every meal that had not settled when it came (`reactionMeals`:
+ * first egg at 08:00 and a rash logged at 10:30, alone or on "Banana", points at egg). Three
+ * ways, the first a fact of her log and the other two a reading of it:
  *   - the meal the reaction followed was logged with it;
  *   - the same food was logged with it on another day ("French toast" with Egg last week, and
  *     today left at "None", which is where the Meal entry starts, with a rash);
  *   - the food's own name tells it: a word of the name is the allergen's own name, or one the
  *     ideas know it by (lib/food/recipes.ts `allergenWords`), give or take its ending. An
  *     omelette logged with "None" is still egg, and "Porridge with milk" is milk; "Egg-free
- *     pasta" and "Pasta without egg" are not egg.
+ *     pasta" and "Pasta without egg" are not egg. So is a word of the wider list
+ *     (lib/food/names.ts `named`): "Cheese" and "Labneh" are milk, "Salmon" fish, "Hummus" sesame.
  * It reads too much rather than too little ("Coconut yoghurt" points at milk), and only knows
- * these words: "Cheese" logged with no allergen points at nothing. Everything below that
+ * its words: a reaction after a food it cannot read holds every allergen (`unplaced`). Everything below that
  * decides what is offered, proposed or saved in one tap asks this; the guide's card, which
  * states facts, asks only the first (`allergenStatus`). `options`: allergens to read beside
  * the ideas' and the ones in her log (the Meal entry's answers, for the card).
  */
 export function reactedAllergens(log: FoodLog, options: string[] = []): Set<string> {
+  const meals = reactionMeals(log);
+  const after = new Set(meals.map((m) => foodKey(m.food)));
   const out = new Set<string>(log.allergens.filter((a) => a.reacted).map((a) => a.allergen.toLowerCase()));
-  for (const r of log.reactions) if (r.allergen) out.add(r.allergen.toLowerCase());
-  for (const f of log.foods) if (f.reacted) for (const a of f.allergens) out.add(a.toLowerCase());
-  const named = [...IDEA_ALLERGENS, ...log.allergens.map((a) => a.allergen), ...options].map((a) => (typeof a === "string" ? a.trim().toLowerCase() : ""));
-  const candidates = [...new Set(named)].filter((a) => a && a !== NONE.toLowerCase() && !out.has(a));
-  for (const r of log.reactions) {
-    const words = tellingWords(r.food);
+  for (const m of meals) for (const a of [m.allergen ?? "", ...named(m.food)]) if (a) out.add(a.toLowerCase());
+  for (const f of log.foods) if (f.reacted || after.has(f.key)) for (const a of f.allergens) out.add(a.toLowerCase());
+  const answers = [...IDEA_ALLERGENS, ...log.allergens.map((a) => a.allergen), ...options].map((a) => (typeof a === "string" ? a.trim().toLowerCase() : ""));
+  const candidates = [...new Set(answers)].filter((a) => a && a !== NONE.toLowerCase() && !out.has(a));
+  for (const m of meals) {
+    const words = tellingWords(m.food);
     for (const a of candidates) if ([...allergenWords(a), ...nameWords(a)].some((x) => words.some((w) => tells(w, x)))) out.add(a);
   }
   return out;
+}
+
+/** The plain foods the ideas know, by the words of their main foods ("sweet potato" is two, and "sweet" alone is no food). */
+const FOODS = new Set(RECIPES.flatMap((r) => r.main.flatMap((w) => w.split(" "))).filter((w) => w !== "sweet"));
+/** Words that say how a food is made, served or joined, and nothing of what it is. */
+const HOW = new Set([...FILLER, "sweet", "scrambled", "fried", "poached", "roasted", "grilled", "toasted", "grated", "sliced", "slices", "pieces", "sticks", "ripe", "fresh", "warm", "cold", "small", "little", "some", "first", "taste", "cow", "cows", "on", "in", "of", "a", "an", "or", "s"]);
+const oneOf = (w: string, set: Set<string>) => forms(w).some((f) => set.has(f));
+
+/**
+ * A name that does not tell what was in the meal. Every word is read, a short one too ("PB
+ * toast": the toast does not place what "PB" may be), less a bare number. It tells nothing
+ * when no word is a plain food the ideas know or a word that names an allergen
+ * (lib/food/names.ts `placesBy`): no food at all, "First taste", "Sweets". It does not tell
+ * all when a word is none of those and no word of how a food is made ("Toast with jam", "Red
+ * pepper", a dish such as "Pancake"), or when it is fingers or sticks of fish or chicken: the
+ * crumb may hold wheat, egg and milk.
+ */
+function tellsNot(food: string): boolean {
+  const all = nameKey(food).split(" ").filter((w) => w && !/^\d+$/.test(w));
+  const known = (w: string) => placesBy(w) || oneOf(w, FOODS);
+  if (!all.some(known)) return true;
+  if (all.some((w, i) => i > 0 && ["fingers", "finger", "sticks", "stick"].includes(w) && (all[i - 1] === "chicken" || named(all[i - 1]).includes("fish")))) return true;
+  return all.some((w) => !known(w) && !oneOf(w, HOW));
+}
+
+/**
+ * A reaction on record that cannot be placed: it was saved with no allergen picked, and one of
+ * its meals (`reactionMeals`: its own, and those that had not settled) was saved with no
+ * allergen, is no idea by its title, and has a name that does not tell what was in it
+ * (`tellsNot`): a rash logged alone, or after "Red pepper", "Toast with jam", "PB toast",
+ * "Pancake" or "Fish fingers". It may have been to anything in that meal, so while it is on
+ * record nothing with an allergen is proposed, offered or saved in one tap (`held`, `heldBack`,
+ * `fillWeek`). For good, as every hold here: a later clean meal does not lift it. A reaction
+ * saved on a meal with its allergen picked is placed by that pick, whatever else was eaten that
+ * day; the earlier meals still count for what it holds (`reactedAllergens`, `nearReaction`).
+ */
+export function unplaced(log: FoodLog): boolean {
+  return log.reactions.some((r) => !r.allergen && [r, ...r.also].some((m) => !m.allergen && !RECIPES.some((i) => nameKey(i.title) === nameKey(m.food)) && tellsNot(m.food)));
 }
 
 /**
@@ -241,34 +345,50 @@ export function reactedAllergens(log: FoodLog, options: string[] = []): Set<stri
  * the food the reaction followed ("Eggs" for "Scrambled egg", "Crepe" for "Crêpe"), with
  * another name the ideas know for that food ("Courgette" after "Zucchini"), or with an
  * allergen the reaction points at ("Egg" for "Egg yolk"), or it holds a word the ideas know
- * that allergen by ("Yoghurt" after a reaction to a meal logged with Milk). The log counts a
+ * that allergen by ("Yoghurt" after a reaction to a meal logged with Milk), or its name may
+ * hold that allergen by the wider list (lib/food/names.ts `named`: "Labneh" and "Cheese on
+ * toast" after milk, whatever they were saved with), or it shares a whole short word with the
+ * food the reaction followed ("PB" after "PB toast", "PB sandwich" after "PB"). The log counts a
  * food typed another way as another food; a proposal must not. It holds too much rather than
  * too little: "Pear" after "Peas".
  */
 export function nearReaction(name: string, log: FoodLog): boolean {
   const reacted = [...reactedAllergens(log)];
-  const record = [...log.reactions.flatMap((r) => [...nameWords(r.food), ...otherNames(r.food)]), ...reacted.flatMap((a) => nameWords(a))];
+  const record = [...reactionMeals(log).flatMap((m) => [...nameWords(m.food), ...otherNames(m.food)]), ...reacted.flatMap((a) => nameWords(a))];
   const key = nameKey(name);
-  return nameWords(name).some((w) => record.some((x) => sameWord(w, x))) || reacted.some((a) => allergenWords(a).some((w) => key.includes(w)));
+  const short = new Set(reactionMeals(log).flatMap((m) => shortWords(m.food)));
+  return nameWords(name).some((w) => record.some((x) => sameWord(w, x))) || shortWords(name).some((w) => short.has(w)) || reacted.some((a) => allergenWords(a).some((w) => key.includes(w))) || named(name).some((a) => reacted.includes(a));
+}
+
+/**
+ * An idea a reaction on record points at: at its allergen (`reactedAllergens`: an omelette
+ * logged with "None" points at every egg idea), or at a food whose name holds one of its main
+ * ingredients, however it was spaced ("eggs" for every idea made of egg, and "Sweet-potato" for
+ * the sweet potato ideas; so would "eggplant": holding one idea too many is the safe mistake).
+ */
+function ideaReacted(recipe: Recipe, log: FoodLog): boolean {
+  if (recipe.allergen && reactedAllergens(log).has(recipe.allergen.toLowerCase())) return true;
+  const title = nameKey(recipe.title);
+  return reactionMeals(log).some((m) => {
+    const food = nameKey(m.food);
+    return !!food && (food === title || recipe.main.some((word) => namesMain(m.food, word)));
+  });
 }
 
 /**
  * An idea that is not offered, and whose Log it never saves in one tap (lib/food/plan.ts
- * `prefill`, `hold`): a reaction on record points at its allergen (`reactedAllergens`: an
- * omelette logged with "None" holds every egg idea), or followed a food whose name holds one
- * of its main ingredients, however it was spaced ("eggs" holds every idea made of egg, and
- * "Sweet-potato" the sweet potato ideas; so would "eggplant": holding one idea too many is the
- * safe mistake); or it carries an allergen that is not in her log while new allergens are
- * held (`hold`, from `holdsNew`).
+ * `prefill`, `hold`): a reaction on record points at its meal (`pointsAt`, which holds
+ * `ideaReacted`, a like name and what her log holds for its title: an idea that is offered is
+ * never one whose own row would then say a reaction is on record); or it carries an
+ * allergen that is not in her log while new allergens are held (`hold`, from `holdsNew`); or it
+ * carries any allergen while a reaction on record cannot be placed (`unplaced`): its own, one
+ * her log holds for its title, or one its name may hold.
  */
 export function held(recipe: Recipe, log: FoodLog, hold: boolean): boolean {
-  if (recipe.allergen && reactedAllergens(log).has(recipe.allergen.toLowerCase())) return true;
-  const title = nameKey(recipe.title);
-  for (const r of log.reactions) {
-    const food = nameKey(r.food);
-    if (food && (food === title || recipe.main.some((word) => namesMain(r.food, word)))) return true;
-  }
-  return !!recipe.allergen && hold && !log.allergens.some((a) => a.allergen.toLowerCase() === recipe.allergen?.toLowerCase());
+  const meal = mealOfRecipe(recipe);
+  // While a reaction cannot be placed, every allergen the idea may carry counts, as in `heldBack`: its own, what her log holds for its title, and what its name may hold.
+  if (unplaced(log) && carried(meal, log).length > 0) return true;
+  return pointsAt(meal, log) || (!!recipe.allergen && hold && !allergenIn(log, recipe.allergen));
 }
 
 /**
@@ -279,26 +399,108 @@ export function held(recipe: Recipe, log: FoodLog, hold: boolean): boolean {
  * proposed, not offered as a chip and not planned from its page: two things would be new.
  */
 export function carrierLogged(recipe: Recipe, log: FoodLog): boolean {
-  if (!recipe.allergen || log.allergens.some((a) => a.allergen.toLowerCase() === recipe.allergen?.toLowerCase())) return true;
+  if (!recipe.allergen || allergenIn(log, recipe.allergen)) return true;
   return carriers(recipe).every((w) => log.foods.some((f) => !f.reacted && holdsWord(f.key, w)));
 }
 
+/** The idea a meal is: by its id, or by its name. */
+const ideaOf = (meal: PlanMeal) => recipeById(meal.recipe) ?? RECIPES.find((r) => nameKey(r.title) === nameKey(meal.food)) ?? null;
+/** Every allergen a meal carries or may hold, in lower case: the row's own, its idea's, all her log holds for this food, and what its name may hold (lib/food/names.ts `named`). */
+function carried(meal: PlanMeal, log: FoodLog): string[] {
+  const known = log.foods.find((f) => f.key === foodKey(meal.food));
+  return [meal.allergen, ideaOf(meal)?.allergen, known?.allergen, ...(known?.allergens ?? []), ...named(meal.food)].map((a) => (a ?? "").toLowerCase()).filter(Boolean);
+}
+
 /**
- * A meal a reaction on record points at, whether it was planned from an idea or typed: its
- * food is near one (`nearReaction`); or an allergen it carries has one (`reactedAllergens`):
- * the row's own, its idea's, or any her log holds for this food; or it is the food of an idea
- * that is held for a reaction (by its id, or by its name: "Chicken with soft vegetables,
- * chopped" after a rash that followed courgette). Such a meal is not offered as a chip, and
- * Log it does not save it in one tap (lib/food/plan.ts `prefill`, `hold`).
+ * A meal a reaction on record rules out, as a fact of her log: what its row's mark and the list
+ * to buy follow (`reactionOn`, `buyList`). A reaction is on record after this very food
+ * (`reactionFor`: "PB" after a rash on "PB", though the name has no word the app reads), or it
+ * is one of the meals a reaction counts against (`reactionMeals`: "PB" eaten at 08:00, the rash
+ * saved on banana at 10:30); or an
+ * allergen it carries or names has one (`reactedAllergens`: named by the wider list, or by a
+ * word of its own give or take the ending, "Eggy bread"; not one the name sets aside, "Oat
+ * milk"); or it is the food of an idea a
+ * reaction points at (`ideaReacted`, by its id or by its name: "Chicken with soft vegetables,
+ * chopped" after a rash that followed courgette); or its name shares a whole word, give or take
+ * its ending (`likeWord`), with the food a reaction followed or with another name the ideas know
+ * for that food: "Carrots", "Apple sauce" and "Chicken soup" after carrot, apple and chicken,
+ * "Courgette" after "Zucchini" (not by a word the name says is left out: "Egg-free pasta" after
+ * "Scrambled egg"). Narrower than the hold (`pointsAt`): "Pear" after a rash on
+ * "Peanut butter" and "Coriander" after "Corn" are held and wear no mark, since no reaction is
+ * on record after them.
+ */
+export function ruledOut(meal: PlanMeal, log: FoodLog): boolean {
+  if (log.reactions.length === 0) return false;
+  if (reactionFor(log, meal.food)) return true;
+  // One of the meals a reaction counts against (its own, and those not settled when it came) was this very food, whatever its name ("PB" at 08:00, a rash on banana at 10:30).
+  const very = foodKey(meal.food);
+  if (very && reactionMeals(log).some((m) => foodKey(m.food) === very)) return true;
+  const reacted = reactedAllergens(log);
+  const idea = ideaOf(meal);
+  // Named too by a word of its own, give or take the ending ("Eggy bread", "Milky rice"), unless the name sets the allergen aside ("Oat milk").
+  const says = tellingWords(meal.food);
+  const names = (a: string) => !setAside(meal.food, a) && [...allergenWords(a), ...nameWords(a)].some((x) => says.some((w) => tells(w, x)));
+  if (carried(meal, log).some((a) => reacted.has(a)) || [...reacted].some(names) || (!!idea && ideaReacted(idea, log))) return true;
+  const record = reactionMeals(log).flatMap((m) => [...nameWords(m.food), ...otherNames(m.food)]);
+  // A word the name says is left out, of an allergen a reaction points at, is no shared word: "Egg-free pasta" after "Scrambled egg", "Oat milk" after "Porridge with milk".
+  const aside = (w: string) => [...reacted].some((a) => setAside(meal.food, a) && [...allergenWords(a), ...nameWords(a)].some((x) => tells(w, x)));
+  return says.filter((w) => !aside(w)).some((w) => record.some((x) => likeWord(w, x)));
+}
+
+/**
+ * A meal a reaction on record points at, whether it was planned from an idea or typed: one it
+ * rules out (`ruledOut`), or one whose food is near it by the wide reading (`nearReaction`:
+ * "Pear" after "Peas"). The hold: such a meal is not offered as a chip or as an idea (`noChip`,
+ * `held`), "Fill the week" does not propose it and Log it does not save it in one tap
+ * (`heldBack`). Only the narrower `ruledOut` puts the reaction on its row and takes it off the
+ * list to buy. A meal that is only held (a first taste while new allergens are held, or any
+ * meal with an allergen while a reaction cannot be placed: `held`, `heldBack`) is not pointed
+ * at: it loses its one tap and its chip, and keeps its row as it was and its place on the list.
  */
 export function pointsAt(meal: PlanMeal, log: FoodLog): boolean {
-  if (log.reactions.length === 0) return false;
-  const known = log.foods.find((f) => f.key === foodKey(meal.food));
-  const name = nameKey(meal.food);
-  const idea = recipeById(meal.recipe) ?? RECIPES.find((r) => nameKey(r.title) === name) ?? null;
-  const reacted = reactedAllergens(log);
-  if ([meal.allergen, idea?.allergen, known?.allergen, ...(known?.allergens ?? [])].some((a) => reacted.has((a ?? "").toLowerCase()))) return true;
-  return nearReaction(meal.food, log) || (!!idea && held(idea, log, false));
+  return log.reactions.length > 0 && (ruledOut(meal, log) || nearReaction(meal.food, log));
+}
+
+/**
+ * The reaction a planned meal's row wears ("Rash on record", where "New" would stand): the
+ * newest on record for this very food, else the newest that rules the meal out by itself
+ * (`ruledOut`, asked of each reaction alone), else, where only several together do, the newest
+ * of all. Null for a meal no reaction rules out.
+ */
+export function reactionOn(meal: PlanMeal, log: FoodLog): LoggedReaction | null {
+  const own = reactionFor(log, meal.food);
+  if (own || !ruledOut(meal, log)) return own;
+  const clear = { allergens: log.allergens.map((a) => ({ ...a, reacted: false })), foods: log.foods.map((f) => ({ ...f, reacted: false })) };
+  return log.reactions.find((r) => ruledOut(meal, { ...log, ...clear, reactions: [r] })) ?? log.reactions[0] ?? null;
+}
+
+/**
+ * A meal whose Log it does not save in one tap while the switch is on: one a reaction on record
+ * points at (`pointsAt`); or one that carries or names any allergen while a reaction cannot be
+ * placed (`unplaced`); or, for a baby under 12 months (`baby`: `underOne`), a food the guide's
+ * own "Not yet" list rules out (lib/food/names.ts `notYet`: honey, whole nuts, cows' milk as a
+ * drink).
+ */
+export function heldBack(meal: PlanMeal, log: FoodLog, baby: boolean): boolean {
+  return pointsAt(meal, log) || (log.reactions.length > 0 && carried(meal, log).length > 0 && unplaced(log)) || (baby && notYet(meal.food));
+}
+
+/** A food whose name may hold an allergen that is not in her log (lib/food/names.ts `named`): a first taste by its name, whatever it was saved with. */
+export function firstByName(food: string, log: FoodLog): boolean {
+  return named(food).some((a) => !allergenIn(log, a));
+}
+
+/**
+ * A food of hers the day's sheet offers no chip of while the switch is on: one whose Log it is
+ * not one tap (`heldBack`: a reaction on record points at it, it carries or names an allergen
+ * while a reaction cannot be placed, or, under 12 months, the "Not yet" list rules it out); and,
+ * under 12 months (`baby`), one that is a first taste by its name (`firstByName`: "Peanut butter
+ * toast" saved with "None"), since a tap on a chip plans it on any day and the three days
+ * between first tastes could not hold. It can still be typed. The three days are a rule of the
+ * guide, which ends at 12 months: a toddler whose "Toast" was always saved with "None" keeps its chip.
+ */
+export function noChip(food: string, log: FoodLog, baby: boolean): boolean {
+  return heldBack({ food }, log, baby) || (baby && firstByName(food, log));
 }
 
 /** The meal the plan stores for an idea: its title, its id and its allergen. */
@@ -317,6 +519,38 @@ export const FOODS_BEFORE_ALLERGENS = 3;
 const dayNo = (ymd: string) => Math.round(Date.parse(`${ymd}T00:00:00Z`) / 86_400_000);
 
 /**
+ * When an allergen was first tasted, as her log holds it: its first meal, and its first meal
+ * that counts (`counting`). After "Egg yolk" saved with Egg three weeks ago, the first
+ * "Scrambled egg" is a first taste too, on its own day.
+ */
+const firstTastes = (a: LoggedAllergen): string[] => [a.firstAt, ...counting(a).map((w) => w.firstAt).sort((x, y) => Date.parse(x) - Date.parse(y)).slice(0, 1)];
+
+/**
+ * The days of first tastes in her log, as day numbers: each allergen's (`firstTastes`), and the
+ * first and the newest meal of every food whose name may hold an allergen that is not in
+ * (`firstByName`: "Peanut butter toast" saved with "None"). The name never counts the allergen
+ * as tried; it only keeps the next first taste away.
+ */
+const loggedFirsts = (log: FoodLog, tz: string) =>
+  [...log.allergens.flatMap(firstTastes), ...log.foods.filter((f) => firstByName(f.food, log)).flatMap((f) => [f.firstAt, f.lastAt])].map((at) => dayNo(ymdInZone(new Date(at), tz))).filter((n) => Number.isFinite(n));
+
+/**
+ * Of the plan's seven days, those a first taste of this idea's allergen may not go on: within
+ * `NEW_ALLERGEN_GAP_DAYS` of another first taste, in her log (`loggedFirsts`) or on the plan (a
+ * meal that carries or names an allergen that is not in; the idea's own rows left out). None
+ * for an idea with no allergen, or whose allergen is in. For the day sheet's idea chips and
+ * "Plan it" (`IDEA_GAP`); Fill holds the same gap in the week it proposes.
+ */
+export function gapDays(recipe: Recipe, log: FoodLog, plan: MealPlan, today: string, tz: string): string[] {
+  if (!recipe.allergen || allergenIn(log, recipe.allergen)) return [];
+  const firsts = loggedFirsts(log, tz);
+  for (const [date, meals] of Object.entries(plan.days)) {
+    if (meals.some((m) => m.recipe !== recipe.id && [m.allergen, recipeById(m.recipe)?.allergen, ...named(m.food)].some((a) => a && !allergenIn(log, a)))) firsts.push(dayNo(date));
+  }
+  return Array.from({ length: PLAN_DAYS }, (_, i) => addDays(today, i)).filter((d) => firsts.some((n) => Math.abs(dayNo(d) - n) < NEW_ALLERGEN_GAP_DAYS));
+}
+
+/**
  * Meals for the empty rows of a week (lib/food/plan.ts `planWeek`), for a parent to look at
  * and then save or not: nothing here is stored. A row a parent filled is never changed.
  *
@@ -333,11 +567,15 @@ const dayNo = (ymd: string) => Math.round(Date.parse(`${ymd}T00:00:00Z`) / 86_40
  *   3. A new idea with no allergen: one new food a day at most, with none the day before and
  *      none planned for the day after.
  *   4. A food again: one she has logged with nothing on record for it or for a food with a
- *      like name (`nearReaction`), or an idea already in the week; the one planned least this
+ *      like name (`pointsAt`), or an idea already in the week; the one planned least this
  *      week, never twice in a day, and not two days running where another will do. Never a
  *      food that carries an allergen which is not in: all it was ever logged with, and the
  *      allergen of the idea it is named after ("Plain yoghurt" logged with Soy carries both).
- * An idea whose name is near a reaction on record is not proposed by any rule.
+ * An idea whose name is near a reaction on record is not proposed by any rule (`held`). A food's name is
+ * read too (lib/food/names.ts): one that may hold an allergen which is not in is a first taste
+ * for rule 1's gap, in her log or typed on the plan, and is not proposed again by rule 4; one
+ * the guide's "Not yet" list rules out is never proposed; and while a reaction cannot be placed
+ * (`unplaced`) nothing with an allergen is proposed at all.
  * A row nothing fits stays empty. Of the first day (today), as many empty rows as meals were
  * logged outside the plan (`eatenToday`), from the top, are left alone: those meals are
  * eaten, and nothing logged today is proposed again for today. "New" is a food not logged
@@ -348,13 +586,16 @@ const dayNo = (ymd: string) => Math.round(Date.parse(`${ymd}T00:00:00Z`) / 86_40
 export function fillWeek(week: PlanDay[], ideas: Recipe[], log: FoodLog, opts: { hold: boolean; tz: string; /** Meals logged today that no planned row counts: that many of today's empty rows, from the top, are behind her. */ eatenToday?: number }): Proposal[] {
   if (!log.complete) return [];
   const known = new Map<string, LoggedFood>(log.foods.map((f) => [f.key, f]));
-  const loggedAllergens = new Set(log.allergens.map((a) => a.allergen.toLowerCase()));
-  // An allergen that is in: a clean meal with it, and no reaction on record that points at it.
+  // In her log: saved with a meal whose name does not set it aside ("Egg yolk" with Egg leaves egg new).
+  const loggedAllergens = new Set(log.allergens.filter((a) => counting(a).length > 0).map((a) => a.allergen.toLowerCase()));
+  // Saved with a meal, in any form, that is not clean yet: no first taste of it is proposed either, as before.
+  const tooSoon = new Set(log.allergens.filter((a) => a.cleanTimes === 0).map((a) => a.allergen.toLowerCase()));
+  // An allergen that is in: a clean meal with it that counts (`tried`), and no reaction on record that points at it. None while a reaction cannot be placed.
   const reacted = reactedAllergens(log);
-  const kept = log.allergens.filter((a) => a.cleanTimes > 0 && !reacted.has(a.allergen.toLowerCase()));
+  const kept = unplaced(log) ? [] : log.allergens.filter((a) => tried(a) && !reacted.has(a.allergen.toLowerCase()));
   const keptAllergens = new Set(kept.map((a) => a.allergen.toLowerCase()));
-  // An idea the fill may propose: not held, and its name not near a reaction on record (a food dropped for a like name does not come back as the idea).
-  const offered = ideas.filter((r) => !held(r, log, opts.hold) && !nearReaction(r.title, log));
+  // An idea the fill may propose: not held (`held` asks `pointsAt` of the idea's own meal: a food dropped for a like name does not come back as the idea, nor one her log holds under its title with an allergen a reaction points at).
+  const offered = ideas.filter((r) => !held(r, log, opts.hold));
   const offeredByTitle = new Map(offered.map((r) => [foodKey(r.title), r]));
   const ideaByTitle = new Map(ideas.map((r) => [foodKey(r.title), r]));
   // An idea held for a reaction on record (not only for `hold`): her log may hold its title as a plain food.
@@ -369,10 +610,12 @@ export function fillWeek(week: PlanDay[], ideas: Recipe[], log: FoodLog, opts: {
     const all = [m.allergen, recipeById(m.recipe)?.allergen, ...(f ? [...f.allergens, ideaByTitle.get(f.key)?.allergen] : [])];
     return [...new Set(all.map((a) => (a ?? "").toLowerCase()).filter(Boolean))];
   };
-  /** A meal that brings an allergen her log does not hold: new to her, whatever the food is called. */
-  const firstAllergen = (m: PlanMeal) => allergensOf(m).some((a) => !loggedAllergens.has(a));
-  // A food she has logged that the plan may hold again: nothing on record for it or for a food with a like name, every allergen it carries is in (so none a reaction points at), and not too long for the plan.
-  const again = log.foods.filter((f) => !f.reacted && allergensOf({ food: f.food }).every((a) => keptAllergens.has(a)) && !heldTitles.has(f.key) && !nearReaction(f.food, log) && [...f.food].length <= PLAN_FOOD_MAX);
+  /** And what its name may hold (lib/food/names.ts `named`): care only, never an allergen that counts as tried or kept in. */
+  const mayHold = (m: PlanMeal) => [...new Set([...allergensOf(m), ...named(m.food)])];
+  /** A meal that brings an allergen her log does not hold, by what it carries or by its name: new to her, whatever was saved with it. */
+  const firstAllergen = (m: PlanMeal) => mayHold(m).some((a) => !loggedAllergens.has(a));
+  // A food she has logged that the plan may hold again: nothing on record for it or for a food with a like name (`pointsAt`: the row it would fill never says a reaction is on record), every allergen it carries or names is in (so none a reaction points at), not on the guide's "Not yet" list (lib/food/names.ts `notYet`), and not too long for the plan.
+  const again = log.foods.filter((f) => !f.reacted && mayHold({ food: f.food }).every((a) => keptAllergens.has(a)) && !heldTitles.has(f.key) && !pointsAt({ food: f.food }, log) && !notYet(f.food) && [...f.food].length <= PLAN_FOOD_MAX);
   const mealOfFood = (f: LoggedFood): PlanMeal => {
     const idea = offeredByTitle.get(f.key);
     return idea ? mealOfRecipe(idea) : { food: f.food };
@@ -381,7 +624,7 @@ export function fillWeek(week: PlanDay[], ideas: Recipe[], log: FoodLog, opts: {
   // The week as it stands: how often each food is planned, which allergens it carries, and the days of first allergens.
   const uses = new Map<string, number>();
   const weekAllergens = new Set<string>();
-  const firstAllergenDays = log.allergens.map((a) => dayNo(ymdInZone(new Date(a.firstAt), opts.tz))).filter((n) => Number.isFinite(n));
+  const firstAllergenDays = loggedFirsts(log, opts.tz);
   const count = (m: PlanMeal, date: string) => {
     const key = foodKey(m.food);
     uses.set(key, (uses.get(key) ?? 0) + 1);
@@ -389,6 +632,8 @@ export function fillWeek(week: PlanDay[], ideas: Recipe[], log: FoodLog, opts: {
       if (!loggedAllergens.has(a) && !weekAllergens.has(a)) firstAllergenDays.push(dayNo(date));
       weekAllergens.add(a);
     }
+    // A food whose name may hold an allergen that is not in is a first taste on its day, whatever it was planned with.
+    if (named(m.food).some((a) => !loggedAllergens.has(a))) firstAllergenDays.push(dayNo(date));
   };
   for (const day of week) for (const r of day.rows) if (r.meal) count(r.meal, day.date);
 
@@ -398,7 +643,7 @@ export function fillWeek(week: PlanDay[], ideas: Recipe[], log: FoodLog, opts: {
   let before = new Set<string>();
   const onDay = (iso: string, date: string) => ymdInZone(new Date(iso), opts.tz) === date;
   // What was new to her on a day in her log: a food first logged then, or an allergen (under a name she already had, too).
-  const firstLoggedOn = (date: string) => log.foods.filter((f) => onDay(f.firstAt, date)).length + log.allergens.filter((a) => onDay(a.firstAt, date)).length;
+  const firstLoggedOn = (date: string) => log.foods.filter((f) => onDay(f.firstAt, date)).length + log.allergens.filter((a) => firstTastes(a).some((at) => onDay(at, date))).length;
   // What a parent already planned, day by day, that is new to her: the day before such a day takes no new food either.
   const plannedNew: boolean[] = [];
   const seen = new Set<string>();
@@ -434,7 +679,7 @@ export function fillWeek(week: PlanDay[], ideas: Recipe[], log: FoodLog, opts: {
       const roomForNew = newToday === 0 && !newDayBefore && !plannedNew[d + 1];
       // 1. A new allergen.
       if (row === 0 && roomForNew && known.size >= FOODS_BEFORE_ALLERGENS && firstAllergenDays.every((n) => Math.abs(dayNo(day.date) - n) >= NEW_ALLERGEN_GAP_DAYS)) {
-        const idea = offered.find((i) => i.allergen && !loggedAllergens.has(i.allergen.toLowerCase()) && !weekAllergens.has(i.allergen.toLowerCase()) && carrierLogged(i, log));
+        const idea = offered.find((i) => i.allergen && !loggedAllergens.has(i.allergen.toLowerCase()) && !tooSoon.has(i.allergen.toLowerCase()) && !weekAllergens.has(i.allergen.toLowerCase()) && carrierLogged(i, log));
         if (idea) return take(row, mealOfRecipe(idea), "new");
       }
       // 2. An allergen kept in.
@@ -474,14 +719,16 @@ export type BuyItem = { item: string; date: string };
 /**
  * What the plan's seven days need, each thing once, in the order it is first needed: an
  * idea's own shopping names, and a food planned by hand as it was typed. `plan` is read with
- * its recipe rows (`readPlan`, `recipeRows`).
+ * its recipe rows (`readPlan`, `recipeRows`). `skip` leaves a meal off the list: one a
+ * reaction on record rules out (`ruledOut`), which nobody should shop for.
  */
-export function buyList(plan: MealPlan, today: string): BuyItem[] {
+export function buyList(plan: MealPlan, today: string, skip?: (meal: PlanMeal) => boolean): BuyItem[] {
   const items: BuyItem[] = [];
   const seen = new Set<string>();
   for (let i = 0; i < PLAN_DAYS; i++) {
     const date = addDays(today, i);
     for (const meal of plan.days[date] ?? []) {
+      if (skip?.(meal)) continue;
       for (const item of recipeById(meal.recipe)?.buy ?? [meal.food]) {
         const key = foodKey(item);
         if (!key || seen.has(key)) continue;

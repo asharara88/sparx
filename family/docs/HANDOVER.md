@@ -222,9 +222,22 @@ Done and live:
   ideas with how each is made, "Fill the week" (meals proposed for the empty rows, by rules, looked
   at before they are saved) and "To buy this week". No database change. It shows only when
   `MEAL_IDEAS` is set on Vercel (`parents`: a home's parents; `all`: everyone who sees the plan),
-  from 24 weeks to 12 months. Every line of it is health text in `docs/HEALTH_CLAIMS.md` (24 rows), each with
-  its source; **no paediatrician has read it**, and the NHS pages were checked through a search,
-  not opened. Still to come: asking the helper to change the week.
+  from 24 weeks to 12 months. Since 7 December it is more careful behind the same switch, and
+  nowhere less (`lib/food/names.ts`): only an allergen picked when a meal is logged counts as
+  tried, and a food's name can only hold something back; a reaction counts against every meal that
+  had not settled when it came; the three days between first tastes hold wherever the app proposes
+  or offers one, under 12 months as the guide (the day's sheet and "Plan it" ask the page again as
+  they open for a first taste, so her log is as it is now); a food the guide's "Not yet" list
+  rules out is not brought back; a reaction the app cannot place holds every allergen; a planned
+  meal a reaction rules out says "Rash on record"; and the guide and every idea say "Not yet read
+  by a paediatrician." Every line of it is health text in `docs/HEALTH_CLAIMS.md` (28 rows), which
+  is the paper for the reader: the rules in plain sentences, 25 questions for the reader, and each
+  row beside the pages another reading opened on 2 December (their addresses and its words, or
+  "not opened"). The rows themselves were checked through a search, not against an opened page. On
+  9 December Mido said the review of the 24 rows then on main is done; the rules, the questions
+  and rows P25 to P28 came after it and **have not been read**, so the switch stays off until they
+  are. Under `parents` a carer does not see a meal planned from an idea (question 22 there). Still
+  to come: asking the helper to change the week.
 - Photos, step 2 (9 December, `…7120`): capture. One small camera icon (`components/PhotoButton.tsx`)
   in the quick sheets Home's rows open and in the entry form, with "Library" beside it; never
   on Home's first screen, never a step. A library photo offers its own time (read from the file
@@ -237,7 +250,7 @@ Done and live:
   entry's photos, and the day's list signs its small pictures in one storage request, only
   when the day has any. A photo waits a week at most, then is let go and said. Known limits:
   a photo taken in one home is sent only while the phone shows that home; files of a refused
-  photo are taken down best effort; photos from before this step have no small picture and
+  photo are named to `entry_photo_discard` and erased by the daily job (best effort); photos from before this step have no small picture and
   show the photo itself in lists.
 - Photos, step 1 (9 December, `…7100`): privacy, before other families add photos. Every
   photo is redrawn on the phone before upload, whatever its size (`lib/photos.ts`), so the file

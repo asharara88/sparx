@@ -43,6 +43,14 @@ export interface LoggedAllergen {
   lastCleanAt: string | null;
   /** A reaction after a meal with this allergen is on record, ever. */
   reacted: boolean;
+  /**
+   * The foods it was saved with, the one eaten last at the end, each as last typed: how many
+   * meals, how many of them clean, and when the first was. The guide reads the names
+   * (lib/food/guide.ts `allergenIn`): a meal of "Egg yolk" saved with Egg does not count egg as
+   * tried, and the first whole egg after it is still a first taste on its day. A meal with no
+   * food is "".
+   */
+  savedWith: { food: string; times: number; cleanTimes: number; firstAt: string }[];
 }
 
 export interface LoggedReaction {
@@ -54,6 +62,12 @@ export interface LoggedReaction {
   at: string;
   /** No clean meal of the same food since. A meal with no food stays open. */
   open: boolean;
+  /**
+   * The other meals that had not settled when it came, oldest first (`foodLog`): a reaction
+   * logged as its own entry, or on the next meal, counts against each of them for the guide's
+   * rules (lib/food/guide.ts). Only among the meals read.
+   */
+  also: { food: string; allergen: string | null }[];
 }
 
 export interface FoodLog {
@@ -159,13 +173,18 @@ function allergenReader(options: string[]): (v: unknown) => string | null {
   };
 }
 
+/** A reaction looks back no further than this for meals that had not settled: a meal settles within a day and a night. */
+const SETTLE_MAX_MS = 48 * 3_600_000;
+
 /**
  * Her log, from the two selects of lib/server/meals.ts.
  *
  * `meals` is the newest meals, at most the cap. `reactionRows` is every meal of hers with a
  * reaction, read only when `meals` came back full (else pass []): a child past the cap must
  * not lose an old reaction. `reactions` and every `reacted` are built from both; the counts
- * are of `meals` alone. `allergenOptions` is the Meal entry's own "Allergen in it" answers.
+ * are of `meals` alone. Each reaction also names the meals that had not settled when it came
+ * (`also`: P10's day and night, asked of the reaction's time); `reacted` stays as it was
+ * saved. `allergenOptions` is the Meal entry's own "Allergen in it" answers.
  * `today` is the home's date, `tz` its timezone and `now` the clock (ms), for what is clean
  * (`cleanMeal`).
  */
@@ -203,8 +222,10 @@ export function foodLog(meals: LogMeal[], reactionRows: LogMeal[], allergenOptio
     }
     if (m.allergen) {
       const k = m.allergen.toLowerCase();
-      const a = allergens.get(k) ?? { allergen: m.allergen, times: 0, cleanTimes: 0, firstAt: m.at, lastAt: m.at, lastCleanAt: null, reacted: false, t: m.t };
-      allergens.set(k, { ...a, times: a.times + 1, cleanTimes: a.cleanTimes + (m.clean ? 1 : 0), lastAt: m.at, lastCleanAt: m.clean ? m.at : a.lastCleanAt, reacted: a.reacted || !!m.reaction, t: m.t });
+      const a = allergens.get(k) ?? { allergen: m.allergen, times: 0, cleanTimes: 0, firstAt: m.at, lastAt: m.at, lastCleanAt: null, reacted: false, savedWith: [], t: m.t };
+      const w = a.savedWith.find((x) => foodKey(x.food) === m.key) ?? { food: m.food, times: 0, cleanTimes: 0, firstAt: m.at };
+      const savedWith = [...a.savedWith.filter((x) => x !== w), { food: m.food, times: w.times + 1, cleanTimes: w.cleanTimes + (m.clean ? 1 : 0), firstAt: w.firstAt }];
+      allergens.set(k, { ...a, times: a.times + 1, cleanTimes: a.cleanTimes + (m.clean ? 1 : 0), lastAt: m.at, lastCleanAt: m.clean ? m.at : a.lastCleanAt, reacted: a.reacted || !!m.reaction, savedWith, t: m.t });
     }
   }
   for (const m of older) {
@@ -217,6 +238,11 @@ export function foodLog(meals: LogMeal[], reactionRows: LogMeal[], allergenOptio
     if (a) a.reacted = true;
   }
 
+  // The moment a meal settles, as `cleanBefore` asks it of now: its home day is over, and it is CLEAN_AFTER_HOURS old.
+  const settles = (m: Read) => Math.max(Date.parse(dayRange(addDays(ymdInZone(new Date(m.t), tz), CLEAN_AFTER_DAYS), tz).from), m.t + CLEAN_AFTER_HOURS * 3_600_000);
+  // The meals a reaction also counts against: at or before its time, and not settled when it came. With no home day to hold them against, none.
+  const also = (r: Read) => (YMD.test(today) ? counted.filter((m) => m.id !== r.id && m.t <= r.t && m.t > r.t - SETTLE_MAX_MS && r.t < settles(m)).map((m) => ({ food: m.food, allergen: m.allergen })) : []);
+
   const newestFirst = <T extends { t: number }>(rows: Map<string, T>): Omit<T, "t">[] => [...rows.values()].sort((x, y) => y.t - x.t).map(({ t: _t, ...row }) => row);
   return {
     foods: newestFirst(foods),
@@ -226,7 +252,7 @@ export function foodLog(meals: LogMeal[], reactionRows: LogMeal[], allergenOptio
       .sort((a, b) => b.t - a.t)
       // Closed only by a clean meal of the same food, later than the reaction. A meal with no
       // food has no key and so no such meal: it stays open.
-      .map((m) => ({ entryId: m.id, food: m.food, allergen: m.allergen, reaction: m.reaction, at: m.at, open: !((lastClean.get(m.key) ?? -Infinity) > m.t) })),
+      .map((m) => ({ entryId: m.id, food: m.food, allergen: m.allergen, reaction: m.reaction, at: m.at, open: !((lastClean.get(m.key) ?? -Infinity) > m.t), also: also(m) })),
     meals: counted.length,
     complete: opts.complete,
   };

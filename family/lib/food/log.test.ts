@@ -75,8 +75,8 @@ test("counts, first and last: each food and each allergen once, newest first, as
   assert.equal(l.foods[2].allergen, "Egg", "spelt as the Meal entry spells it");
 
   assert.deepEqual(l.allergens, [
-    { allergen: "Wheat", times: 1, cleanTimes: 1, firstAt: toast1.occurred_at, lastAt: toast1.occurred_at, lastCleanAt: toast1.occurred_at, reacted: false },
-    { allergen: "Egg", times: 2, cleanTimes: 2, firstAt: egg1.occurred_at, lastAt: egg2.occurred_at, lastCleanAt: egg2.occurred_at, reacted: false },
+    { allergen: "Wheat", times: 1, cleanTimes: 1, firstAt: toast1.occurred_at, lastAt: toast1.occurred_at, lastCleanAt: toast1.occurred_at, reacted: false, savedWith: [{ food: "Toast", times: 1, cleanTimes: 1, firstAt: toast1.occurred_at }] },
+    { allergen: "Egg", times: 2, cleanTimes: 2, firstAt: egg1.occurred_at, lastAt: egg2.occurred_at, lastCleanAt: egg2.occurred_at, reacted: false, savedWith: [{ food: "Scrambled egg", times: 1, cleanTimes: 1, firstAt: egg1.occurred_at }, { food: "Omelette", times: 1, cleanTimes: 1, firstAt: egg2.occurred_at }] },
   ]);
   assert.deepEqual(l.reactions, []);
 });
@@ -146,7 +146,7 @@ test("a reaction stays open until a clean meal of the same food", () => {
   const rash = meal(4, "12:00", { food: "Scrambled egg", allergen: "Egg", reaction: "Rash" });
   const open = (...more: LogMeal[]) => log([rash, ...more]).reactions.find((r) => r.entryId === rash.id)?.open;
 
-  assert.deepEqual(log([rash]).reactions, [{ entryId: rash.id, food: "Scrambled egg", allergen: "Egg", reaction: "Rash", at: rash.occurred_at, open: true }]);
+  assert.deepEqual(log([rash]).reactions, [{ entryId: rash.id, food: "Scrambled egg", allergen: "Egg", reaction: "Rash", at: rash.occurred_at, open: true, also: [] }]);
   assert.equal(open(meal(2, "12:00", { food: "Egg biscuit", allergen: "Egg" })), true, "a clean meal of the same allergen under another name does not close it");
   assert.equal(open(meal(0, "08:00", { food: "Scrambled egg", allergen: "Egg" })), true, "a meal of the same food saved today does not");
   assert.equal(open(meal(6, "12:00", { food: "Scrambled egg", allergen: "Egg" })), true, "nor one from before the reaction");
@@ -209,7 +209,7 @@ test("1,001 meals with a swelling on the oldest: the reaction is still listed, a
   const l = foodLog(newest, reactionRows, OPTIONS, TODAY, TZ, NOW, { complete: false });
   assert.equal(l.meals, 1000, "the counts are of the meals read");
   assert.equal(l.complete, false);
-  assert.deepEqual(l.reactions, [{ entryId: swelling.id, food: "Peanut butter", allergen: "Peanut", reaction: "Swelling", at: swelling.occurred_at, open: false }]);
+  assert.deepEqual(l.reactions, [{ entryId: swelling.id, food: "Peanut butter", allergen: "Peanut", reaction: "Swelling", at: swelling.occurred_at, open: false, also: [] }]);
   const peanutButter = l.foods.find((f) => f.key === "peanut butter");
   assert.equal(peanutButter?.times, 10);
   assert.equal(peanutButter?.reacted, true);
@@ -280,4 +280,47 @@ test("reactionLine: each reaction word, the day in words, and today", () => {
   assert.equal(reactionAfter({ reaction: "Swelling", food: "Peanut butter" }), "Swelling after peanut butter");
   assert.equal(reactionAfter({ reaction: "Other", food: "" }), "A reaction after a meal");
   assert.deepEqual(["Rash", "Vomiting", "Swelling", "Other", "rash", " other "].map(reactionWord), ["Rash", "Vomiting", "Swelling", "A reaction", "Rash", "A reaction"]);
+});
+
+// ---- a reaction's window, and a name that sets an allergen aside (docs/HEALTH_CLAIMS.md, P10 and P25) ----
+
+test("a reaction logged on its own, or on a later meal, also counts against a meal that had not settled", () => {
+  const egg = meal(0, "08:00", { food: "Hard-boiled egg, mashed", allergen: "Egg", new_food: "Yes" });
+  // The rash as an entry of its own, with no food.
+  const alone = log([meal(3, "12:00", { food: "Banana" }), egg, meal(0, "10:30", { reaction: "Rash" })]);
+  assert.deepEqual(alone.reactions.map((r) => [r.food, r.also]), [["", [{ food: "Hard-boiled egg, mashed", allergen: "Egg" }]]]);
+  // The rash on the next meal: the egg of that morning is named too, the banana of three days ago is not.
+  const onBanana = log([meal(3, "12:00", { food: "Banana" }), egg, meal(0, "10:30", { food: "Banana", reaction: "Rash" })]);
+  assert.deepEqual(onBanana.reactions[0].also, [{ food: "Hard-boiled egg, mashed", allergen: "Egg" }]);
+  // What was saved stays as it was saved: the egg's own counts do not say "reacted".
+  assert.equal(onBanana.allergens.find((a) => a.allergen === "Egg")?.reacted, false);
+  assert.equal(onBanana.foods.find((f) => f.key === "banana")?.reacted, true);
+});
+
+test("a meal that had settled before the reaction came is not touched by it: its day over, and 12 hours old", () => {
+  // Egg yesterday at 08:00 settled at midnight: a rash at 10:30 today is not after it.
+  const settled = log([meal(1, "08:00", { food: "Egg", allergen: "Egg" }), meal(0, "10:30", { food: "Banana", reaction: "Rash" })]);
+  assert.deepEqual(settled.reactions[0].also, []);
+  // Egg yesterday at 23:30 settles at 11:30 today: a rash at 08:00 counts against it, one at 11:30 does not.
+  const late = meal(1, "23:30", { food: "Egg", allergen: "Egg" });
+  assert.deepEqual(log([late, meal(0, "08:00", { food: "Banana", reaction: "Rash" })]).reactions[0].also, [{ food: "Egg", allergen: "Egg" }]);
+  assert.deepEqual(log([late, meal(0, "11:30", { food: "Banana", reaction: "Rash" })]).reactions[0].also, []);
+  // A meal after the reaction is never one of its meals; a reaction with nothing before it has none.
+  assert.deepEqual(log([meal(0, "08:00", { food: "Banana", reaction: "Rash" }), meal(0, "09:00", { food: "Egg", allergen: "Egg" })]).reactions[0].also, []);
+  // With no home day to hold a meal against, nothing is read into it.
+  assert.deepEqual(foodLog([meal(0, "08:00", { food: "Egg", allergen: "Egg" }), meal(0, "10:30", { reaction: "Rash" })], [], OPTIONS, "", TZ, NOW, { complete: true }).reactions[0].also, []);
+});
+
+test("each allergen keeps the foods it was saved with, for the guide to read their names", () => {
+  const [yolk, oat, yog, plain] = [meal(5, "12:00", { food: "Egg yolk", allergen: "Egg" }), meal(4, "12:00", { food: "Oat milk", allergen: "Milk" }), meal(3, "12:00", { food: "Yoghurt", allergen: "Milk" }), meal(0, "09:00", { food: "Plain yoghurt", allergen: "Milk" })];
+  const l = log([yolk, oat, yog, plain]);
+  const egg = l.allergens.find((a) => a.allergen === "Egg");
+  const milk = l.allergens.find((a) => a.allergen === "Milk");
+  assert.deepEqual(egg?.savedWith, [{ food: "Egg yolk", times: 1, cleanTimes: 1, firstAt: yolk.occurred_at }]);
+  // Milk: three meals of three foods, each with the day of its first meal; today's yoghurt is not clean yet. The counts stay as they were.
+  assert.deepEqual(milk?.savedWith, [{ food: "Oat milk", times: 1, cleanTimes: 1, firstAt: oat.occurred_at }, { food: "Yoghurt", times: 1, cleanTimes: 1, firstAt: yog.occurred_at }, { food: "Plain yoghurt", times: 1, cleanTimes: 0, firstAt: plain.occurred_at }]);
+  assert.deepEqual([milk?.times, milk?.cleanTimes], [3, 2]);
+  // The same food again: one line, as last typed, counted twice. A meal with no food is "".
+  const [first, second, bare] = [meal(3, "12:00", { food: "yoghurt", allergen: "Milk" }), meal(2, "12:00", { food: "Yoghurt", allergen: "Milk" }), meal(1, "12:00", { allergen: "Milk" })];
+  assert.deepEqual(log([second, bare, first]).allergens[0].savedWith, [{ food: "Yoghurt", times: 2, cleanTimes: 2, firstAt: first.occurred_at }, { food: "", times: 1, cleanTimes: 1, firstAt: bare.occurred_at }]);
 });
