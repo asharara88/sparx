@@ -6078,5 +6078,73 @@ select pg_temp.assert((select kind from public.care_subjects where id = :'k_zed'
 rollback;
 select set_config('request.jwt.claims', '', false);
 
-\echo 'All Step 1 to 6 database checks passed (view-as, adoptions, finishing, perf, chat, vaccines, end_if, milk, parity, smart care, coach, skills, week, helper skills, entry checks, memory, sprouty, timers, preview guards, signed out, end once, many homes, definer scope, home ops, homes per account, home on screen, invite links, helper cards, diaper, family words, milk past its time, after the first birthday, the child''s facts, the answer follows the member, the family''s day, the meal plan, before others join, more children, photo privacy, start codes and the password step, the vaccine card, photo capture).'
+-- ===========================================================================
+-- Past photos (migration 7130): photos of the child, kept beside the log, not in it. Rolled back.
+-- ===========================================================================
+begin;
+select pg_temp.act_as(:mido); select set_config('fam.m.member', '', true);
+select 'home-' || household_id || '/entries/' as pdir from public.members where id = :mido \gset
+\set khan_home_p '00000000-0000-4000-8000-00000000b000'
+select pg_temp.assert(not has_function_privilege('anon', 'public.child_photo_add(uuid, text, text, timestamptz)', 'execute')
+  and not has_function_privilege('public', 'public.child_photo_add(uuid, text, text, timestamptz)', 'execute'), 'nobody signed out can add a past photo');
+select count(*) as p_entries from public.care_entries \gset
+select count(*) as p_removals from public.photo_removals \gset
+set local role authenticated;
+select (public.child_photo_add(:lana, :'pdir' || 'past1.jpg', :'pdir' || 'past1.t.jpg', '2026-03-01 10:00+04'))->>'id' as past1 \gset
+select pg_temp.assert(:'past1' is not null, 'a parent adds a past photo, dated by its own time');
+select pg_temp.assert((public.child_photo_add(:lana, :'pdir' || 'past1.jpg', :'pdir' || 'past1.t.jpg', '2026-03-01 10:00+04'))->>'again' = 'true', 'asked again (a retry): the same row');
+select pg_temp.assert((public.child_photo_add(:lana, :'pdir' || 'past2.jpg', null, now() + interval '2 days'))->>'ok' = 'true', 'a time from a wrong clock is taken');
+-- What is refused.
+select pg_temp.assert((public.child_photo_add(:lana, :'pdir' || 'x.jpg', null, null))->>'error' = 'bad_input', 'no time: refused');
+select pg_temp.assert((public.child_photo_add(:lana, 'home-' || :'khan_home_p' || '/entries/t.jpg', null, now()))->>'error' = 'bad_input'
+  and (public.child_photo_add(:lana, :'pdir' || '../members/mido.jpg', null, now()))->>'error' = 'bad_input', 'a file in another home''s folder or one that climbs out: refused');
+select pg_temp.assert((public.child_photo_add(:lana, :'pdir' || 'past1.t.jpg', null, now()))->>'error' = 'bad_input', 'a file another photo already uses: refused');
+select pg_temp.assert((public.child_photo_add('00000000-0000-4000-8000-0000000c00ff', :'pdir' || 'y.jpg', null, now()))->>'error' = 'not_found', 'a child who is not here: not found');
+-- The day's list shows it in its window, and only there.
+select pg_temp.assert((select m->>'id' = :'past1' and m->>'thumb' = :'pdir' || 'past1.t.jpg' and m->>'by' = (:mido)::text
+    from jsonb_array_elements((public.care_entries_list(:lana, '2026-03-01 00:00+04', '2026-03-02 00:00+04'))->'moments') m), 'the day''s list carries the photo on its day');
+select pg_temp.assert(not ((public.care_entries_list(:lana, '2026-03-02 00:00+04', '2026-03-03 00:00+04')) ? 'moments'), 'and a day without one carries no moments key');
+reset role;
+select pg_temp.assert((select count(*) from public.care_entries) = :p_entries, 'no log entry was made: past photos count as no care');
+select pg_temp.assert((select taken_at <= now() from public.attachments where path = :'pdir' || 'past2.jpg'), 'a time in the future is brought back to now');
+
+-- A carer sees it on the day and cannot add one; another home sees nothing; a removed parent adds nothing.
+select pg_temp.act_as(:wafa); select set_config('fam.m.member', '', true);
+set local role authenticated;
+select pg_temp.assert(jsonb_array_length((public.care_entries_list(:lana, '2026-03-01 00:00+04', '2026-03-02 00:00+04'))->'moments') = 1, 'Wafa sees the photo in the day''s list');
+select pg_temp.assert((public.child_photo_add(:lana, :'pdir' || 'wafa.jpg', null, now() - interval '1 day'))->>'ok' = 'false', 'Wafa, a carer, cannot add past photos');
+reset role;
+select pg_temp.act_as(:haitham); select set_config('fam.m.member', '', true);
+set local role authenticated;
+select pg_temp.assert((public.child_photo_add(:lana, 'home-' || :'khan_home_p' || '/entries/h.jpg', null, now()))->>'error' = 'not_found', 'another home''s parent: our child is not there for him');
+select pg_temp.assert(not coalesce((public.care_entries_list(:lana, '2026-03-01 00:00+04', '2026-03-02 00:00+04')) ? 'moments', false), 'and he sees none of our photos');
+reset role;
+update public.members set is_active = false where id = :dana;
+select pg_temp.act_as(:dana); select set_config('fam.m.member', '', true);
+set local role authenticated;
+select pg_temp.assert((public.child_photo_add(:lana, :'pdir' || 'dana.jpg', null, now() - interval '1 day'))->>'ok' = 'false', 'Dana, taken out of the home, can add none');
+select pg_temp.assert(not coalesce((public.care_entries_list(:lana, '2026-03-01 00:00+04', '2026-03-02 00:00+04')) ? 'moments', false), 'nor see them');
+reset role;
+update public.members set is_active = true where id = :dana;
+set local role anon;
+select pg_temp.assert(pg_temp.fails($q$select public.child_photo_add('00000000-0000-4000-8000-00000000a001', 'x', null, now())$q$), 'signed out: no');
+reset role;
+
+-- A parent's download takes it; removing it lists both its files for erasing; delete-all takes the rest.
+select pg_temp.act_as(:mido); select set_config('fam.m.member', '', true);
+set local role authenticated;
+select pg_temp.assert((select count(*) = 2 from jsonb_array_elements((public.photos_all())->'photos') p where p->>'type' = 'photo'), 'the download lists both past photos');
+select pg_temp.assert((public.attachment_remove(:'past1'))->>'ok' = 'true', 'Mido removes the first');
+reset role;
+select pg_temp.assert((select count(*) from public.photo_removals where path in (:'pdir' || 'past1.jpg', :'pdir' || 'past1.t.jpg') and done_at is null) = 2, 'its photo and its small picture are listed for erasing');
+select pg_temp.act_as(:mido); select set_config('fam.m.member', '', true);
+set local role authenticated;
+select pg_temp.assert(((public.photos_delete_all(false))->>'removed')::int >= 1, 'delete-all removes the other');
+reset role;
+select pg_temp.assert((select count(*) from public.attachments where entity_table = 'care_subjects' and deleted_at is null) = 0
+  and (select count(*) from public.photo_removals where path = :'pdir' || 'past2.jpg') = 1, 'no past photo is left, and its file is listed for erasing');
+rollback;
+select set_config('request.jwt.claims', '', false);
+
+\echo 'All Step 1 to 6 database checks passed (view-as, adoptions, finishing, perf, chat, vaccines, end_if, milk, parity, smart care, coach, skills, week, helper skills, entry checks, memory, sprouty, timers, preview guards, signed out, end once, many homes, definer scope, home ops, homes per account, home on screen, invite links, helper cards, diaper, family words, milk past its time, after the first birthday, the child''s facts, the answer follows the member, the family''s day, the meal plan, before others join, more children, photo privacy, start codes and the password step, the vaccine card, photo capture, past photos).'
 select count(*) as audit_rows, sum(case when allowed then 0 else 1 end) as denied from public.audit_log;

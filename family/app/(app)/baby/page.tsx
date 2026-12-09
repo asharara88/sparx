@@ -3,7 +3,7 @@ import { feedGapFor, stageFor } from "@/lib/stage";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { awayParentOn } from "@/lib/handover";
-import type { DailyStats, EntryRow, HomeSummary, HouseholdToday, Me, RpcError, Suggestion } from "@/lib/types";
+import type { DailyStats, EntryRow, HomeSummary, HouseholdToday, Me, RpcError, Suggestion, Moment } from "@/lib/types";
 import { can } from "@/lib/types";
 import { child, childPronouns, firstChild, kids, manyChildren, possessive, type Pronouns } from "@/lib/names";
 import { ChildSwitch } from "@/components/ChildSwitch";
@@ -137,6 +137,8 @@ async function TodayTab({ supabase, me, summary, day, today, tz }: { supabase: S
   const stripEntries = ((stripData as { entries?: EntryRow[] })?.entries ?? []) as EntryRow[];
   const [fromMs, toMs] = [Date.parse(from), Date.parse(to)];
   const entries = stripEntries.filter((e) => Date.parse(e.occurred_at) >= fromMs && Date.parse(e.occurred_at) < toMs).sort((a, b) => Date.parse(b.occurred_at) - Date.parse(a.occurred_at));
+  // Past photos taken on this day (migration 7130): rows of the list, never counted as care.
+  const moments = (((stripData as { moments?: Moment[] } | null)?.moments ?? []) as Moment[]).filter((m) => Date.parse(m.taken_at) >= fromMs && Date.parse(m.taken_at) < toMs);
   const checks = isToday ? checkEntries(week, { ageDays: age }).length : 0;
   const suggestions = (((sugData as { suggestions?: Suggestion[] } | null)?.suggestions ?? []) as Suggestion[]).filter((s) => s.kind === "due" || s.kind === "plan");
   // The pager Feeds and Sleep use (the name over the date, two arrows, a swipe). Here it has no
@@ -169,10 +171,10 @@ async function TodayTab({ supabase, me, summary, day, today, tz }: { supabase: S
           )}
         </div>
       )}
-      {entries.length === 0 ? (
+      {entries.length === 0 && moments.length === 0 ? (
         <p className="muted px-1">Nothing logged on this day.</p>
       ) : (
-        <EntryList entries={entries} types={summary.types} timezone={tz} canEdit={can(me, "lana", "edit")} canDelete={can(me, "lana", "delete")} />
+        <EntryList entries={entries} moments={moments} types={summary.types} timezone={tz} canEdit={can(me, "lana", "edit")} canDelete={can(me, "lana", "delete")} />
       )}
       <LogMenu subjectId={summary.subject.id} types={summary.types} timezone={tz} day={day} isToday={isToday} entries={isToday ? week : []} todayEntries={isToday ? entries : []} feedIntervalMin={feedInterval} milkClock={plan.milkClock} solids={stage.solids} plan={{ milk: plan.milk, diapers: plan.diapers, on: plan.on }} />
     </>

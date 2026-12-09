@@ -9,6 +9,7 @@ import { iconFor, tintFor } from "@/lib/tints";
 import { Sheet } from "./Sheet";
 import { MoodTap } from "./MoodTap";
 import { Backfill } from "./Backfill";
+import { PastPhotos } from "./PastPhotos";
 import { Icon } from "./Icon";
 import { onLogHere, takeLogFrom } from "@/lib/log-bus";
 import type { DayPlan } from "@/lib/day";
@@ -29,7 +30,7 @@ export function LogMenu({ subjectId, types, timezone, day, isToday, entries, tod
   const kidName = namedChild(me, subjectId);
   const path = usePathname();
   const params = useSearchParams();
-  const [open, setOpen] = useState<"menu" | "earlier" | null>(null);
+  const [open, setOpen] = useState<"menu" | "earlier" | "photos" | null>(null);
   // Opened by the bar's ＋ on another screen: closing it goes back there.
   const backOnClose = useRef(false);
   // The bar's ＋ on this screen opens the sheet in place (lib/log-bus); on a past day it goes to today.
@@ -97,8 +98,28 @@ export function LogMenu({ subjectId, types, timezone, day, isToday, entries, tod
       {open === "earlier" && (
         <Sheet title={forChild(isToday ? "From earlier" : "Add to this day", kidName)} onClose={close}>
           <Backfill bare defaultOpen onSaved={close} subjectId={subjectId} types={types} timezone={timezone} day={day} entries={entries} feedIntervalMin={feedIntervalMin} milkClock={milkClock} plan={plan} />
+          {/* Past photos (migration 7130): a parent's, from the phone's library. Not a log entry, so not one of the kinds above. */}
+          {me.role.id === "admin" && !me.preview && can(me, "photos", "add") && (
+            <ul className="card mt-3 flex flex-col p-0">
+              <li className="row px-4">
+                <button type="button" className="flex w-full items-center gap-3 text-left" onClick={() => setOpen("photos")}>
+                  <span aria-hidden className="icon-disc tint-notes" style={{ width: 36, height: 36 }}>
+                    <Icon name="camera" size={19} />
+                  </span>
+                  <span className="flex-1 font-semibold">Photos from your phone</span>
+                  <Icon name="forward" size={18} className="muted" />
+                </button>
+              </li>
+            </ul>
+          )}
         </Sheet>
       )}
+      {open === "photos" && (
+        <Sheet title="Photos from your phone" onClose={close}>
+          <PastPhotos subjectId={subjectId} timezone={timezone} onDone={close} />
+        </Sheet>
+      )}
+
     </>
   );
 }

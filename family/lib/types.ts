@@ -238,6 +238,16 @@ export interface EntryRow {
   photos?: { id: string; path: string; thumb?: string }[];
 }
 
+/** A past photo of the child, kept beside the log, not in it (care_entries_list's "moments", migration 7130). */
+export interface Moment {
+  id: string;
+  path: string;
+  thumb?: string;
+  taken_at: string;
+  by?: string;
+  by_name?: string;
+}
+
 export interface HomeSummary {
   ok: true;
   today: string;
