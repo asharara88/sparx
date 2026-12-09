@@ -5713,5 +5713,295 @@ update public.members set is_active = true where id = :j_admin_m;
 update auth.users set encrypted_password = null where id = :j_admin;
 update private.platform set start_code_needed = false;
 select set_config('request.jwt.claims', '', false);
-\echo 'All Step 1 to 6 database checks passed (view-as, adoptions, finishing, perf, chat, vaccines, end_if, milk, parity, smart care, coach, skills, week, helper skills, entry checks, memory, sprouty, timers, preview guards, signed out, end once, many homes, definer scope, home ops, homes per account, home on screen, invite links, helper cards, diaper, family words, milk past its time, after the first birthday, the child''s facts, the answer follows the member, the family''s day, the meal plan, before others join, more children, photo privacy, start codes and the password step, photo capture).'
+-- ===========================================================================
+-- The vaccine card, part 1 (migration 7111). In the Twins' home: Pat and Dad (parents), Gran
+-- (family carer), Hala (home carer), Sita (sitter), and two children, Maya and Adam; Omar's home
+-- beside it (Zed); an account in no home. Every call as the signed-in role (or anon); every look
+-- at a table after "reset role". Everything here is rolled back.
+-- ===========================================================================
+select set_config('request.headers', '', false);
+begin;
+-- A request from this account's phone; with p_preview, the account (a parent) viewing the app as that member.
+create or replace function pg_temp.vx_as(p_account uuid, p_preview uuid default null) returns void language plpgsql as $$
+begin
+  perform set_config('request.jwt.claims', (jsonb_build_object('sub', p_account, 'role', 'authenticated')
+    || case when p_preview is null then '{}'::jsonb else jsonb_build_object('preview_member', p_preview, 'preview_by', p_account) end)::text, false);
+  -- The helpers cache who is asking for the transaction; this whole section is one.
+  perform set_config('fam.m.member', '', true);
+  perform set_config('fam.m.preview', '', true);
+  -- has_permission keeps its answers per member, and a preview's "no" is the previewed member's.
+  perform set_config('fam.p.lana.' || a, '', true) from unnest(array['view', 'add', 'edit', 'delete']) a;
+end $$;
+select birth_date as vx_birth from public.care_subjects where id = :'k_maya' \gset
+select (select count(*) from public.vaccinations where subject_id = :'k_adam' and deleted_at is null) as vx_adam_doses \gset
+-- A proposal as lib/vaccines/card-match.ts makes it: 6-in-1, PCV and rotavirus dose 1, a flu line not in the book, BCG.
+select jsonb_build_array(
+  jsonb_build_object('as_written', 'Hexyon', 'kind', 'hexavalent', 'dose', 1, 'date_as_written', 'a', 'given_on', (:'vx_birth'::date + 61)::text, 'schedule_id', 'hexa_1', 'options', '[]'::jsonb, 'flags', '[]'::jsonb, 'state', 'clear', 'place', 'Clinic', 'batch', 'X1', 'book_date', null),
+  jsonb_build_object('as_written', 'Prevenar 13', 'kind', 'pcv', 'dose', 1, 'date_as_written', 'b', 'given_on', (:'vx_birth'::date + 61)::text, 'schedule_id', 'pcv_1', 'options', '[]'::jsonb, 'flags', '["swapped"]'::jsonb, 'state', 'check', 'place', null, 'batch', null, 'book_date', null),
+  jsonb_build_object('as_written', 'Rotarix', 'kind', 'rota', 'dose', null, 'date_as_written', 'c', 'given_on', (:'vx_birth'::date + 61)::text, 'schedule_id', 'rota_1', 'options', '[]'::jsonb, 'flags', '[]'::jsonb, 'state', 'clear', 'place', null, 'batch', null, 'book_date', null),
+  jsonb_build_object('as_written', 'Vaxigrip (flu)', 'kind', 'flu', 'dose', null, 'date_as_written', 'd', 'given_on', (:'vx_birth'::date + 200)::text, 'schedule_id', null, 'options', '[]'::jsonb, 'flags', '[]'::jsonb, 'state', 'not_listed', 'place', null, 'batch', null, 'book_date', null),
+  jsonb_build_object('as_written', 'BCG', 'kind', 'bcg', 'dose', 1, 'date_as_written', 'e', 'given_on', :'vx_birth', 'schedule_id', 'bcg_1', 'options', '[]'::jsonb, 'flags', '[]'::jsonb, 'state', 'clear', 'place', null, 'batch', null, 'book_date', null)
+)::text as vx_lines \gset
+
+-- What the migration made.
+select pg_temp.assert((select count(*) = 6 and bool_and(p.prosecdef and pg_get_userbyid(p.proowner) = 'app_rls' and p.prosrc !~ 'auth\.'
+    and has_function_privilege('authenticated', p.oid, 'execute') and not has_function_privilege('anon', p.oid, 'execute') and not has_function_privilege('public', p.oid, 'execute'))
+  from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+  where n.nspname = 'public' and p.proname in ('vaccine_card_read_start', 'vaccine_card_read_finish', 'vaccine_card_read_get', 'vaccine_card_reads_open', 'vaccine_card_confirm', 'vaccine_card_read_discard')),
+  'the six card functions belong to app_rls, name no auth table, and are the signed-in role''s only: not anon''s, not public''s');
+select pg_temp.assert((select not p.prosecdef and not has_function_privilege('anon', p.oid, 'execute') and not has_function_privilege('public', p.oid, 'execute')
+    and not has_function_privilege('authenticated', p.oid, 'execute') and has_function_privilege('app_rls', p.oid, 'execute')
+  from pg_proc p where p.oid = 'private.vaccine_card_lines_problem(jsonb)'::regprocedure), 'the line check runs as its caller, and only the card functions (app_rls) call it');
+select pg_temp.assert(has_table_privilege('authenticated', 'public.vaccine_card_reads', 'select')
+  and not has_table_privilege('authenticated', 'public.vaccine_card_reads', 'insert') and not has_table_privilege('authenticated', 'public.vaccine_card_reads', 'update')
+  and not has_table_privilege('authenticated', 'public.vaccine_card_reads', 'delete') and not has_table_privilege('anon', 'public.vaccine_card_reads', 'select')
+  and (select relrowsecurity from pg_class where oid = 'public.vaccine_card_reads'::regclass)
+  and exists (select 1 from pg_policy where polrelid = 'public.vaccine_card_reads'::regclass and polname = 'vaccine_card_reads_home' and not polpermissive),
+  'members may only read the readings, through row security with the home policy; anon not at all');
+select pg_temp.assert(exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'vaccinations' and column_name = 'card_read_id'),
+  'a dose can say which reading it came from');
+select pg_temp.assert((select array_agg(id order by id) from public.vaccine_schedule where is_active and kind = 'child')
+  = array['bcg_1', 'bopv_1', 'bopv_2', 'dtap_5', 'hepb_1', 'hexa_1', 'hexa_2', 'hexa_3', 'hpv_1', 'menacwy_2', 'menacwy_3', 'mmr_1', 'mmr_2', 'mmrv_s',
+          'pcv_1', 'pcv_2', 'pcv_3', 'penta_4', 'rota_1', 'rota_2', 'tdap_6', 'var_1'],
+  'the 22 active lines are the ones lib/vaccines/card-match.ts knows (SCHEDULE_KIND, and the fixtures'' ACTIVE_LINES): change one, change both');
+select pg_temp.assert((select pg_get_userbyid(proowner) = 'app_rls' from pg_proc where oid = 'public.vaccine_record(uuid, text, date, text, text, text)'::regprocedure)
+  and (select not prosecdef from pg_proc where oid = 'public.vaccines_list(uuid)'::regprocedure),
+  'vaccine_record and vaccines_list are as they were');
+
+-- Signed out: none of the six.
+select set_config('request.jwt.claims', '{"role":"anon"}', false);
+set local role anon;
+select pg_temp.assert(pg_temp.fails(format('select public.vaccine_card_read_start(%L)', :'k_maya')) and pg_temp.fails(format('select public.vaccine_card_read_finish(%L, ''[]'')', :'k_maya'))
+  and pg_temp.fails(format('select public.vaccine_card_read_get(%L)', :'k_maya')) and pg_temp.fails(format('select public.vaccine_card_reads_open(%L)', :'k_maya'))
+  and pg_temp.fails(format('select public.vaccine_card_confirm(%L, ''[]'')', :'k_maya')) and pg_temp.fails(format('select public.vaccine_card_read_discard(%L)', :'k_maya'))
+  and pg_temp.fails('select count(*) from public.vaccine_card_reads'),
+  'anon can call none of the six, nor read the table');
+reset role;
+
+-- An account in no home: nothing to start, nothing found.
+select pg_temp.vx_as(:k_none);
+set local role authenticated;
+select pg_temp.assert((public.vaccine_card_read_start(:'k_maya'))->>'error' = 'not_found' and (public.vaccine_card_reads_open(:'k_maya'))->>'error' = 'not_found',
+  'an account in no home cannot start a read of Maya''s card or ask for one');
+reset role;
+
+-- The sitter and the home carer: refused, and the sitter's own vaccine_record is as it was.
+select pg_temp.vx_as(:k_sita);
+set local role authenticated;
+select pg_temp.assert((public.vaccine_card_read_start(:'k_maya'))->>'error' = 'not_allowed' and (public.vaccine_card_reads_open(:'k_maya'))->>'error' = 'not_allowed',
+  'the sitter cannot read a card (she can add a dose but not undo one)');
+select pg_temp.assert((public.vaccine_record(:'k_adam', 'mmr_1', current_date - 5))->>'ok' = 'true', 'and records a dose by hand as before');
+reset role;
+select pg_temp.vx_as(:k_hala);
+set local role authenticated;
+select pg_temp.assert((public.vaccine_card_read_start(:'k_maya'))->>'error' = 'not_allowed', 'nor can the home carer');
+reset role;
+select pg_temp.assert((select count(*) from public.vaccine_card_reads) = 0, 'no reading was started by any of them');
+select pg_temp.assert((select count(*) from public.audit_log where target_table = 'vaccine_card_reads' and not allowed) >= 2, 'the refusals are in the audit log');
+
+-- A parent starts one: the second for the same child is refused while it runs; the other child is free.
+select pg_temp.vx_as(:k_pat);
+set local role authenticated;
+select (public.vaccine_card_read_start(:'k_maya')) as vx_s1 \gset
+select :'vx_s1'::jsonb->>'id' as vx_r1 \gset
+select pg_temp.assert(:'vx_s1'::jsonb->>'ok' = 'true' and :'vx_s1'::jsonb->>'name' = 'Maya' and :'vx_s1'::jsonb->>'birth_date' = :'vx_birth', 'Pat starts a read of Maya''s card: her name and birth date for the wrong-child check');
+select pg_temp.assert((public.vaccine_card_read_start(:'k_maya'))->>'error' = 'busy', 'a second read of Maya while it runs is refused');
+select (public.vaccine_card_read_start(:'k_adam'))->>'id' as vx_r2 \gset
+select pg_temp.assert(:'vx_r2' <> '', 'a read of Adam''s card can run beside it');
+select pg_temp.assert((public.vaccine_card_reads_open(:'k_maya'))->'id' = 'null'::jsonb, 'a read still running is not one to check yet');
+reset role;
+
+-- Only the one who started it finishes it, once, and only with plain, short lines.
+select pg_temp.vx_as(:k_gran);
+set local role authenticated;
+select pg_temp.assert((public.vaccine_card_read_finish(:'vx_r1', :'vx_lines'::jsonb))->>'error' = 'not_allowed', 'Gran cannot finish Pat''s read');
+reset role;
+select pg_temp.vx_as(:k_pat);
+set local role authenticated;
+select pg_temp.assert((public.vaccine_card_read_finish(:'vx_r1', '[{"name": "Maya Smith"}]'))->>'error' = 'bad_input', 'a field the proposal does not have is refused');
+select pg_temp.assert((public.vaccine_card_read_finish(:'vx_r1', jsonb_build_array(jsonb_build_object('as_written', repeat('x', 201)))))->>'error' = 'bad_input', 'so is a text over 200 characters');
+select pg_temp.assert((public.vaccine_card_read_finish(:'vx_r1', '[{"place": {"name": "x"}}]'))->>'error' = 'bad_input', 'and a nested object');
+select pg_temp.assert((public.vaccine_card_read_finish(:'vx_r1', (select jsonb_agg('{}'::jsonb) from generate_series(1, 61))))->>'error' = 'bad_input', 'and more than 60 lines');
+select pg_temp.assert((public.vaccine_card_read_finish(:'vx_r1', :'vx_lines'::jsonb))->>'status' = 'open', 'Pat finishes it with five lines: open to check');
+select pg_temp.assert((public.vaccine_card_read_finish(:'vx_r1', '[]'::jsonb, true))->>'error' = 'not_reading', 'and cannot finish it again');
+select pg_temp.assert((public.vaccine_card_read_finish(:'vx_r2', null, true))->>'status' = 'failed', 'Adam''s read failed');
+reset role;
+
+-- The sitter, the home carer and another home: nothing of it, by function or by table.
+select pg_temp.vx_as(:k_sita);
+set local role authenticated;
+select pg_temp.assert((public.vaccine_card_read_get(:'vx_r1'))->>'error' = 'not_allowed' and (public.vaccine_card_confirm(:'vx_r1', '[{"idx": 0, "schedule_id": "hexa_1", "given_on": "2025-01-01"}]'))->>'error' = 'not_allowed'
+  and (public.vaccine_card_read_discard(:'vx_r1'))->>'error' = 'not_allowed' and (public.vaccine_card_read_finish(:'vx_r1', '[]'::jsonb, true))->>'error' = 'not_allowed',
+  'the sitter can neither read, save from, put away nor finish the reading');
+select pg_temp.assert((select count(*) from public.vaccine_card_reads) = 0, 'nor see it in the table');
+reset role;
+select pg_temp.vx_as(:k_hala);
+set local role authenticated;
+select pg_temp.assert((public.vaccine_card_read_get(:'vx_r1'))->>'error' = 'not_allowed' and (public.vaccine_card_confirm(:'vx_r1', '[{"idx": 0, "schedule_id": "hexa_1", "given_on": "2025-01-01"}]'))->>'error' = 'not_allowed'
+  and (public.vaccine_card_read_discard(:'vx_r1'))->>'error' = 'not_allowed' and (public.vaccine_card_reads_open(:'k_maya'))->>'error' = 'not_allowed', 'nor can the home carer');
+select pg_temp.assert((select count(*) from public.vaccine_card_reads) = 0, 'who sees no row either');
+reset role;
+select pg_temp.vx_as(:k_omar);
+set local role authenticated;
+select pg_temp.assert((public.vaccine_card_read_get(:'vx_r1'))->>'error' = 'not_found' and (public.vaccine_card_confirm(:'vx_r1', '[{"idx": 0, "schedule_id": "hexa_1", "given_on": "2025-01-01"}]'))->>'error' = 'not_found'
+  and (public.vaccine_card_read_discard(:'vx_r1'))->>'error' = 'not_found' and (public.vaccine_card_read_finish(:'vx_r1', '[]'::jsonb, true))->>'error' = 'not_found'
+  and (public.vaccine_card_read_start(:'k_maya'))->>'error' = 'not_found' and (public.vaccine_card_reads_open(:'k_maya'))->>'error' = 'not_found',
+  'another home''s parent finds neither the reading nor Maya');
+select pg_temp.assert((select count(*) from public.vaccine_card_reads) = 0, 'and sees no row');
+reset role;
+select pg_temp.assert((select status from public.vaccine_card_reads where id = :'vx_r1') = 'open' and (select count(*) from public.vaccinations where card_read_id is not null) = 0,
+  'the reading is as Pat left it, and nothing was saved');
+
+-- Viewing the app as Gran: nothing is started, saved or finished, though Gran herself may.
+select pg_temp.vx_as(:k_pat, :'k_gran_m');
+set local role authenticated;
+select pg_temp.assert(public.current_member_id() = :'k_gran_m', 'Pat views the app as Gran');
+select pg_temp.assert((public.vaccine_card_read_start(:'k_adam'))->>'error' = 'not_allowed'
+  and (public.vaccine_card_confirm(:'vx_r1', '[{"idx": 0, "schedule_id": "hexa_1", "given_on": "2025-01-01"}]'))->>'error' = 'not_allowed'
+  and (public.vaccine_card_read_discard(:'vx_r1'))->>'error' = 'not_allowed', 'in preview nothing is started, saved or put away');
+reset role;
+select pg_temp.vx_as(:k_gran);
+set local role authenticated;
+select (public.vaccine_card_read_start(:'k_adam'))->>'id' as vx_r3 \gset
+select pg_temp.assert(:'vx_r3' <> '' and (public.vaccine_card_read_get(:'vx_r1'))->>'ok' = 'true', 'Gran (a family carer) starts a read of Adam''s card and can open Pat''s');
+reset role;
+select pg_temp.vx_as(:k_pat, :'k_gran_m');
+set local role authenticated;
+select pg_temp.assert((public.vaccine_card_read_finish(:'vx_r3', '[]'::jsonb, true))->>'error' = 'not_allowed', 'and viewing as Gran, Pat cannot finish Gran''s read');
+reset role;
+select pg_temp.vx_as(:k_gran);
+set local role authenticated;
+select pg_temp.assert((public.vaccine_card_read_finish(:'vx_r3', '[]'::jsonb, true))->>'status' = 'failed', 'Gran finishes it herself');
+reset role;
+
+-- The book has PCV dose 1 on day 62; Dad (the other parent) finishes checking Pat's reading at no cost.
+select pg_temp.vx_as(:k_dad);
+set local role authenticated;
+select pg_temp.assert((public.vaccine_record(:'k_maya', 'pcv_1', :'vx_birth'::date + 61))->>'ok' = 'true', 'PCV dose 1 is in the book by hand');
+select pg_temp.assert((public.vaccine_card_reads_open(:'k_maya'))->>'id' = :'vx_r1', 'Dad finds the reading still to check');
+select pg_temp.assert((select r->'read'->>'status' = 'open' and jsonb_array_length(r->'read'->'lines') = 5 and jsonb_array_length(r->'book') = 22 and r->'child'->>'name' = 'Maya'
+    and r->'read'->>'by_name' = 'Pat'
+  from (select public.vaccine_card_read_get(:'vx_r1') as r) x), 'with its lines, who read it, and Maya''s book as it is now');
+-- One bad line saves nothing.
+select pg_temp.assert((public.vaccine_card_confirm(:'vx_r1', format('[{"idx": 0, "schedule_id": "hexa_1", "given_on": "%s"}, {"idx": 3, "schedule_id": "flu_1", "given_on": "%s"}]', :'vx_birth'::date + 61, :'vx_birth'::date + 200)::jsonb))->>'error' = 'bad_schedule',
+  'a line off the active schedule (flu) refuses the call');
+select pg_temp.assert((public.vaccine_card_confirm(:'vx_r1', '[{"idx": 0, "schedule_id": "nope", "given_on": "2025-01-01"}]'))->>'error' = 'bad_schedule', 'as does one that does not exist');
+select pg_temp.assert((public.vaccine_card_confirm(:'vx_r1', format('[{"idx": 0, "schedule_id": "hexa_1", "given_on": "%s"}, {"idx": 2, "schedule_id": "rota_1", "given_on": "%s"}]', :'vx_birth'::date + 61, current_date + 5)::jsonb))->>'error' = 'bad_date',
+  'a date in the future');
+select pg_temp.assert((public.vaccine_card_confirm(:'vx_r1', format('[{"idx": 0, "schedule_id": "hexa_1", "given_on": "%s"}]', :'vx_birth'::date - 1)::jsonb))->>'message' = 'That is before Maya was born.',
+  'a date before her birth, in vaccine_record''s words');
+select pg_temp.assert((public.vaccine_card_confirm(:'vx_r1', '[{"idx": 0, "schedule_id": "hexa_1", "given_on": "2025-02-30"}]'))->>'error' = 'bad_date', 'a date that does not exist');
+select pg_temp.assert((public.vaccine_card_confirm(:'vx_r1', format('[{"idx": 9, "schedule_id": "hexa_1", "given_on": "%s"}]', :'vx_birth'::date + 61)::jsonb))->>'error' = 'bad_line', 'a line the reading does not have');
+select pg_temp.assert((public.vaccine_card_confirm(:'vx_r1', format('[{"idx": "0; drop", "schedule_id": "hexa_1", "given_on": "%s"}]', :'vx_birth'::date + 61)::jsonb))->>'error' = 'bad_input', 'a line number that is not one');
+select pg_temp.assert((public.vaccine_card_confirm(:'vx_r1', format('[{"idx": 0, "schedule_id": "hexa_1", "given_on": "%1$s"}, {"idx": 0, "schedule_id": "rota_1", "given_on": "%1$s"}]', :'vx_birth'::date + 61)::jsonb))->>'error' = 'duplicate', 'one line sent twice');
+select pg_temp.assert((public.vaccine_card_confirm(:'vx_r1', format('[{"idx": 0, "schedule_id": "hexa_1", "given_on": "%1$s"}, {"idx": 2, "schedule_id": "hexa_1", "given_on": "%1$s"}]', :'vx_birth'::date + 61)::jsonb))->>'error' = 'duplicate', 'two lines for one dose');
+select pg_temp.assert((public.vaccine_card_confirm(:'vx_r1', '[{"idx": 0, "outcome": "saved"}]'))->>'error' = 'bad_input', 'a line marked anything but skipped or not listed');
+select pg_temp.assert((public.vaccine_card_confirm(:'vx_r1', '[]'))->>'error' = 'bad_input', 'nothing ticked');
+-- A date the book has otherwise is never changed from the card.
+select pg_temp.assert((select r->>'error' = 'conflict' and r->>'schedule_id' = 'pcv_1' and r->>'message' ~ 'undo it in the book first'
+  from (select public.vaccine_card_confirm(:'vx_r1', format('[{"idx": 0, "schedule_id": "hexa_1", "given_on": "%s"}, {"idx": 1, "schedule_id": "pcv_1", "given_on": "%s"}]', :'vx_birth'::date + 61, :'vx_birth'::date + 63)::jsonb) as r) x),
+  'PCV on another date than the book''s refuses the whole call, naming it');
+reset role;
+select pg_temp.assert((select count(*) from public.vaccinations where subject_id = :'k_maya' and deleted_at is null and schedule_id = 'hexa_1') = 0
+  and (select given_on from public.vaccinations where subject_id = :'k_maya' and schedule_id = 'pcv_1' and deleted_at is null) = :'vx_birth'::date + 61
+  and (select outcomes from public.vaccine_card_reads where id = :'vx_r1') = '{}'::jsonb,
+  'none of the refused calls saved a dose, changed the book''s PCV date or marked a line');
+-- A dose saved through vaccine_record between confirm's check and its write, on another date,
+-- undoes the whole call; it never counts as already there (the trigger stands in for that save).
+savepoint vx_race;
+create function public.vx_race() returns trigger language plpgsql security definer set search_path = public as $f$
+begin
+  if new.schedule_id = 'hexa_1' and new.card_read_id is not null then
+    insert into public.vaccinations (subject_id, schedule_id, given_on) values (new.subject_id, 'rota_1', new.given_on + 9);
+  end if;
+  return new;
+end $f$;
+create trigger vx_race after insert on public.vaccinations for each row execute function public.vx_race();
+select pg_temp.vx_as(:k_dad);
+set local role authenticated;
+select pg_temp.assert((select r->>'ok' = 'false' and r->>'error' = 'conflict'
+  from (select public.vaccine_card_confirm(:'vx_r1', format('[{"idx": 0, "schedule_id": "hexa_1", "given_on": "%1$s"}, {"idx": 2, "schedule_id": "rota_1", "given_on": "%1$s"}]', :'vx_birth'::date + 61)::jsonb) as r) x),
+  'a rotavirus dose saved on another date in the same instant refuses the whole call');
+reset role;
+select pg_temp.assert((select count(*) from public.vaccinations where subject_id = :'k_maya' and deleted_at is null and schedule_id in ('hexa_1', 'rota_1')) = 0
+  and (select outcomes from public.vaccine_card_reads where id = :'vx_r1') = '{}'::jsonb,
+  'and nothing of it was written: no 6-in-1, no line marked');
+rollback to savepoint vx_race;
+select pg_temp.vx_as(:k_dad);
+set local role authenticated;
+select pg_temp.assert((select r->>'ok' = 'true' and r->>'saved' = '1' and r->>'already' = '1' and r->>'marked' = '1' and r->>'closed' = 'false'
+  from (select public.vaccine_card_confirm(:'vx_r1', format('[{"idx": 0, "schedule_id": "hexa_1", "given_on": "%1$s", "place": " Clinic ", "batch": "X1"}, {"idx": 1, "schedule_id": "pcv_1", "given_on": "%1$s"}, {"idx": 3, "outcome": "not_listed"}]', :'vx_birth'::date + 61)::jsonb) as r) x),
+  'Dad saves the 6-in-1, PCV on the book''s own date counts as already there, and flu is kept as not in the list');
+select pg_temp.assert((public.vaccine_card_confirm(:'vx_r1', format('[{"idx": 0, "schedule_id": "hexa_1", "given_on": "%s"}]', :'vx_birth'::date + 61)::jsonb))->>'error' = 'bad_line', 'the same line cannot be saved twice');
+reset role;
+select pg_temp.assert((select count(*) = 1 and bool_and(card_read_id = :'vx_r1' and recorded_by = :'k_dad_m' and place = 'Clinic' and batch = 'X1' and given_on = :'vx_birth'::date + 61)
+    from public.vaccinations where subject_id = :'k_maya' and schedule_id = 'hexa_1' and deleted_at is null)
+  and (select count(*) = 1 and bool_and(card_read_id is null) from public.vaccinations where subject_id = :'k_maya' and schedule_id = 'pcv_1' and deleted_at is null),
+  'one 6-in-1 row, pointing at the reading and recorded by Dad; PCV is still the one row typed by hand');
+select pg_temp.assert((select count(*) from public.vaccinations where subject_id = :'k_adam' and deleted_at is null) = :vx_adam_doses + 1,
+  'the doses went to Maya, the reading''s child: Adam''s book has only the sitter''s dose');
+select pg_temp.vx_as(:k_pat);
+set local role authenticated;
+select pg_temp.assert((public.vaccine_card_confirm(:'vx_r1', format('[{"idx": 2, "schedule_id": "rota_1", "given_on": "%s"}, {"idx": 4, "outcome": "skipped"}]', :'vx_birth'::date + 61)::jsonb))->>'closed' = 'true',
+  'the last two lines decided: the reading closes');
+select pg_temp.assert((public.vaccine_card_reads_open(:'k_maya'))->'id' = 'null'::jsonb and (public.vaccine_card_confirm(:'vx_r1', '[{"idx": 4, "outcome": "skipped"}]'))->>'error' = 'not_open',
+  'nothing left to check, and nothing more saves from it');
+select pg_temp.assert((public.vaccine_card_read_discard(:'vx_r1'))->>'kept' = 'true', 'put away, it keeps its lines: doses point at it');
+-- A reading that saved nothing keeps no text when put away ("Wrong child").
+select (public.vaccine_card_read_start(:'k_maya'))->>'id' as vx_r4 \gset
+select pg_temp.assert((public.vaccine_card_read_finish(:'vx_r4', :'vx_lines'::jsonb))->>'status' = 'open' and (public.vaccine_card_read_discard(:'vx_r4'))->>'kept' = 'false', 'a second page, put away unsaved');
+reset role;
+select pg_temp.assert((select status = 'closed' and lines = '[]'::jsonb and outcomes = '{}'::jsonb from public.vaccine_card_reads where id = :'vx_r4')
+  and (select status = 'closed' and jsonb_array_length(lines) = 5 and outcomes = '{"0": "saved", "1": "already", "2": "saved", "3": "not_listed", "4": "skipped"}'::jsonb from public.vaccine_card_reads where id = :'vx_r1'),
+  'the unsaved page keeps no text; the first keeps its five lines and what became of each');
+
+-- The day's brake: 8 started reads a home, failed and put-away ones too; a read left running is
+-- given up after 3 minutes; the brake counts the home's own day; another home has its own 8.
+select pg_temp.assert((select count(*) from public.vaccine_card_reads r join public.household h on h.id = r.household_id where h.id = :'k_home') = 4, 'four started so far today in the Twins'' home');
+select pg_temp.vx_as(:k_pat);
+set local role authenticated;
+select (public.vaccine_card_read_start(:'k_maya'))->>'id' as vx_r5 \gset
+reset role;
+update public.vaccine_card_reads set created_at = now() - interval '4 minutes' where id = :'vx_r5';
+select pg_temp.vx_as(:k_pat);
+set local role authenticated;
+select (public.vaccine_card_read_start(:'k_maya'))->>'id' as vx_r6 \gset
+select pg_temp.assert(:'vx_r6' <> '', 'a read left running for 4 minutes no longer blocks the next');
+select pg_temp.assert((public.vaccine_card_read_finish(:'vx_r5', :'vx_lines'::jsonb))->>'error' = 'not_reading', 'and its late answer is not kept');
+select pg_temp.assert((public.vaccine_card_read_finish(:'vx_r6', null, true))->>'ok' = 'true', 'read 6 fails');
+select (public.vaccine_card_read_start(:'k_maya'))->>'id' as vx_r7 \gset
+select pg_temp.assert((public.vaccine_card_read_discard(:'vx_r7'))->>'ok' = 'true', 'read 7 is put away while it runs');
+select (public.vaccine_card_read_start(:'k_adam'))->>'id' as vx_r8 \gset
+select pg_temp.assert((public.vaccine_card_read_finish(:'vx_r8', '[]'::jsonb))->>'status' = 'failed', 'read 8, of Adam, comes back with no lines: failed');
+select pg_temp.assert((select r->>'error' = 'card_limit' and r->>'message' = 'This home has read 8 card pages today. It starts again at midnight.' from (select public.vaccine_card_read_start(:'k_maya') as r) x)
+  and (public.vaccine_card_read_start(:'k_adam'))->>'error' = 'card_limit', 'the ninth start of the day is refused, for either child');
+reset role;
+select pg_temp.assert((select count(*) from public.vaccine_card_reads where household_id = :'k_home') = 8
+  and (select count(*) from public.vaccine_card_reads where household_id = :'k_home' and status in ('failed', 'closed')) = 8,
+  'eight rows, every one of them failed or put away: every started read counted');
+select pg_temp.vx_as(:k_omar);
+set local role authenticated;
+select pg_temp.assert((public.vaccine_card_read_start(:'k_zed'))->>'ok' = 'true', 'Omar''s home has its own eight');
+reset role;
+-- The home's own day (Dubai, four hours ahead of UTC): a read a second before its midnight was
+-- yesterday's, one a second after is today's, whatever the date is in UTC.
+update public.vaccine_card_reads set created_at = (((now() at time zone 'Asia/Dubai')::date)::timestamp at time zone 'Asia/Dubai') - interval '1 second'
+ where id = :'vx_r7';
+update public.vaccine_card_reads set created_at = (((now() at time zone 'Asia/Dubai')::date)::timestamp at time zone 'Asia/Dubai') + interval '1 second'
+ where id = :'vx_r6';
+select pg_temp.vx_as(:k_pat);
+set local role authenticated;
+select pg_temp.assert((public.vaccine_card_read_start(:'k_maya'))->>'ok' = 'true', 'the read from just before midnight in Dubai frees one start today');
+select pg_temp.assert((public.vaccine_card_read_start(:'k_adam'))->>'error' = 'card_limit', 'and only one: the read from just after midnight still counts');
+reset role;
+select pg_temp.assert((select count(*) from public.vaccine_card_reads where subject_id = :'k_maya' and status = 'reading') = 1
+  and pg_temp.fails(format('insert into public.vaccine_card_reads (household_id, subject_id, status) values (%L, %L, ''reading'')', :'k_home', :'k_maya')),
+  'one read running per child, held by an index whoever writes');
+select pg_temp.assert(pg_temp.fails(format('insert into public.vaccine_card_reads (household_id, subject_id, status) values (%L, %L, ''failed'')', :'k_omar_home', :'k_maya'))
+  and not pg_temp.fails(format('insert into public.vaccine_card_reads (household_id, subject_id, status) values (%L, %L, ''failed'')', :'k_omar_home', :'k_zed')),
+  'and a reading cannot name a child of another home');
+rollback;
+select set_config('request.jwt.claims', '', false);
+
+\echo 'All Step 1 to 6 database checks passed (view-as, adoptions, finishing, perf, chat, vaccines, end_if, milk, parity, smart care, coach, skills, week, helper skills, entry checks, memory, sprouty, timers, preview guards, signed out, end once, many homes, definer scope, home ops, homes per account, home on screen, invite links, helper cards, diaper, family words, milk past its time, after the first birthday, the child''s facts, the answer follows the member, the family''s day, the meal plan, before others join, more children, photo privacy, start codes and the password step, the vaccine card, photo capture).'
 select count(*) as audit_rows, sum(case when allowed then 0 else 1 end) as denied from public.audit_log;
