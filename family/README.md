@@ -186,6 +186,13 @@ household*); nothing in the code is tied to these people.
   turns the helper off for every home but the first. Past a limit the member sees a plain
   sentence and no model is called. Set a monthly spend limit on the Anthropic key as the
   hard backstop.
+  A vaccine card page: one call (`/api/vaccines/card`, behind `VACCINE_CARD`: unset is the first
+  home only, `all` every home, `off` none). It is booked like a milk photo, after the reading
+  is started, and is exactly one request (no retry, no fallback model). On top of the limits
+  above, a home starts at most 8 card readings a day, failed ones included, and one child's
+  card is read once at a time: that brake holds for the first home too. The model is the
+  app's main one; `VACCINE_CARD_MODEL` names another without a code change. The photo is sent
+  once and not kept; the audit row says "read N lines", never what the card says.
 
 **Step 6 — the proactive layer (this release)**
 

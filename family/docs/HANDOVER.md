@@ -255,6 +255,18 @@ Done and live:
   file, because neither is known. The database stores the answer and does not itself refuse a
   photo without one: the app asks. Not built yet: thumbnails, the library, background upload
   (step 2), who sees which photos (step 3).
+- The vaccine card (December; part 1 `…7111`, part 2 the screens): a parent or family carer
+  photographs one page of a child's card from the vaccine book ("Read the card"), one model call
+  reads it (`lib/vaccines/card-read.ts`, behind `app/api/vaccines/card`; no retry, no fallback),
+  the photo is dropped, and the reading waits as a proposal (`vaccine_card_reads`) that a person
+  checks one visit at a time and saves only what they tick, as ordinary doses. **Behind
+  `VACCINE_CARD`**: unset means Mido's home only, `all` every home (his call, a Vercel setting),
+  `off` none. `VACCINE_CARD_MODEL` changes the model. Each page is one helper turn inside the
+  daily limits, plus a brake of 8 started readings a home a day. Lines that are not among the
+  book's 22 are kept as text with the reading, not saved. Next, with Mido's yes: he reads one
+  or two pages of Lana's card on live, and the audit rows (kind `vaccine_card`) give the true
+  tokens; the proposal row shows the misreads. Not checked yet: the provider's data-retention
+  setting for the key, before other families use it. DESIGN.md, "The vaccine card".
 - The coach plan (27 November): a plan the helper offers and the family starts is a row of
   the child's Today tab ("Coach plan · day 3 of 7"), no longer inside Week's "Coming up".
 - Speed (25 November): a second weekly workflow (`speed-check.yml`, Mondays) serves a
