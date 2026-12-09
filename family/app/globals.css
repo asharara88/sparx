@@ -640,6 +640,13 @@ h2.section-title { letter-spacing: 0.06em; }
 .tab svg { padding: 3px 12px; border-radius: 999px; box-sizing: content-box; }
 .tab[aria-current="page"] { color: var(--accent); }
 .tab[aria-current="page"] svg { background: var(--accent-soft); }
+/* The first tab's icon is the logo's bear, in the tab's own colour: the one-colour file as a mask, the size of the line icons. */
+.tab-bear { display: inline-flex; padding: 3px 12px; border-radius: 999px; }
+.tab-bear::before {
+  content: ""; width: 20px; height: 24px; background: currentColor;
+  -webkit-mask: url(/brand/mark-mono.svg) center / contain no-repeat; mask: url(/brand/mark-mono.svg) center / contain no-repeat;
+}
+.tab[aria-current="page"] .tab-bear { background: var(--accent-soft); }
 
 
 /* ---- the Ask screen (components/Assistant.tsx) */

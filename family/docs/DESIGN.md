@@ -277,7 +277,8 @@ Three levels, no more.
 | **Deeper** | Feeding, More | Feeding: Milk (the fridge and freezer as two cards that open to their bottles) and, once she eats, Meals a day at a time. More: one grouped list: Family (calendar, chat, members and who's here, notes, audit log), The helper (ask, what it remembers: suggestions to keep or drop first, then one line to teach it, then the list; what it can do), You (For you: her own few things, ticked for today; then settings). Health and growth live under About her on the child's page. |
 
 The bottom bar has Home, the child, a round **＋** in the middle, Feeding and More (Huckleberry's
-centre button). ＋ opens the child's log sheet (every kind of entry, *From earlier*) from any
+centre button). The first tab's icon is the logo's bear (9 December; it took the house
+icon's place, so the brand is on every screen and none grew; BRAND.md, "Where it shows"). ＋ opens the child's log sheet (every kind of entry, *From earlier*) from any
 screen: in place on Home and the child's page, so it never moves the person; from anywhere else
 on the child's page, and closing the sheet goes back (13 November, `lib/log-bus.ts`). Its rows
 use Home's line icons and names. Chat lives in More. Calendar is first in More and is the round button beside Emergency on Home. Simple mode has no Feeding. Home does not repeat the

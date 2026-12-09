@@ -38,7 +38,7 @@ character is understated luxury, warmth and reassurance: nothing loud, nothing c
   and PNGs, `public/brand/mark-mono.svg` (the bear in one colour), the app icons and the
   one-colour push badge in `public/icons/`, the favicon, the iPhone launch screens in
   `public/splash/`, and the share image `public/welcome/og.png`.
-- Minimum size: the tile 20 px (the favicon is drawn with a larger bear so the face stays
+- Minimum size: the bear alone 24 px high (the tab bar), the tile 20 px (the favicon is drawn with a larger bear so the face stays
   open at 32 px), the name 14 px high. Clear space around either: the width of the bear's ear.
 - Do not redraw the bear, swap it for an emoji or a stock teddy, recolour it, give it a
   mouth, or put it on a busy photo. Do not set the name in a font.
@@ -95,7 +95,9 @@ because that moment is meant to feel like a win. Only the title, only there.
 
 ## Where it shows
 
-Sign-in screen (icon, name, line). The landing page at `/welcome` (icon, name, the bear large and faint behind the hero, the line, and the second line in its footer; the page is in the logo's colours, see DESIGN.md, "The landing page"). Home: the icon beside the date, small; the
+Sign-in screen (icon, name, line). The landing page at `/welcome` (icon, name, the bear large and faint behind the hero, the line, and the second line in its footer; the page is in the logo's colours, see DESIGN.md, "The landing page"). The bottom bar: the first tab's icon is the bear alone, in the tab's colour, the size of the
+line icons (9 December; the house icon left for it, so no screen grew; `.tab-bear` in
+`app/globals.css` draws it from `public/brand/mark-mono.svg`). Home itself carries no logo: the
 screen belongs to the child. Me page: the icon and the name in both scripts. Installed app:
 icon, name, splash colours, push notification title. Everywhere else the brand is the
 colour and the type, not a logo.
