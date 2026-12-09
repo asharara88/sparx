@@ -91,6 +91,8 @@ for bottle reminders between the daily runs.
 | `PLAN_EVERY_DAY=1` | Draft the weekly plan every day instead of Sundays, while trying it out. |
 | `NEXT_PUBLIC_GOOGLE_CLIENT_ID` | Google's own sign-in button on the login and invite screens: the OAuth client id (public by design; README, *Google sign-in*). Without it the button still works through Supabase's redirect, but Google's screen then says "Sign in to qjqekazawirrpwnwgbhd.supabase.co" instead of elnunu.com. |
 | `PHOTO_CONSENT=1` | **Leave unset until Mido approves the wording** (`lib/photo-consent.ts`, a draft). Set to `1`: a home's first photo on the log waits for a parent to read and accept the consent screen; who, when and which wording are stored. Homes that already have photos are asked at their next one and keep what they have. To undo: delete the variable and redeploy; nothing is deleted and answers already given stay stored. Needs `SUPABASE_SERVICE_ROLE_KEY` only for erasing removed photos' files at once (without it the daily cron does it). |
+| `VACCINE_CARD` | Reading a photo of the vaccine card into the book (`/baby/vaccines/card`). Unset: the first home only (Mido's). `all`: every home; set it only after Mido says so. `off`: no home. Each page read is one model call inside the helper's daily limits, and at most 8 a home a day (README, *Spending limit*). |
+| `VACCINE_CARD_MODEL` | The model that reads a card page. Unset: the app's main model (`ASSISTANT_MODEL`, or the top tier when routing is on). |
 
 ## 5. Never set on Vercel
 

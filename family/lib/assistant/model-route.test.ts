@@ -73,19 +73,33 @@ const FILES = ["app", "lib", "components", "scripts"].flatMap((d) => sources(joi
 const rel = (p: string) => p.slice(ROOT.length + 1);
 const read = (p: string) => readFileSync(join(ROOT, p), "utf8");
 
-test("the model calls in the app are the five known ones", () => {
+test("the model calls in the app are the six known ones", () => {
   // A new call to the model must be added here, and must take its model from pickModel.
   const calls = FILES.filter((f) => /\.messages\.(create|stream|parse)\(/.test(readFileSync(f, "utf8"))).map(rel).sort();
-  assert.deepEqual(calls, ["lib/assistant/remember-run.ts", "lib/assistant/run.ts", "lib/milk/scan.ts", "lib/plan/draft.ts"]);
+  assert.deepEqual(calls, ["lib/assistant/remember-run.ts", "lib/assistant/run.ts", "lib/milk/scan.ts", "lib/plan/draft.ts", "lib/vaccines/card-read.ts"]);
   const count = (p: string) => (read(p).match(/\.messages\.(create|stream|parse)\(/g) ?? []).length;
   assert.equal(count("lib/assistant/run.ts"), 2, "the question loop and the brief composer");
   assert.equal(count("lib/milk/scan.ts"), 1);
   assert.equal(count("lib/plan/draft.ts"), 1);
   assert.equal(count("lib/assistant/remember-run.ts"), 1);
+  assert.equal(count("lib/vaccines/card-read.ts"), 1);
+});
+
+test("a vaccine card page: top, or VACCINE_CARD_MODEL whatever the switch says", () => {
+  assert.deepEqual(routeModel({ kind: "vaccine_card" }, ON), { tier: "top", model: "top-m", reason: "a vaccine card page" });
+  assert.deepEqual(routeModel({ kind: "vaccine_card" }, routeConfig({})), { tier: "top", model: "claude-opus-5-5", reason: "routing is off" });
+  assert.equal(routeModel({ kind: "vaccine_card" }, routeConfig({ ASSISTANT_MODEL: "claude-sonnet-5-5" })).model, "claude-sonnet-5-5", "the app's main model");
+  for (const env of [{ VACCINE_CARD_MODEL: "claude-haiku-5-5" }, { VACCINE_CARD_MODEL: " claude-haiku-5-5 ", ASSISTANT_ROUTING: "1", ASSISTANT_MODEL_TOP: "top-m" }]) {
+    assert.equal(routeModel({ kind: "vaccine_card" }, routeConfig(env)).model, "claude-haiku-5-5");
+  }
+  assert.equal(routeModel({ kind: "vaccine_card" }, routeConfig({ VACCINE_CARD_MODEL: "" })).model, "claude-opus-5-5", "blank is unset");
+  // It reaches nothing else.
+  assert.equal(routeModel({ kind: "milk_photo" }, routeConfig({ VACCINE_CARD_MODEL: "claude-haiku-5-5" })).model, "claude-opus-5-5");
+  assert.equal(routeModel({ kind: "vaccine_card" }, routeConfig({ VACCINE_CARD_MODEL: "claude-haiku-5-5" }), "claude-test-1").model, "claude-test-1", "the eval's model under test still wins");
 });
 
 test("each of them takes its model from the routing function", () => {
-  for (const p of ["lib/assistant/run.ts", "lib/milk/scan.ts", "lib/plan/draft.ts"]) {
+  for (const p of ["lib/assistant/run.ts", "lib/milk/scan.ts", "lib/plan/draft.ts", "lib/vaccines/card-read.ts"]) {
     const src = read(p);
     const models = [...src.matchAll(/^\s*model: ([^,\n]+),$/gm)].map((m) => m[1]);
     const calls = (src.match(/\.messages\.(create|stream|parse)\(/g) ?? []).length;
@@ -127,7 +141,7 @@ test("the memory suggester keeps its own small model, as on main", () => {
 test("the audit row records the model that answered", () => {
   const run = read("lib/assistant/run.ts");
   assert.match(run, /if \(m\.model\) u\.model = m\.model;/);
-  for (const p of ["lib/milk/scan.ts", "lib/plan/draft.ts"]) assert.match(read(p), /\.\.\.routeUsage\(route\), model: res\.model \|\| route\.model,/);
+  for (const p of ["lib/milk/scan.ts", "lib/plan/draft.ts", "lib/vaccines/card-read.ts"]) assert.match(read(p), /\.\.\.routeUsage\(route\), model: res\.model \|\| route\.model,/);
   assert.match(read("lib/assistant/brief.ts"), /p_model: usage\.model/);
 });
 

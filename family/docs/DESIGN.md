@@ -576,6 +576,71 @@ on the scheduled date. Earlier visits are never "now", and the next upcoming vis
 them. The doctor's printout says "not recorded" for such a dose, never "due {date}". Grey
 here means nothing to do now (rule 7).
 
+### The vaccine card (`/baby/vaccines/card`, December)
+
+Mido, 9 December: "take photos of the vaccine card and save the data in the app". A parent or
+a family carer (whoever can undo a dose) photographs one page of one child's card; one model
+call reads it; the photo is not kept; the person checks the reading and saves only what they
+tick, as ordinary doses in the book. Behind `VACCINE_CARD` on the server: unset, Mido's home
+only (the platform home, `me.platform`); `all`, every home; `off`, none
+(`lib/vaccines/card-switch.ts`). Where it is off, the book is exactly as before: no button and
+no extra call.
+
+- **The book** gains one plain button in the header's action place, "Read the card", or
+  "Finish checking the card" while a reading waits to be checked (one more call on this one
+  screen, `vaccine_card_reads_open`, and only where the switch is on). Nothing else on the book
+  changes, the footer ("The clinic's card wins.") included.
+- **The photo**: "Take a photo of one page. Flat, in good light, the whole page." The bottom
+  button is "Take photo"; plain "Choose a photo" sits in the card. Nothing is sent until "Read
+  this page" (plain "Retake" in the card). One grey line says what it costs: "Reading a
+  page uses 1 of today's helper turns. The photo is sent to be read and is not kept." Offline:
+  "No connection. The photo is still here." and the button says "Try again".
+- **More than one child and none in the link**: "Whose card is this?" and one button per child,
+  none chosen. The reading is bound to that child; saving takes the child from the reading.
+- **The check, one visit a step** ("4 months · 1 of 2"), in one card: the phone's copy of the
+  photo as a strip at the top (a tap enlarges it; gone on reload), then one row per dose: the
+  book's name and dose, under it small "Card: Hexyon · 12/03/26" (the card's own words, drawn
+  as plain text), a "Given" date box and "Change" (which vaccine, where, batch). Nothing is
+  ticked at the start and there is no tick-all. An amber "check the date" pill, with at most
+  one reason ("day and month could be swapped", "hard to read"), can be ticked only once its
+  date box was opened; an empty box ("Not a date the app can use. Type it in.") only once a
+  date is typed; "Which dose?" only once one is picked. A dose already in the book is grey:
+  "Already in the book", or "In the book: 6 Aug 2026. Card: 9 Aug 2026." and "To use the card's
+  date, undo it in the book first." The bottom button is "Save ticked" ("Next" when nothing in
+  the visit can be ticked); plain "Skip this visit" ends the card. Lines not among the book's
+  are the last step, "Not in the book's list": "These are kept with this reading. They were
+  not saved as doses." Done: "Saved 7 doses to Lana's book. 2 lines are not in the book's
+  list." and "Open the book".
+- **A line decided from the card stays decided.** A dose saved from it and then undone in the
+  book shows grey, "Saved from this card, then undone in the book." and "Add it in the book by
+  hand."; the database refuses it too (`vaccine_card_confirm`). A line left open because the
+  book had another date can be saved once that date is undone.
+- **The wrong child**: when the card's printed birth date differs, an amber notice comes first,
+  "The card says born 3 May 2025. Lana: 5 Jun 2026. Is this Lana's card?", with "Wrong child, go
+  back" (the reading is put away) and "Yes, it is Lana's". Nothing saves until it is answered.
+  The card's birth date is never stored; the question is remembered on that phone only.
+- **Not allowed** (a sitter or the home carer with a direct link): "Only parents and family
+  carers can read a card into the book." and "Back to the book".
+- **No health text.** Every sentence is about the reading, never about timing or what a vaccine
+  does (`docs/HEALTH_CLAIMS.md`, "The vaccine card").
+
+Measured 9 December in screenshot mode, Lana's demo home, as Mido, 390 px (and 320 px):
+
+| Screen | Blocks | Numbers | Words | Screens tall | Phone checks |
+|---|---|---|---|---|---|
+| `/baby/vaccines`, switch off (as on main) | 6 | 20 | 90 | 1.4 | none failing |
+| `/baby/vaccines`, switch on, a reading open | 6 | 20 | 94 | 1.4 (1.6) | none failing |
+| The photo step | 3 | 1 | 41 | 1 | none failing |
+| The check, a 2-months visit all in the book | 3 | 20 | 70 | 1 | none failing |
+| The check, a 4-months visit of three doses | 3 | 13 | 74 | 1.1 (1.4) | none failing |
+
+The book was already over on numbers (a list of visits, the accepted exception); the button adds
+four words and no number. **The check is over on numbers, and that is argued:** every number on
+it is a date the card says, beside the date the app read, and reading the two side by side is
+the guard against a misread; a four-dose visit reads about 24. If the exception is refused, the
+fallback is one dose a step ("Dose 3 of 9"): the same taps, fewer numbers. The family carer reads
+the same; the home carer and an account in no home are refused, as on main.
+
 Handover is its own screen (`/baby/handover`); old links to the Patterns, Handover and Ask
 tabs go to Week, that screen and Ask.
 

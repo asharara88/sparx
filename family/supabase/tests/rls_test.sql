@@ -5814,6 +5814,15 @@ select pg_temp.assert((select r->>'ok' = 'true' and r->>'saved' = '1' and r->>'a
   from (select public.vaccine_card_confirm(:'vx_r1', format('[{"idx": 0, "schedule_id": "hexa_1", "given_on": "%1$s", "place": " Clinic ", "batch": "X1"}, {"idx": 1, "schedule_id": "pcv_1", "given_on": "%1$s"}, {"idx": 3, "outcome": "not_listed"}]', :'vx_birth'::date + 61)::jsonb) as r) x),
   'Dad saves the 6-in-1, PCV on the book''s own date counts as already there, and flu is kept as not in the list');
 select pg_temp.assert((public.vaccine_card_confirm(:'vx_r1', format('[{"idx": 0, "schedule_id": "hexa_1", "given_on": "%s"}]', :'vx_birth'::date + 61)::jsonb))->>'error' = 'bad_line', 'the same line cannot be saved twice');
+-- Undone in the book, a dose saved from the card is not saved from the card again: the line was
+-- decided. The check screen says so and sends it to the book (lib/vaccines/card-steps.ts, greyWords).
+savepoint vx_undo;
+select pg_temp.assert((public.vaccine_unrecord((select id from public.vaccinations where subject_id = :'k_maya' and schedule_id = 'hexa_1' and deleted_at is null)))->>'ok' = 'true',
+  'Dad undoes the 6-in-1 in the book');
+select pg_temp.assert((select r->>'error' = 'bad_line' and r->>'message' = 'A line was already done.'
+  from (select public.vaccine_card_confirm(:'vx_r1', format('[{"idx": 0, "schedule_id": "hexa_1", "given_on": "%s"}]', :'vx_birth'::date + 61)::jsonb) as r) x),
+  'and the card''s line for it still cannot be saved again');
+rollback to savepoint vx_undo;
 reset role;
 select pg_temp.assert((select count(*) = 1 and bool_and(card_read_id = :'vx_r1' and recorded_by = :'k_dad_m' and place = 'Clinic' and batch = 'X1' and given_on = :'vx_birth'::date + 61)
     from public.vaccinations where subject_id = :'k_maya' and schedule_id = 'hexa_1' and deleted_at is null)
@@ -5881,6 +5890,20 @@ select pg_temp.assert((select count(*) from public.vaccine_card_reads where subj
 select pg_temp.assert(pg_temp.fails(format('insert into public.vaccine_card_reads (household_id, subject_id, status) values (%L, %L, ''failed'')', :'k_omar_home', :'k_maya'))
   and not pg_temp.fails(format('insert into public.vaccine_card_reads (household_id, subject_id, status) values (%L, %L, ''failed'')', :'k_omar_home', :'k_zed')),
   'and a reading cannot name a child of another home');
+-- A pet has no vaccine book to read into. Since migration 4800 a subject can only be a child, so the
+-- rule that keeps a subject a child is lifted for this one check, and put back after it.
+select count(*) as vx_zed_reads from public.vaccine_card_reads where subject_id = :'k_zed' \gset
+savepoint vx_pet;
+alter table public.care_subjects drop constraint care_subjects_kind_check;
+update public.care_subjects set kind = 'pet' where id = :'k_zed';
+select pg_temp.vx_as(:k_omar);
+set local role authenticated;
+select pg_temp.assert((public.vaccine_card_read_start(:'k_zed'))->>'error' = 'not_found', 'a pet''s card is never read: the start is refused');
+reset role;
+select pg_temp.assert((select count(*) from public.vaccine_card_reads where subject_id = :'k_zed') = :vx_zed_reads, 'and no reading was started for it');
+rollback to savepoint vx_pet;
+select pg_temp.assert((select kind from public.care_subjects where id = :'k_zed') = 'child'
+  and exists (select 1 from pg_constraint where conname = 'care_subjects_kind_check'), 'Zed is a child again, and the rule is back');
 rollback;
 select set_config('request.jwt.claims', '', false);
 

@@ -43,6 +43,18 @@ The unit tests hold the code to this file: a sentence of the guide or a line of 
 is not here, word for word, fails `npm test` (`lib/food/guide.test.ts`,
 `lib/food/recipes.test.ts`). Change the words in one place and the other must follow.
 
+**The vaccine card (December 2026) adds no health text, and so no row here.** Reading a photo
+of the card into the vaccine book (`docs/DESIGN.md`, "The vaccine card") says only what was
+read and what to check about the reading: "check the date", "day and month could be swapped",
+"hard to read", "Not a date the app can use. Type it in.", "That date is in the future.", "The
+card's date is before {Name} was born.", "Already in the book", "Not in the book's list". It
+says nothing about timing, lateness, catching up, what is due or what a vaccine does, and the
+model is told not to comment on timing. The brand-to-family list in
+`lib/vaccines/card-match.ts` (Hexyon is a 6-in-1, Prevenar is pneumococcal) is naming, never
+shown as advice. The unit tests hold the reasons and the check screen's sentences free of
+"late", "overdue", "catch", "should" and "must" (`card-match.test.ts`, `card-steps.test.ts`).
+The book's own words, its due and overdue states and its footer, are as they were.
+
 ## What the app decides on its own
 
 What the app does by itself once the switch is on. Each rule was checked against the code on

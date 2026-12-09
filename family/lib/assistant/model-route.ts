@@ -12,7 +12,9 @@
  * The rules, in order, used only while the switch is on:
  *   1. the illness or the crying skill matched, or the question holds a red-flag term: top.
  *      Checked first, for every kind, so nothing below can send a worried question down.
- *   2. a milk photo: light. A brief, digest, story, week note or plan: standard.
+ *   2. a milk photo: light. A brief, digest, story, week note or plan: standard. A vaccine card
+ *      page: top (handwriting and Arabic are the hard part, and a misread date is the risk);
+ *      VACCINE_CARD_MODEL, when set, is its model whatever the switch says.
  *   3. a question not in English: top.
  *   4. a short single question about today's log, with no earlier turns and no skill: light.
  *   5. a how-to question with exactly one matched skill: standard.
@@ -21,7 +23,7 @@
  * No "@/" imports: the unit tests run it as it is.
  */
 
-export type RouteKind = "question" | "brief" | "digest" | "story" | "week" | "plan" | "milk_photo";
+export type RouteKind = "question" | "brief" | "digest" | "story" | "week" | "plan" | "milk_photo" | "vaccine_card";
 export type Tier = "light" | "standard" | "top";
 
 export interface RouteInput {
@@ -41,6 +43,8 @@ export interface RouteConfig {
   base: string;
   /** The tiers' models, used only while routing is on. */
   models: Record<Tier, string>;
+  /** VACCINE_CARD_MODEL: the vaccine card reader's own model, routing on or off; null when unset. */
+  card?: string | null;
 }
 
 export interface Route {
@@ -63,6 +67,7 @@ export function routeConfig(env: Record<string, string | undefined>): RouteConfi
       standard: env.ASSISTANT_MODEL_STANDARD || base,
       top: env.ASSISTANT_MODEL_TOP || base,
     },
+    card: env.VACCINE_CARD_MODEL?.trim() || null,
   };
 }
 
@@ -135,6 +140,7 @@ export function ruleTier(input: RouteInput): { tier: Tier; reason: string } {
   const flag = q ? redFlag(q) : null;
   if (flag) return { tier: "top", reason: `red-flag term: ${flag}` };
   if (input.kind === "milk_photo") return { tier: "light", reason: "a milk photo" };
+  if (input.kind === "vaccine_card") return { tier: "top", reason: "a vaccine card page" };
   if (input.kind !== "question") return { tier: "standard", reason: `a ${input.kind === "week" ? "week note" : input.kind}` };
   if (!inEnglish(q, input.lang)) return { tier: "top", reason: "not in English" };
   const sentences = q.split(/[.?!]+/).filter((s) => s.trim()).length;
@@ -152,6 +158,8 @@ export function ruleTier(input: RouteInput): { tier: Tier; reason: string } {
 export function routeModel(input: RouteInput, cfg: RouteConfig, override?: string | null): Route {
   const rule = ruleTier(input);
   if (override) return { tier: cfg.routing ? rule.tier : "top", model: override, reason: `model under test; ${cfg.routing ? rule.reason : "routing is off"}` };
+  // The card reader's own setting: the same model whether routing is on or off.
+  if (input.kind === "vaccine_card" && cfg.card) return { tier: "top", model: cfg.card, reason: "a vaccine card page, VACCINE_CARD_MODEL" };
   // Off: the model every request got before routing existed, whatever the tier settings say.
   if (!cfg.routing) return { tier: "top", model: cfg.base, reason: "routing is off" };
   return { tier: rule.tier, model: cfg.models[rule.tier], reason: rule.reason };
