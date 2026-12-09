@@ -1,5 +1,5 @@
 "use client";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useMe } from "@/lib/me-context";
 import { supabaseBrowser } from "@/lib/supabase/client";
 import { CONSENT_ACCEPT, CONSENT_SECTIONS, CONSENT_TITLE, CONSENT_VERSION, consentCurrent } from "@/lib/photo-consent";
@@ -77,6 +77,14 @@ export function PhotoGate({ children, label = "Add a photo", disabled }: { child
   const me = useMe();
   const [state, setState] = useState<"unknown" | "asking" | "ok" | "sheet" | "wait">(agreedNow() || !me.photo_consent_on ? "ok" : "unknown");
   const [msg, setMsg] = useState<string | null>(null);
+  const on = !!me.photo_consent_on;
+  // An open gate closes when the yes it rests on is five minutes old, however long the screen
+  // stays up: the next photo asks the database again.
+  useEffect(() => {
+    if (!on || state !== "ok") return;
+    const t = setTimeout(() => setState("unknown"), Math.max(0, agreedAt + TRUST_MS - Date.now()));
+    return () => clearTimeout(t);
+  }, [on, state]);
   if (state === "ok") return <>{children}</>;
   async function tap() {
     setState("asking");

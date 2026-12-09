@@ -4143,7 +4143,7 @@ begin;
 \set khan_home_p '00000000-0000-4000-8000-00000000b000'
 select 'home-' || id || '/entries/' as pdir from public.household where name = 'Our home' \gset
 select pg_temp.assert((select count(*) from pg_proc p join pg_namespace n on n.oid = p.pronamespace
-  where p.proname in ('photo_removed', 'entry_photos_removed', 'photo_consent_accept', 'photos_delete_all') and p.prosecdef and pg_get_userbyid(p.proowner) = 'app_rls') = 4,
+  where p.proname in ('photo_removed', 'entry_photos_removed', 'photo_consent_accept', 'photos_delete_all', 'photo_file_free') and p.prosecdef and pg_get_userbyid(p.proowner) = 'app_rls') = 5,
   'the photo functions that run as definer run as app_rls');
 select pg_temp.assert(not has_function_privilege('anon', 'public.photos_all()', 'execute') and not has_function_privilege('anon', 'public.photos_delete_all(boolean)', 'execute')
   and not has_function_privilege('anon', 'public.photo_consent_accept(integer)', 'execute') and not has_function_privilege('anon', 'public.photo_consent()', 'execute'),
@@ -4173,6 +4173,28 @@ select pg_temp.assert((select count(*) from public.photo_removals) = :removals_b
   and (select count(*) from public.photo_removals where path = :'pdir' || 'a.jpg' and done_at is null and household_id = (select id from public.household where name = 'Our home')) = 1,
   'only the file in the home''s own folder is listed: not the old-style path, not a path in another home''s folder');
 select pg_temp.assert((select count(*) from public.audit_log where module_id = 'photos' and action = 'delete' and not allowed and actor_member = :wafa) >= 2, 'her refusals are in the audit log');
+
+-- A row's path is whatever its member sent: attaching someone else's file to an entry of her
+-- own and removing that row must not have the file erased.
+select 'home-' || id || '/' as hdir from public.household where name = 'Our home' \gset
+update public.members set photo_path = :'hdir' || 'members/mido.jpg' where id = :mido;
+update public.care_subjects set profile = coalesce(profile, '{}'::jsonb) || jsonb_build_object('photo_path', :'hdir' || 'subjects/lana.jpg') where id = :lana;
+insert into public.family_messages (household_id, author, body, photo_path)
+  select household_id, :mido, 'Look', :'hdir' || 'entries/in-chat.jpg' from public.members where id = :mido;
+select count(*) as removals_own from public.photo_removals \gset
+select pg_temp.act_as(:wafa); select set_config('fam.m.member', '', true);
+set local role authenticated;
+select (public.attachment_add('lana', 'care_entries', :'e1', :'hdir' || 'members/mido.jpg', null, null))->>'id' as x_member \gset
+select (public.attachment_add('lana', 'care_entries', :'e1', :'hdir' || 'subjects/lana.jpg', null, null))->>'id' as x_child \gset
+select (public.attachment_add('lana', 'care_entries', :'e1', :'hdir' || 'chat/someone.jpg', null, null))->>'id' as x_chat \gset
+select (public.attachment_add('lana', 'care_entries', :'e1', :'hdir' || 'entries/in-chat.jpg', null, null))->>'id' as x_chat2 \gset
+select (public.attachment_add('lana', 'care_entries', :'e1', :'pdir' || 'b.jpg', null, null))->>'id' as x_other \gset
+select pg_temp.assert((public.attachment_remove(:'x_member'))->>'ok' = 'true' and (public.attachment_remove(:'x_child'))->>'ok' = 'true' and (public.attachment_remove(:'x_chat'))->>'ok' = 'true'
+  and (public.attachment_remove(:'x_chat2'))->>'ok' = 'true' and (public.attachment_remove(:'x_other'))->>'ok' = 'true', 'Wafa attaches five files that are not hers to erase, and removes the rows');
+select pg_temp.assert(pg_temp.fails($q$select private.photo_file_free(null, 'x', null)$q$), 'the check itself is not hers to call');
+reset role;
+select pg_temp.assert((select count(*) from public.photo_removals) = :removals_own,
+  'none is listed for erasing: not a member''s picture, the child''s picture, a chat photo in either folder, or a photo another row still shows');
 
 -- A parent: the consent, the list, an entry deleted, delete all, withdraw.
 select pg_temp.act_as(:mido); select set_config('fam.m.member', '', true);

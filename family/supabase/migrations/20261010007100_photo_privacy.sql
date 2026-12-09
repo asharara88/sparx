@@ -35,14 +35,32 @@ grant insert on public.photo_removals to app_rls;
 drop policy if exists photo_removals_app on public.photo_removals;
 create policy photo_removals_app on public.photo_removals for insert to app_rls with check (true);
 
--- A photo row marked removed: its file joins the list. Only a file in the row's own home
--- folder (home-<id>/...): a path from before many homes, or one naming another home's
--- folder, is never erased on a row's say-so.
+-- May a removed photo row's file be erased? A row's path is whatever its member sent
+-- (attachment_add keeps it as given), so the row alone proves nothing about the file. Only:
+-- a file in the row's own home folder (home-<id>/...), in one of the two folders log photos
+-- are uploaded to (never members/ or chat/), that nothing else still points at: no other
+-- photo row that is not removed, no child's or member's picture, no chat message. So a
+-- member cannot have someone's picture, a chat photo or another entry's photo erased by
+-- attaching its path to an entry of their own and removing that.
+create or replace function private.photo_file_free(p_home uuid, p_path text, p_row uuid) returns boolean
+language sql stable security definer set search_path = public as $$
+  select p_home is not null and position('..' in p_path) = 0
+     and (p_path like 'home-' || p_home::text || '/entries/%' or p_path like 'home-' || p_home::text || '/subjects/%')
+     and not exists (select 1 from public.attachments a where a.path = p_path and a.deleted_at is null and a.id is distinct from p_row)
+     and not exists (select 1 from public.care_subjects s where s.profile->>'photo_path' = p_path)
+     and not exists (select 1 from public.members m where m.photo_path = p_path)
+     and not exists (select 1 from public.family_messages f where f.photo_path = p_path);
+$$;
+alter function private.photo_file_free(uuid, text, uuid) owner to app_rls;
+revoke execute on function private.photo_file_free(uuid, text, uuid) from public, anon;
+
+-- A photo row marked removed: its file joins the list, when the file is free to erase.
 create or replace function private.photo_removed() returns trigger
 language plpgsql security definer set search_path = public as $$
 begin
   if new.deleted_at is not null and old.deleted_at is null
-     and new.path like 'home-' || new.household_id::text || '/%' and position('..' in new.path) = 0 then
+     and private.photo_file_free(new.household_id, new.path, new.id)
+     and not exists (select 1 from public.photo_removals r where r.path = new.path and r.done_at is null) then
     insert into public.photo_removals (household_id, path) values (new.household_id, new.path);
   end if;
   return new;
@@ -73,7 +91,7 @@ create trigger care_entries_photos_removed after update of deleted_at on public.
 -- deleted before today are marked and listed by the second statement.)
 insert into public.photo_removals (household_id, path)
 select a.household_id, a.path from public.attachments a
- where a.deleted_at is not null and a.path like 'home-' || a.household_id::text || '/%' and position('..' in a.path) = 0
+ where a.deleted_at is not null and private.photo_file_free(a.household_id, a.path, a.id)
    and not exists (select 1 from public.photo_removals r where r.path = a.path);
 update public.attachments a set deleted_at = now()
  where a.entity_table = 'care_entries' and a.deleted_at is null
