@@ -259,7 +259,8 @@ async function getStory(supabase: SupabaseClient, me: Me, month: number, refresh
     bottle_ml: num("bottle_ml"),
     sleep_hours_per_day: days.length ? Math.round((num("sleep_min") / days.length / 60) * 10) / 10 : null,
     longest_stretch_min: Math.max(0, ...days.map((d) => Number(d.longest_stretch_min ?? 0))),
-    diapers: num("diapers_wet") + num("diapers_dirty"),
+    // Every diaper once: a "Both" is in the wet and the dirty count alike.
+    diapers: num("diapers"),
     weight_start_kg: firstW,
     weight_end_kg: lastW,
   };

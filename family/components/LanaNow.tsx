@@ -1007,7 +1007,7 @@ function Sheet({ title, onClose, when, onWhen, onWhenValid, timezone, busy, when
 }
 
 /** The Meal sheet's form: food first (the keyboard opens on it), then one tap per detail. */
-/** `went` and `tummy` are migration 7140's "How it went" and "Tummy after"; the form shows each only where the Meal type has it. */
+/** `went` and `tummy` are migration 7145's "How it went" and "Tummy after"; the form shows each only where the Meal type has it. */
 type MealValue = { food: string; amount: string | null; went: string | null; isNew: boolean; allergen: string; reaction: string; tummy: string };
 /** A food logged this week, offered in the Meal sheet on Meals: a tap fills it in. */
 type FoodChip = { food: string; allergen: string };
@@ -1057,7 +1057,7 @@ function MealForm({ types, value, onChange, onSave, disabled, chips, childName =
           </button>
         ))}
       </div>
-      {/* How it went (7140). A refusal is a fact on her foods, never a hold: nothing is kept from her for it. */}
+      {/* How it went (7145). A refusal is a fact on her foods, never a hold: nothing is kept from her for it. */}
       {has("went") && (
         <div className="grid grid-cols-3 gap-2" role="group" aria-label="How it went">
           {opts("went", []).map((w) => (
@@ -1077,7 +1077,7 @@ function MealForm({ types, value, onChange, onSave, disabled, chips, childName =
           ))}
         </select>
       </div>
-      {/* Always shown: a reaction to a familiar food matters as much as to a new one. With "Tummy after" (7140) the two share a row,
+      {/* Always shown: a reaction to a familiar food matters as much as to a new one. With "Tummy after" (7145) the two share a row,
           each answer as it is ("Rash", "Gas"), the first saying what the menu is; the tummy is not a reaction and holds nothing back. */}
       {has("tummy") ? (
         <div className="grid grid-cols-2 gap-2">

@@ -701,7 +701,7 @@ are one place, as Feeds and Sleep are.
   On both, from the second letter typed, up to three foods logged before that match it show
   as chips under the box ("zucc": "Zucchini"), so a food is saved under the name it already
   has. Her foods are read once, on the first letter (`meal_foods`), never when the sheet opens.
-  Under "How much", "How it went" (Ate it, Ate some, Refused; migration 7140) is one row of
+  Under "How much", "How it went" (Ate it, Ate some, Refused; migration 7145) is one row of
   three chips, none picked by default; "Any reaction" and "Tummy after" (Tummy fine, Gas,
   Tummy ache, Constipation, Loose stool) share the last row as two menus. The sheet grew by
   that one row (672 to 724 px at 390, 720 to 777 at 320).
