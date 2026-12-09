@@ -90,9 +90,13 @@ export function PastPhotos({ subjectId, timezone, onDone }: { subjectId: string;
     return out;
   }, [items, placed]);
   const missing = items.filter((p) => !atOf(p)).length;
+  // A day moved to today keeps its time, which may not have come yet: the time box says so
+  // under it, and nothing is added until it is fixed (the database would move it to now).
+  const nowLocal = toLocalInput(new Date().toISOString(), timezone).slice(0, 16);
+  const ahead = items.filter((p) => atOf(p) > nowLocal).length;
 
   async function save() {
-    if (!items.length || missing) return;
+    if (!items.length || missing || ahead) return;
     setBusy(true);
     setMsg(null);
     const supabase = supabaseBrowser();
@@ -210,8 +214,8 @@ export function PastPhotos({ subjectId, timezone, onDone }: { subjectId: string;
                 {picker}
               </label>
             )}
-            <button type="button" className="btn btn-primary btn-lg min-w-0 flex-1" disabled={busy || !!missing} onClick={() => void save()}>
-              {busy ? "Adding…" : missing ? (missing === 1 ? "1 photo needs a time" : `${missing} need a time`) : items.length === 1 ? "Add 1 photo" : `Add ${items.length} photos`}
+            <button type="button" className="btn btn-primary btn-lg min-w-0 flex-1" disabled={busy || !!missing || !!ahead} onClick={() => void save()}>
+              {busy ? "Adding…" : ahead ? (ahead === 1 ? "1 time is after now" : `${ahead} times are after now`) : missing ? (missing === 1 ? "1 photo needs a time" : `${missing} need a time`) : items.length === 1 ? "Add 1 photo" : `Add ${items.length} photos`}
             </button>
           </div>
         )}
