@@ -1,12 +1,14 @@
 "use client";
 import { useEffect, useMemo, useState } from "react";
-import type { EntryRow, EntryType } from "@/lib/types";
+import type { EntryRow, EntryType, Moment } from "@/lib/types";
 import { describePayload, entryDetail, fmtDuration, fmtTime } from "@/lib/time";
 import { foodOf, mealTitle, reactionOf, reactionWord } from "@/lib/food/log";
 import { iconFor, tintFor } from "@/lib/tints";
 import { photoUrls } from "@/lib/photos";
 import { Icon } from "./Icon";
 import { EntrySheet } from "./EntrySheet";
+import { MomentSheet } from "./MomentSheet";
+import { groupMoments, mergeByTime, type MomentGroup } from "@/lib/moments";
 
 /** How long an entry lasted, minutes; none for a bottle (logged with its end at its start). */
 export function lastedMin(e: Pick<EntryRow, "occurred_at" | "ended_at">): number | null {
@@ -28,11 +30,17 @@ function mealDetail(e: Pick<EntryRow, "occurred_at" | "payload">): string {
  * The day's entries as a timeline list (time, icon, what, who). Tapping one opens its edit
  * sheet in place (EntrySheet), never a separate page.
  */
-export function EntryList({ entries, types, timezone, canEdit, canDelete, bare = false, running: runningIds = [], mealFirst = false }: { entries: EntryRow[]; types: EntryType[]; timezone: string; canEdit: boolean; canDelete: boolean; /** Inside a fold: no card of its own (a card in a card). */ bare?: boolean; /** The ids of the timers running now (home_summary's ongoing): those rows say "now". Having no end is not enough to tell: a bottle saved from the full form has none either. */ running?: readonly string[]; /** The Meals screen only: a meal's row leads with the food (else the meal word, else "Meal") and wears a reaction as an amber pill on the right, where it is never cut. The child's Today tab draws its day with this list and keeps its rows as they are. */ mealFirst?: boolean }) {
+export function EntryList({ entries, types, timezone, canEdit, canDelete, bare = false, running: runningIds = [], mealFirst = false, moments = [] }: { entries: EntryRow[]; /** Past photos of the child taken in this window (migration 7130): rows of their own, at their time. */ moments?: Moment[]; types: EntryType[]; timezone: string; canEdit: boolean; canDelete: boolean; /** Inside a fold: no card of its own (a card in a card). */ bare?: boolean; /** The ids of the timers running now (home_summary's ongoing): those rows say "now". Having no end is not enough to tell: a bottle saved from the full form has none either. */ running?: readonly string[]; /** The Meals screen only: a meal's row leads with the food (else the meal word, else "Meal") and wears a reaction as an amber pill on the right, where it is never cut. The child's Today tab draws its day with this list and keeps its rows as they are. */ mealFirst?: boolean }) {
   const [open, setOpen] = useState<EntryRow | null>(null);
   // Each entry's first photo, as its small picture (an older photo has none: the photo itself).
   // The paths came with the list; one request signs them all, and only when the day has any.
-  const thumbs = useMemo(() => new Map(entries.filter((e) => e.photos?.length).map((e) => [e.id, e.photos![0].thumb ?? e.photos![0].path])), [entries]);
+  const groups = useMemo(() => groupMoments(moments), [moments]);
+  const [openPhotos, setOpenPhotos] = useState<MomentGroup<Moment> | null>(null);
+  const thumbs = useMemo(() => new Map([
+    ...entries.filter((e) => e.photos?.length).map((e) => [e.id, e.photos![0].thumb ?? e.photos![0].path] as const),
+    ...groups.map((g) => [g.id, g.items[0].thumb ?? g.items[0].path] as const),
+  ]), [entries, groups]);
+  const rows = useMemo(() => mergeByTime(entries, groups), [entries, groups]);
   const wanted = useMemo(() => Array.from(new Set(thumbs.values())).sort().join("\n"), [thumbs]);
   const [urls, setUrls] = useState<Map<string, string>>(new Map());
   useEffect(() => {
@@ -44,7 +52,30 @@ export function EntryList({ entries, types, timezone, canEdit, canDelete, bare =
   return (
     <>
       <ul className={`${bare ? "" : "card "}flex flex-col p-0`}>
-        {entries.map((e) => {
+        {rows.map((row) => {
+          if (row.kind === "photos") {
+            const g = row.group;
+            const src = urls.get(thumbs.get(g.id)!);
+            return (
+              <li key={`p-${g.id}`} className={bare ? "row" : "row px-4"}>
+                <button type="button" className="flex w-full items-center gap-2 text-left" onClick={() => setOpenPhotos(g)}>
+                  <span className="w-12 shrink-0 font-semibold tabular-nums">{fmtTime(g.at, timezone)}</span>
+                  <span aria-hidden className={`icon-disc tint-${tintFor("note")}`} style={{ width: 32, height: 32 }}>
+                    <Icon name="camera" size={17} />
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate font-semibold">{g.items.length > 1 ? `Photos · ${g.items.length}` : "Photo"}</span>
+                    <span className="muted block truncate text-sm">{g.items[0].by_name ?? ""}</span>
+                  </span>
+                  <span className="h-9 w-9 shrink-0 overflow-hidden rounded-lg bg-[var(--card-2)]">
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    {src && <img src={src} alt="" loading="lazy" decoding="async" className="h-full w-full object-cover" />}
+                  </span>
+                </button>
+              </li>
+            );
+          }
+          const e = row.entry;
           const len = lastedMin(e);
           const key = e.type_id.split(".")[1];
           const icon = iconFor(key);
@@ -80,6 +111,7 @@ export function EntryList({ entries, types, timezone, canEdit, canDelete, bare =
           );
         })}
       </ul>
+      {openPhotos && <MomentSheet key={openPhotos.id} items={openPhotos.items} timezone={timezone} canEdit={canDelete} onClose={() => setOpenPhotos(null)} />}
       {open && <EntrySheet key={open.id} entry={open} type={types.find((t) => t.id === open.type_id)} timezone={timezone} canEdit={canEdit} canDelete={canDelete} onClose={() => setOpen(null)} />}
     </>
   );

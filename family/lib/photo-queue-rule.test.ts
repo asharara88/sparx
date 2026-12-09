@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { alreadyUploaded, offeredTime, PHOTO_GIVE_UP_MS, photoPaths, photoStep } from "./photo-queue-rule.ts";
+import { alreadyUploaded, offeredTime, pastTime, PHOTO_GIVE_UP_MS, photoPaths, photoStep } from "./photo-queue-rule.ts";
 
 const fresh = { ageMs: 1000 };
 const old = { ageMs: PHOTO_GIVE_UP_MS + 1 };
@@ -59,4 +59,22 @@ test("a library photo offers its own time; a photo just taken, a future or an an
   assert.equal(offeredTime({ wall: "2019-01-01T10:00:00", offset: null }, null, now, wall), null, "years ago");
   assert.equal(offeredTime(null, null, now, wall), null);
   assert.equal(offeredTime({ wall: "garbage", offset: null }, null, now, () => NaN), null);
+});
+
+test("a past photo offers its own time at any age, never the future, and not a just-now copy's stamp", () => {
+  const now = Date.parse("2026-12-09T10:00:00Z");
+  const wall = (w: string) => Date.parse(`${w}Z`);
+  assert.equal(pastTime({ wall: "2025-03-01T08:00:00", offset: "+04:00" }, null, now, wall), "2025-03-01T04:00:00.000Z", "a photo from last year is offered, where a log photo's is not");
+  assert.equal(offeredTime({ wall: "2025-03-01T08:00:00", offset: "+04:00" }, null, now, wall), null);
+  assert.equal(pastTime({ wall: "2026-12-09T09:59:30", offset: null }, null, now, wall), "2026-12-09T09:59:30.000Z", "the camera's time, even a minute ago");
+  assert.equal(pastTime({ wall: "2027-01-01T00:00:00", offset: null }, null, now, wall), null, "a camera clock in the future: none");
+  assert.equal(pastTime(null, now - 30 * 86_400_000, now, wall), new Date(now - 30 * 86_400_000).toISOString(), "no camera time: the file's own date");
+  assert.equal(pastTime(null, now - 10_000, now, wall), null, "a file stamped as it was picked: no date, the parent sets one");
+  assert.equal(pastTime(null, null, now, wall), null);
+});
+
+test("a past photo that is refused says nothing about an entry", () => {
+  const step = photoStep({ ageMs: 1000, res: { ok: false, message: "Only a parent can add past photos." }, past: true });
+  assert.deepEqual(step, { step: "drop", message: "A photo was not added: Only a parent can add past photos." });
+  assert.match((photoStep({ ageMs: 1000, res: { ok: false, message: "x" } }) as { message: string }).message, /entry itself is saved/);
 });

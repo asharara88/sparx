@@ -4,7 +4,7 @@ import { exifTakenAt } from "@/lib/jpeg";
 import { HOME_HEADER } from "@/lib/home-cookie";
 import { currentOwner, getQueueHome, isTransient } from "@/lib/offline";
 import { downscale } from "@/lib/photos";
-import { alreadyUploaded, offeredTime, photoPaths, photoStep } from "@/lib/photo-queue-rule";
+import { alreadyUploaded, offeredTime, pastTime, photoPaths, photoStep } from "@/lib/photo-queue-rule";
 
 /**
  * Photos waiting to be sent, kept on this phone (IndexedDB: localStorage, where the entry
@@ -32,6 +32,8 @@ export interface WaitingPhoto {
   /** The entry, by its id when the server has it, else by the client id it was saved with. */
   entry_id: string | null;
   client_id: string | null;
+  /** A past photo of this child, with no entry (child_photo_add). Absent on photos kept before it existed. */
+  subject_id?: string | null;
   full: Blob;
   thumb: Blob | null;
   taken_at: string | null;
@@ -122,14 +124,21 @@ function refuse(message: string) {
  * applied on its own.
  */
 export async function photoOwnTime(file: File): Promise<string | null> {
-  let exif: ReturnType<typeof exifTakenAt> = null;
+  return offeredTime(await cameraTime(file), file.lastModified || null, Date.now(), (wall) => new Date(wall).getTime());
+}
+
+/** When a photo picked as a past photo was taken (ISO), or null: any age, never the future. The parent sees and can change it. */
+export async function photoPastTime(file: File): Promise<string | null> {
+  return pastTime(await cameraTime(file), file.lastModified || null, Date.now(), (wall) => new Date(wall).getTime());
+}
+
+async function cameraTime(file: File): Promise<ReturnType<typeof exifTakenAt>> {
   try {
     // The camera's block is near the start; a phone photo's first 256 kB always holds it.
-    exif = exifTakenAt(new Uint8Array(await file.slice(0, 256 * 1024).arrayBuffer()));
+    return exifTakenAt(new Uint8Array(await file.slice(0, 256 * 1024).arrayBuffer()));
   } catch {
-    exif = null;
+    return null;
   }
-  return offeredTime(exif, file.lastModified || null, Date.now(), (wall) => new Date(wall).getTime());
 }
 
 export const NOT_KEPT = "This phone could not keep the photo to send it. The entry itself is saved; open it to add the photo again.";
@@ -139,9 +148,9 @@ export const NOT_KEPT = "This phone could not keep the photo to send it. The ent
  * this phone (redrawn first): the caller never waits for the upload. Throws CANNOT_READ
  * (lib/photos.ts) for a file the phone cannot redraw, NOT_KEPT when the phone has no room.
  */
-export async function queuePhoto(supabase: SupabaseClient, input: { file: Blob; entryId?: string | null; clientId?: string | null; takenAt?: string | null; ocrText?: string | null; home?: string | null }): Promise<void> {
+export async function queuePhoto(supabase: SupabaseClient, input: { file: Blob; entryId?: string | null; clientId?: string | null; subjectId?: string | null; takenAt?: string | null; ocrText?: string | null; home?: string | null }): Promise<void> {
   const home = input.home ?? getQueueHome();
-  if (!home || (!input.entryId && !input.clientId)) throw new Error(NOT_KEPT);
+  if (!home || (!input.entryId && !input.clientId && !input.subjectId)) throw new Error(NOT_KEPT);
   const full = await downscale(input.file);
   // The small picture is drawn from the redrawn photo. A phone that cannot draw it sends the photo without one.
   let thumb: Blob | null = null;
@@ -156,6 +165,7 @@ export async function queuePhoto(supabase: SupabaseClient, input: { file: Blob; 
     home,
     entry_id: input.entryId ?? null,
     client_id: input.clientId ?? null,
+    subject_id: input.entryId || input.clientId ? null : input.subjectId ?? null,
     full,
     thumb,
     // A library photo's own time, else now (a photo just taken).
@@ -203,12 +213,15 @@ async function flushOnce(supabase: SupabaseClient): Promise<{ sent: number; drop
     } catch (e) {
       uploadError = e instanceof Error && e.message ? e.message : "Failed to fetch";
     }
-    let step = uploadError ? photoStep({ uploadError, ageMs }) : null;
+    let step: ReturnType<typeof photoStep> | null = null;
+    const past = !!p.subject_id;
+    if (uploadError) step = photoStep({ uploadError, ageMs, past });
     if (!step) {
-      const { data, error } = await supabase
-        .rpc("entry_photo_add", { p_entry_id: p.entry_id, p_client_id: p.entry_id ? null : p.client_id, p_path: path, p_thumb_path: p.thumb ? thumb : null, p_taken_at: p.taken_at, p_ocr_text: p.ocr_text })
-        .setHeader(HOME_HEADER, p.home);
-      step = photoStep({ rpcError: error ? { message: error.message, transient: isTransient(error) } : null, res: data as { ok?: boolean; error?: string; message?: string } | null, ageMs });
+      const { data, error } = await (past
+        ? supabase.rpc("child_photo_add", { p_subject_id: p.subject_id, p_path: path, p_thumb_path: p.thumb ? thumb : null, p_taken_at: p.taken_at })
+        : supabase.rpc("entry_photo_add", { p_entry_id: p.entry_id, p_client_id: p.entry_id ? null : p.client_id, p_path: path, p_thumb_path: p.thumb ? thumb : null, p_taken_at: p.taken_at, p_ocr_text: p.ocr_text })
+      ).setHeader(HOME_HEADER, p.home);
+      step = photoStep({ rpcError: error ? { message: error.message, transient: isTransient(error) } : null, res: data as { ok?: boolean; error?: string; message?: string } | null, ageMs, past });
     }
     if (step.step === "wait") {
       // No signal stops the pass; a photo waiting for its entry lets the others go.

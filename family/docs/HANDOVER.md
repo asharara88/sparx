@@ -238,6 +238,14 @@ Done and live:
   and rows P25 to P28 came after it and **have not been read**, so the switch stays off until they
   are. Under `parents` a carer does not see a meal planned from an idea (question 22 there). Still
   to come: asking the helper to change the week.
+- Past photos (9 December, `…7130`): a parent adds photos from the phone's library under the
+  Log menu, "From earlier", "Photos from your phone" (`components/PastPhotos.tsx`, up to 20 at
+  a time). Each goes on the day it was taken (the file's own time, else one the parent sets).
+  They are child photos (`attachments` on `care_subjects`, `child_photo_add`), not log entries,
+  so no count, cheer or "Days of care" sees them. They ride on `care_entries_list` as
+  `moments` (no new call) and show as one row per burst in the day's list
+  (`lib/moments.ts`, `components/MomentSheet.tsx`). Parents only until photos step 3 (who
+  sees what), which must also cover these.
 - Photos, step 2 (9 December, `…7120`): capture. One small camera icon (`components/PhotoButton.tsx`)
   in the quick sheets Home's rows open and in the entry form, with "Library" beside it; never
   on Home's first screen, never a step. A library photo offers its own time (read from the file
