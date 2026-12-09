@@ -110,6 +110,8 @@ export interface Me {
   household: Household;
   /** The children, by name. Absent from older sessions until the page reloads. */
   subjects?: SubjectName[];
+  /** Set by the app layout, not by me(): the server's PHOTO_CONSENT switch (lib/photo-consent.ts). */
+  photo_consent_on?: boolean;
 }
 
 export interface RpcError {

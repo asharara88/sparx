@@ -1,30 +1,48 @@
 "use client";
 import { supabaseBrowser } from "@/lib/supabase/client";
+import { isClean, jpegMeta, stripJpeg } from "@/lib/jpeg";
 
 const BUCKET = "photos";
 
+/** Said when a photo cannot be redrawn: it is not uploaded as it is, because the file itself may say where it was taken. */
+export const CANNOT_READ = "This photo could not be read on this phone, so it was not added. Try taking it with the camera, or choose a JPEG.";
+
 /**
- * Shrink a phone photo before upload: longest side 1600px, JPEG. A 4 MB camera
- * shot becomes ~300 KB, which uploads on house wifi, reads faster on the phone,
- * and stays well under the size the model accepts. Falls back to the original.
+ * Redraw a photo before upload, every time and whatever its size: longest side 1600px, JPEG.
+ * The redrawn file holds the picture and nothing else. What the camera wrote into the
+ * original (where it was taken, when, on which phone, a second picture or a clip after the
+ * end) never reaches storage; lib/jpeg.ts checks the result, and strips it should a browser
+ * ever write any of it back. A 4 MB camera shot becomes about 300 KB on the way. A file the
+ * phone cannot draw is refused (CANNOT_READ), never sent as it is.
  */
-export async function downscale(file: File, maxSide = 1600): Promise<Blob> {
-  if (!file.type.startsWith("image/") || typeof createImageBitmap === "undefined") return file;
+export async function downscale(file: Blob, maxSide = 1600): Promise<Blob> {
+  let blob: Blob | null = null;
   try {
     const bmp = await createImageBitmap(file, { imageOrientation: "from-image" } as ImageBitmapOptions);
     const scale = Math.min(1, maxSide / Math.max(bmp.width, bmp.height));
-    if (scale === 1 && file.size < 1_500_000) return file;
     const canvas = document.createElement("canvas");
-    canvas.width = Math.round(bmp.width * scale);
-    canvas.height = Math.round(bmp.height * scale);
+    canvas.width = Math.max(1, Math.round(bmp.width * scale));
+    canvas.height = Math.max(1, Math.round(bmp.height * scale));
     const ctx = canvas.getContext("2d");
-    if (!ctx) return file;
-    ctx.drawImage(bmp, 0, 0, canvas.width, canvas.height);
-    const blob = await new Promise<Blob | null>((r) => canvas.toBlob(r, "image/jpeg", 0.85));
-    return blob ?? file;
+    if (ctx) {
+      // A see-through picture (a PNG screenshot) on white, not on JPEG's black.
+      ctx.fillStyle = "#fff";
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.drawImage(bmp, 0, 0, canvas.width, canvas.height);
+      blob = await new Promise<Blob | null>((r) => canvas.toBlob(r, "image/jpeg", 0.85));
+    }
+    bmp.close?.();
   } catch {
-    return file;
+    blob = null;
   }
+  if (!blob || blob.type !== "image/jpeg") throw new Error(CANNOT_READ);
+  const bytes = new Uint8Array(await blob.arrayBuffer());
+  const meta = jpegMeta(bytes);
+  if (!meta.jpeg) throw new Error(CANNOT_READ);
+  if (isClean(meta)) return blob;
+  const stripped = stripJpeg(bytes);
+  if (!stripped || !isClean(jpegMeta(stripped))) throw new Error(CANNOT_READ);
+  return new Blob([stripped as BlobPart], { type: "image/jpeg" });
 }
 
 let homeId: Promise<string> | null = null;
@@ -50,12 +68,8 @@ function myHome(): Promise<string> {
 export async function uploadPhoto(file: File, folder: "entries" | "subjects" | "members" | "chat"): Promise<string> {
   const home = await myHome();
   const blob = await downscale(file);
-  const ext = blob === file ? (file.name.split(".").pop() || "jpg").toLowerCase().replace(/[^a-z0-9]/g, "") || "jpg" : "jpg";
-  const path = `home-${home}/${folder}/${crypto.randomUUID()}.${ext}`;
-  const { error } = await supabaseBrowser().storage.from(BUCKET).upload(path, blob, {
-    contentType: blob === file ? file.type || "image/jpeg" : "image/jpeg",
-    upsert: false,
-  });
+  const path = `home-${home}/${folder}/${crypto.randomUUID()}.jpg`;
+  const { error } = await supabaseBrowser().storage.from(BUCKET).upload(path, blob, { contentType: "image/jpeg", upsert: false });
   if (error) throw new Error(error.message);
   return path;
 }

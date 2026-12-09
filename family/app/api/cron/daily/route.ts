@@ -4,6 +4,7 @@ import { runDaily } from "@/lib/push/cron";
 import { runBackup } from "@/lib/backup/run";
 import { leftError } from "@/lib/backup/budget";
 import { runHomeCleanups } from "@/lib/server/cleanup";
+import { runPhotoRemovals } from "@/lib/server/photo-removals";
 import { allWell, runJobs } from "@/lib/jobs";
 import { recordRun } from "@/lib/server/jobs";
 
@@ -56,16 +57,23 @@ export async function GET(req: Request) {
       },
       cleanups: async () => {
         const r = await runHomeCleanups(serviceClient());
+        // The files of photos that were removed (migration 7100), every home's.
+        const p = await runPhotoRemovals(serviceClient());
+        const errors = [
+          r.failed ? `${r.failed} of ${r.pending} cleanups failed` : null,
+          p.failed
+            ? `${p.failed} of ${p.pending} removed photos' files could not be erased${p.error ? `: ${p.error}` : ""}`
+            : null,
+        ].filter(Boolean);
         return {
           report: {
             pending: r.pending,
             done: r.done,
             failed: r.failed,
             results: r.results,
+            photo_files: p,
           },
-          error: r.failed
-            ? `${r.failed} of ${r.pending} cleanups failed`
-            : undefined,
+          error: errors.length ? errors.join("; ") : undefined,
         };
       },
       // Timers nobody ended (a breastfeed, a sleep) are closed at a cap after 12 hours, with a note on the entry.

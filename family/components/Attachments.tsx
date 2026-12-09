@@ -1,10 +1,11 @@
 "use client";
 import { useEffect, useState } from "react";
 import type { Attachment } from "@/lib/types";
-import { supabaseBrowser } from "@/lib/supabase/client";
+import { apiFetch, supabaseBrowser } from "@/lib/supabase/client";
 import { uploadPhoto } from "@/lib/photos";
 import { Photo } from "./Photo";
 import { PhotoPicker } from "./PhotoPicker";
+import { PhotoGate } from "./PhotoConsent";
 
 /** Photos on an entry, ticket, asset or profile; add one with optional text read off it. */
 export function Attachments({
@@ -64,6 +65,8 @@ export function Attachments({
     const { data, error } = await supabaseBrowser().rpc("attachment_remove", { p_id: id });
     const res = data as { ok: boolean; message?: string } | null;
     if (error || !res?.ok) return setMsg(res?.message ?? error?.message ?? "Could not remove the photo.");
+    // The row is marked; the file is erased now (the daily job tries again if this does not get through).
+    void apiFetch("/api/photos/purge", { method: "POST" }).catch(() => undefined);
     await load();
   }
 
@@ -91,7 +94,14 @@ export function Attachments({
       )}
       {canAdd && (
         <div className="mt-3 flex flex-col gap-2">
-          <PhotoPicker label="Add a photo" file={file} onFile={setFile} withText={withText} onText={setText} disabled={busy} />
+          {/* A photo on the log waits for the home's consent while that switch is on; a profile picture does not. */}
+          {table === "care_entries" ? (
+            <PhotoGate disabled={busy}>
+              <PhotoPicker label="Add a photo" file={file} onFile={setFile} withText={withText} onText={setText} disabled={busy} />
+            </PhotoGate>
+          ) : (
+            <PhotoPicker label="Add a photo" file={file} onFile={setFile} withText={withText} onText={setText} disabled={busy} />
+          )}
           {text && <p className="muted max-h-24 overflow-auto whitespace-pre-wrap text-sm">{text}</p>}
           {file && (
             <button type="button" className="btn btn-primary" onClick={add} disabled={busy}>

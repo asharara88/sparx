@@ -4136,5 +4136,85 @@ select pg_temp.assert((select count(*) from public.audit_log where household_id 
 rollback;
 select pg_temp.assert((select count(*) from public.household) > 1 and (select count(*) from public.audit_log) = :audit_7097c, 'and the other homes and the log are back as they were');
 
-\echo 'All Step 1 to 6 database checks passed (view-as, adoptions, finishing, perf, chat, vaccines, end_if, milk, parity, smart care, coach, skills, week, helper skills, entry checks, memory, sprouty, timers, preview guards, signed out, end once, many homes, definer scope, home ops, homes per account, home on screen, invite links, helper cards, diaper, family words, milk past its time, after the first birthday, the child''s facts, the answer follows the member, the family''s day, the meal plan, before others join).'
+-- ===========================================================================
+-- Photos, step 1: privacy (migration 7100). Everything here is rolled back.
+-- ===========================================================================
+begin;
+\set khan_home_p '00000000-0000-4000-8000-00000000b000'
+select 'home-' || id || '/entries/' as pdir from public.household where name = 'Our home' \gset
+select pg_temp.assert((select count(*) from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+  where p.proname in ('photo_removed', 'entry_photos_removed', 'photo_consent_accept', 'photos_delete_all') and p.prosecdef and pg_get_userbyid(p.proowner) = 'app_rls') = 4,
+  'the photo functions that run as definer run as app_rls');
+select pg_temp.assert(not has_function_privilege('anon', 'public.photos_all()', 'execute') and not has_function_privilege('anon', 'public.photos_delete_all(boolean)', 'execute')
+  and not has_function_privilege('anon', 'public.photo_consent_accept(integer)', 'execute') and not has_function_privilege('anon', 'public.photo_consent()', 'execute'),
+  'nobody signed out can call them');
+-- Photos left on the log by earlier steps are put aside, so the counts below are this section's own.
+update public.attachments set deleted_at = now() where entity_table = 'care_entries' and deleted_at is null;
+select count(*) as removals_before from public.photo_removals \gset
+
+-- Removing a photo lists its file for erasing; a file outside the home's folder is never listed.
+select pg_temp.act_as(:wafa); select set_config('fam.m.member', '', true);
+set local role authenticated;
+select (public.care_entry_log(:lana, 'lana.feed', now(), null, '{"method":"Bottle","amount_ml":90}', null, null))->>'id' as e1 \gset
+select (public.care_entry_log(:lana, 'lana.note', now(), null, '{}', 'A moment', null))->>'id' as e2 \gset
+select (public.attachment_add('lana', 'care_entries', :'e1', :'pdir' || 'a.jpg', null, null))->>'id' as p_a \gset
+select (public.attachment_add('lana', 'care_entries', :'e1', 'entries/old-style.jpg', null, null))->>'id' as p_old \gset
+select (public.attachment_add('lana', 'care_entries', :'e1', 'home-' || :'khan_home_p' || '/entries/theirs.jpg', null, null))->>'id' as p_theirs \gset
+select (public.attachment_add('lana', 'care_entries', :'e2', :'pdir' || 'b.jpg', null, null))->>'id' as p_b \gset
+select (public.attachment_add('lana', 'care_entries', :'e2', :'pdir' || 'c.jpg', null, null))->>'id' as p_c \gset
+select pg_temp.assert(:'p_a' is not null and :'p_c' is not null, 'Wafa adds photos to two entries');
+select pg_temp.assert((public.attachment_remove(:'p_a'))->>'ok' = 'true' and (public.attachment_remove(:'p_old'))->>'ok' = 'true' and (public.attachment_remove(:'p_theirs'))->>'ok' = 'true', 'and removes three of them');
+select pg_temp.assert(pg_temp.fails($q$select count(*) from public.photo_removals$q$) and pg_temp.fails($q$insert into public.photo_removals (path) values ('x')$q$), 'nobody signed in reads or writes the list of files to erase');
+select pg_temp.assert((public.photos_all())->>'ok' = 'false' and (public.photos_delete_all())->>'ok' = 'false' and (public.photos_delete_all(true))->>'ok' = 'false'
+  and (public.photo_consent_accept(1))->>'ok' = 'false', 'Wafa (not a parent) cannot list them all, delete them all, or answer the consent');
+select pg_temp.assert(pg_temp.fails($q$insert into public.photo_consents (version) values (1)$q$) and (public.photo_consent())->'consent' = 'null'::jsonb, 'nor write the consent directly; the home has given none yet');
+reset role;
+select pg_temp.assert((select count(*) from public.photo_removals) = :removals_before + 1
+  and (select count(*) from public.photo_removals where path = :'pdir' || 'a.jpg' and done_at is null and household_id = (select id from public.household where name = 'Our home')) = 1,
+  'only the file in the home''s own folder is listed: not the old-style path, not a path in another home''s folder');
+select pg_temp.assert((select count(*) from public.audit_log where module_id = 'photos' and action = 'delete' and not allowed and actor_member = :wafa) >= 2, 'her refusals are in the audit log');
+
+-- A parent: the consent, the list, an entry deleted, delete all, withdraw.
+select pg_temp.act_as(:mido); select set_config('fam.m.member', '', true);
+set local role authenticated;
+select pg_temp.assert((public.photo_consent_accept(null))->>'error' = 'bad_input' and (public.photo_consent_accept(1))->>'ok' = 'true', 'Mido accepts wording 1');
+select pg_temp.assert((public.photo_consent())#>>'{consent,version}' = '1' and (public.photo_consent())#>>'{consent,by_name}' = 'Mido' and (public.photo_consent())#>>'{consent,accepted_at}' is not null, 'stored with who, when and which wording');
+select pg_temp.assert(jsonb_array_length((public.photos_all())->'photos') = 2 and (public.photos_all())#>>'{photos,0,child}' is not null and (public.photos_all())#>>'{photos,0,type}' = 'note'
+  and (public.photos_all())#>>'{photos,0,by_name}' = 'Wafa', 'the download list has the two photos left, with child, kind and who added them');
+select (public.care_entry_log(:lana, 'lana.note', now(), null, '{}', 'Another', null))->>'id' as e3 \gset
+select pg_temp.assert((public.attachment_add('lana', 'care_entries', :'e3', :'pdir' || 'd.jpg', null, null))->>'ok' = 'true', 'a photo on a third entry');
+select pg_temp.assert((public.care_entry_delete(:'e3'))->>'ok' = 'true', 'the entry is deleted');
+select pg_temp.assert(jsonb_array_length((public.attachments_list('care_entries', :'e3'))->'attachments') = 0, 'and its photo is gone with it');
+select pg_temp.assert(((public.photos_delete_all())->>'removed')::int = 2, 'Mido deletes all: the two left are removed');
+select pg_temp.assert(jsonb_array_length((public.photos_all())->'photos') = 0, 'and the download list is empty');
+select pg_temp.assert((public.photo_consent())#>>'{consent,version}' = '1', 'the consent stays');
+select pg_temp.assert((public.attachment_add('lana', 'care_entries', :'e2', :'pdir' || 'e.jpg', null, null))->>'ok' = 'true', 'one more photo');
+select pg_temp.assert(((public.photos_delete_all(true))->>'removed')::int = 1, 'withdrawing removes it');
+select pg_temp.assert((public.photo_consent())->'consent' = 'null'::jsonb, 'and the consent');
+reset role;
+select pg_temp.assert((select count(*) from public.photo_removals where path in (:'pdir' || 'b.jpg', :'pdir' || 'c.jpg', :'pdir' || 'd.jpg', :'pdir' || 'e.jpg') and done_at is null) = 4
+  and (select count(*) from public.photo_removals) = :removals_before + 5, 'every removed photo''s file is listed once');
+select pg_temp.assert((select count(*) from public.audit_log where target_table = 'photo_consents' and allowed and detail->>'consent' = 'accepted') = 1
+  and (select count(*) from public.audit_log where module_id = 'photos' and action = 'delete' and allowed and detail->>'consent' = 'withdrawn' and detail->>'photos_removed' = '1') = 1,
+  'accepting and withdrawing are in the audit log');
+
+-- Another home's parent sees and removes nothing of ours.
+select pg_temp.act_as(:mido); select set_config('fam.m.member', '', true);
+set local role authenticated;
+select (public.care_entry_log(:lana, 'lana.note', now(), null, '{}', 'Ours', null))->>'id' as e4 \gset
+select (public.attachment_add('lana', 'care_entries', :'e4', :'pdir' || 'ours.jpg', null, null))->>'id' as p_ours \gset
+select pg_temp.assert((public.photo_consent_accept(1))->>'ok' = 'true', 'Our home has a photo and a consent again');
+reset role;
+select count(*) as removals_mid from public.photo_removals \gset
+select pg_temp.act_as(:haitham); select set_config('fam.m.member', '', true);
+set local role authenticated;
+select pg_temp.assert((public.photo_consent())->'consent' = 'null'::jsonb, 'the Khans'' parent sees no consent: ours is not his');
+select pg_temp.assert(jsonb_array_length((public.photos_all())->'photos') = 0 and (public.attachment_remove(:'p_ours'))->>'ok' = 'false', 'his download list has none of our photos, and he cannot remove ours');
+select pg_temp.assert(((public.photos_delete_all(true))->>'removed')::int = 0, 'his delete-all removes nothing of ours');
+reset role;
+select pg_temp.assert((select count(*) from public.attachments where id = :'p_ours' and deleted_at is null) = 1 and (select count(*) from public.photo_consents) = 1
+  and (select count(*) from public.photo_removals) = :removals_mid, 'our photo, our consent and the list of files are as they were');
+rollback;
+
+\echo 'All Step 1 to 6 database checks passed (view-as, adoptions, finishing, perf, chat, vaccines, end_if, milk, parity, smart care, coach, skills, week, helper skills, entry checks, memory, sprouty, timers, preview guards, signed out, end once, many homes, definer scope, home ops, homes per account, home on screen, invite links, helper cards, diaper, family words, milk past its time, after the first birthday, the child''s facts, the answer follows the member, the family''s day, the meal plan, before others join, photo privacy).'
 select count(*) as audit_rows, sum(case when allowed then 0 else 1 end) as denied from public.audit_log;
