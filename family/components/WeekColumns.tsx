@@ -2,6 +2,7 @@ import Link from "next/link";
 import type { EntryRow } from "@/lib/types";
 import { fmtDuration, zonedMidnight } from "@/lib/time";
 import { longestSleep } from "@/lib/backlog";
+import { feedStarts } from "@/lib/feeds";
 
 const H = 432; // 24 hours, 18 px an hour
 
@@ -20,6 +21,7 @@ export function WeekColumns({ entries, days, prevDays, timezone, today }: { entr
   const before = prevDays.length ? longestSleep(entries, startOf(prevDays[0]), weekFrom, now) : 0;
   const title = !best ? "No sleeps logged this week" : `Longest sleep ${fmtDuration(best)}${before && before !== best ? `, ${best > before ? "up" : "down"} from ${fmtDuration(before)}` : ""}`;
 
+  const starts = feedStarts(entries.filter((e) => e.type_id === "lana.feed"));
   const cols = days.map((day) => {
     const start = startOf(day);
     const end = start + 86_400_000;
@@ -30,10 +32,13 @@ export function WeekColumns({ entries, days, prevDays, timezone, today }: { entr
       .map((e) => [Date.parse(e.occurred_at), e.ended_at ? Date.parse(e.ended_at) : clipTo] as const)
       .filter(([a, b]) => b > start && a < end && b - a < 16 * 3_600_000)
       .map(([a, b]) => ({ top: y(a), h: Math.max(4, y(b) - y(a)) }));
-    const feeds = entries.filter((e) => e.type_id === "lana.feed" && Date.parse(e.occurred_at) >= start && Date.parse(e.occurred_at) < end).map((e) => y(Date.parse(e.occurred_at)));
+    const dayFeeds = entries.filter((e) => e.type_id === "lana.feed" && Date.parse(e.occurred_at) >= start && Date.parse(e.occurred_at) < end);
+    const feeds = dayFeeds.map((e) => y(Date.parse(e.occurred_at)));
+    // Every entry is a tick; the count is of feeds (entries within 30 minutes are one, lib/feeds.ts).
+    const feedN = dayFeeds.filter((e) => starts.has(e)).length;
     const sleepMin = sleeps.reduce((s, b) => s + Math.round((b.h / H) * 1440), 0);
     const name = new Date(`${day}T12:00:00Z`).toLocaleDateString("en-GB", { weekday: "long", timeZone: "UTC" });
-    return { day, sleeps, feeds, isToday: day === today, nowY: day === today ? y(now) : null, letter: name.slice(0, 2), label: `${name}: ${fmtDuration(sleepMin)} sleep, ${feeds.length} feeds` };
+    return { day, sleeps, feeds, isToday: day === today, nowY: day === today ? y(now) : null, letter: name.slice(0, 2), label: `${name}: ${fmtDuration(sleepMin)} sleep, ${feedN} ${feedN === 1 ? "feed" : "feeds"}` };
   });
 
   return (

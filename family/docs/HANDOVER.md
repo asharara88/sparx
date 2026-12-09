@@ -482,6 +482,9 @@ own data goes through `setup-household.mjs`; the test household lives in `tests/
   gendered Arabic and Russian variants. The internal module id `lana` (the child)
   and the entry-type ids `lana.feed` and so on are keys, not names; they stay.
 - Every schema change is a new migration file. Never edit an applied one.
+- Feeds are counted by one rule, never by counting entries: entries within 30 minutes of
+  each other are one feed (`lib/feeds.ts` `feedStarts`; in SQL `private.feed_end` and
+  `private.same_feed_min`, migration 7100). A new count of feeds uses it.
 - New writes get an RPC with a permission check, not a table policy alone.
 - Pure logic goes in `lib/` with a `.test.ts` beside it and no `@/` imports, so the
   node test runner can execute it directly.

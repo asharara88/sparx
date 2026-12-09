@@ -9,6 +9,7 @@ import { addDays, dateWords, fmtTime, ymdInZone } from "./time.ts";
 import { isToddler, range, type Stage } from "./stage.ts";
 import { normsForAge } from "./norms.ts";
 import type { CellKey } from "./day.ts";
+import { feedStarts, type FeedLike } from "./feeds.ts";
 
 /**
  * Logged lately: an entry on the home's `today` or on one of the 6 calendar days before it,
@@ -90,12 +91,18 @@ export function stripCells(c: {
   return cells.length >= 2 ? cells : null;
 }
 
-/** A day's feeds as one line: "250 ml in 2 bottles · 2 breastfeeds"; "" for none. */
-export function feedSums(feeds: readonly { payload: Record<string, unknown> }[]): string {
-  const bottles = feeds.filter((e) => e.payload.method === "Bottle");
-  const ml = bottles.reduce((a, e) => a + (Number(e.payload.amount_ml) || 0), 0);
-  const breast = feeds.length - bottles.length;
-  return [bottles.length ? `${ml ? `${ml} ml in ` : ""}${bottles.length} ${bottles.length === 1 ? "bottle" : "bottles"}` : null, breast ? `${breast} ${breast === 1 ? "breastfeed" : "breastfeeds"}` : null].filter(Boolean).join(" · ");
+/**
+ * A day's feeds as one line: "250 ml in 2 bottles · 2 breastfeeds"; "" for none. Entries
+ * within 30 minutes of each other are one feed, of the kind it began as (lib/feeds.ts), and
+ * the millilitres are every bottle's: a breastfeed with a top-up reads "60 ml by bottle ·
+ * 1 breastfeed". `starts` is feedStarts over a longer list, where the caller holds one.
+ */
+export function feedSums(feeds: readonly FeedLike[], starts: ReadonlySet<FeedLike> = feedStarts(feeds)): string {
+  const ml = feeds.filter((e) => e.payload.method === "Bottle").reduce((a, e) => a + (Number(e.payload.amount_ml) || 0), 0);
+  const begun = feeds.filter((e) => starts.has(e));
+  const bottles = begun.filter((e) => e.payload.method === "Bottle").length;
+  const breast = begun.length - bottles;
+  return [bottles ? `${ml ? `${ml} ml in ` : ""}${bottles} ${bottles === 1 ? "bottle" : "bottles"}` : ml ? `${ml} ml by bottle` : null, breast ? `${breast} ${breast === 1 ? "breastfeed" : "breastfeeds"}` : null].filter(Boolean).join(" · ");
 }
 
 /** The Feeds card (components/FeedDay.tsx) in words. */
@@ -138,7 +145,9 @@ export function feedCard(c: {
   /** home_summary's next_due for the feed (a baby's only), ISO or null. */
   nextDue: string | null;
   /** Today's feed entries. */
-  todayFeeds: readonly { payload: Record<string, unknown> }[];
+  todayFeeds: readonly FeedLike[];
+  /** feedStarts over the list the screen holds (lib/feeds.ts); absent, worked out from today's alone. */
+  starts?: ReadonlySet<FeedLike>;
   /** The newest feed, any day (home_summary's last), ISO or null. */
   lastFeedAt: string | null;
   today: string;
@@ -147,7 +156,7 @@ export function feedCard(c: {
   /** dayPlan's feedCard; null or absent for no day. */
   day?: { show: boolean; clock: boolean } | null;
 }): FeedCardText {
-  const parts = feedSums(c.todayFeeds);
+  const parts = feedSums(c.todayFeeds, c.starts);
   if (!isToddler(c.ageDays)) {
     const due = c.nextDue;
     const norms = c.ageDays == null ? null : normsForAge(c.ageDays).feeds;

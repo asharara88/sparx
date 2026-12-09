@@ -3004,13 +3004,15 @@ select pg_temp.assert((select (b1.r->'mine'->>'diapers')::int - (b0.r->'mine'->>
   'the other parent is credited the diaper saved while he had the child and his own sleep; not the bottle he saved in her name, nor her breastfeed, nor her pump');
 -- The app's own path: he takes the child with the "with ..." switch, she saves a pump, a
 -- breastfeed and a diaper from her phone. care_entry_log marks all three as his (he has the
--- child); the pump and the breastfeed are still counted as hers.
+-- child); the pump and the breastfeed are still counted as hers. The breastfeed is nine hours
+-- back, clear of the feeds the checks above saved: one within 30 minutes of another of hers
+-- would be the same feed (migration 7100).
 select pg_temp.assert((public.custody_set(:lana, :mido))->>'ok' = 'true', 'he says he has the child');
 reset role;
 select pg_temp.act_as(:dana);
 set role authenticated;
 select pg_temp.assert((public.care_entry_log(:lana, 'lana.pump', now() - interval '40 minutes', null, '{"amount_ml":150}', 'effort test', null))->>'ok' = 'true'
-  and (public.care_entry_log(:lana, 'lana.feed', now() - interval '30 minutes', now() - interval '5 minutes', '{"method":"Breast","side":"Left"}', 'effort test', null))->>'ok' = 'true'
+  and (public.care_entry_log(:lana, 'lana.feed', now() - interval '9 hours', now() - interval '8 hours 35 minutes', '{"method":"Breast","side":"Left"}', 'effort test', null))->>'ok' = 'true'
   and (public.care_entry_log(:lana, 'lana.diaper', now() - interval '3 minutes', null, '{"kind":"Wet"}', 'effort test', null))->>'ok' = 'true', 'she saves a pump, a breastfeed and a diaper while he has the child');
 create temp table eff_a2 as select public.effort_totals(:lana) as r;
 select pg_temp.assert((select (a2.r->'mine'->>'pumps')::int - (a1.r->'mine'->>'pumps')::int = 1 and (a2.r->'mine'->>'pump_ml')::int - (a1.r->'mine'->>'pump_ml')::int = 150
@@ -3018,7 +3020,8 @@ select pg_temp.assert((select (a2.r->'mine'->>'pumps')::int - (a1.r->'mine'->>'p
   and (a2.r->'mine'->>'diapers')::int = (a1.r->'mine'->>'diapers')::int from eff_a1 a1, eff_a2 a2),
   'saved through the app while he has the child: her pump and her breastfeed are hers, the diaper is not');
 reset role;
-select pg_temp.assert((select count(*) from public.care_entries where note = 'effort test' and logged_by = :dana and attributed_to = :mido and occurred_at > now() - interval '45 minutes') = 3,
+select pg_temp.assert((select count(*) from public.care_entries where note = 'effort test' and logged_by = :dana and attributed_to = :mido
+    and (occurred_at > now() - interval '45 minutes' or ended_at - occurred_at = interval '25 minutes')) = 3,
   'all three carry him as having the child, as the app saves them: the count above did not pass for want of that');
 select pg_temp.act_as(:mido);
 set role authenticated;
@@ -4135,6 +4138,73 @@ select pg_temp.assert((select count(*) from public.audit_log where household_id 
   and (select count(*) from public.audit_log where household_id = :'our_home' and actor_member = :lilly and not allowed) >= 1, 'is still logged in her home, under her name');
 rollback;
 select pg_temp.assert((select count(*) from public.household) > 1 and (select count(*) from public.audit_log) = :audit_7097c, 'and the other homes and the log are back as they were');
+
+-- ---------------------------------------------------------------------------
+-- One feed (migration 7100): a feed logged within 30 minutes of another is the same feed
+-- ---------------------------------------------------------------------------
+select pg_temp.assert(not has_function_privilege('anon', 'private.feed_end(jsonb, timestamptz, timestamptz)', 'execute') and not has_function_privilege('anon', 'private.same_feed_min()', 'execute')
+  and has_function_privilege('authenticated', 'private.feed_end(jsonb, timestamptz, timestamptz)', 'execute') and has_function_privilege('app_rls', 'private.same_feed_min()', 'execute'),
+  'anon cannot call the rule''s two functions; members and app_rls can');
+select pg_temp.assert(private.same_feed_min() = 30
+  and private.feed_end('{}', timestamptz '2026-10-10 08:00+00', null) = timestamptz '2026-10-10 08:00+00'
+  and private.feed_end('{}', timestamptz '2026-10-10 08:00+00', timestamptz '2026-10-10 08:15+00') = timestamptz '2026-10-10 08:15+00'
+  and private.feed_end('{"auto_end": true}', timestamptz '2026-10-10 08:00+00', timestamptz '2026-10-10 09:00+00') = timestamptz '2026-10-10 08:00+00',
+  'a feed ends when its timer was stopped; with no end, or one the limit guessed, at its start');
+begin;
+-- Every other feed is put aside, so the numbers below are these entries' alone.
+update public.care_entries set deleted_at = now() where subject_id = :lana and type_id = 'lana.feed' and deleted_at is null;
+select ((now() at time zone :'home_tz')::date - 60) as feed_day \gset
+select (select household_id from public.care_subjects where id = :lana) as feed_home \gset
+insert into public.care_entries (subject_id, module_id, type_id, occurred_at, ended_at, payload, household_id, logged_by, attributed_to, note) values
+  -- the left side, the right side five minutes after it ended, a top-up fifteen minutes after that: one feed, a breastfeed
+  (:lana, 'lana', 'lana.feed', (:'feed_day'::date + time '08:00') at time zone :'home_tz', (:'feed_day'::date + time '08:15') at time zone :'home_tz', '{"method":"Breast","side":"Left"}', :'feed_home', :dana, null, 'one feed test'),
+  (:lana, 'lana', 'lana.feed', (:'feed_day'::date + time '08:20') at time zone :'home_tz', (:'feed_day'::date + time '08:35') at time zone :'home_tz', '{"method":"Breast","side":"Right"}', :'feed_home', :dana, null, 'one feed test'),
+  (:lana, 'lana', 'lana.feed', (:'feed_day'::date + time '08:50') at time zone :'home_tz', null, '{"method":"Bottle","amount_ml":60}', :'feed_home', :mido, null, 'one feed test'),
+  -- two bottles exactly 30 minutes apart are one feed; a third, 31 minutes after the second, is another
+  (:lana, 'lana', 'lana.feed', (:'feed_day'::date + time '12:00') at time zone :'home_tz', null, '{"method":"Bottle","amount_ml":120}', :'feed_home', :mido, null, 'one feed test'),
+  (:lana, 'lana', 'lana.feed', (:'feed_day'::date + time '12:30') at time zone :'home_tz', null, '{"method":"Bottle","amount_ml":30}', :'feed_home', :mido, null, 'one feed test'),
+  (:lana, 'lana', 'lana.feed', (:'feed_day'::date + time '13:01') at time zone :'home_tz', null, '{"method":"Bottle","amount_ml":90}', :'feed_home', :mido, null, 'one feed test'),
+  -- a timer the limit stopped ended nobody knows when: a bottle 45 minutes after it began is another feed
+  (:lana, 'lana', 'lana.feed', (:'feed_day'::date + time '15:00') at time zone :'home_tz', (:'feed_day'::date + time '16:00') at time zone :'home_tz', '{"method":"Breast","side":"Left","auto_end":true}', :'feed_home', :dana, null, 'one feed test'),
+  (:lana, 'lana', 'lana.feed', (:'feed_day'::date + time '15:45') at time zone :'home_tz', null, '{"method":"Bottle","amount_ml":100}', :'feed_home', :mido, null, 'one feed test'),
+  -- over midnight: the feed belongs to the day it began
+  (:lana, 'lana', 'lana.feed', (:'feed_day'::date + time '23:50') at time zone :'home_tz', null, '{"method":"Bottle","amount_ml":100}', :'feed_home', :mido, null, 'one feed test'),
+  (:lana, 'lana', 'lana.feed', ((:'feed_day'::date + 1) + time '00:10') at time zone :'home_tz', null, '{"method":"Bottle","amount_ml":50}', :'feed_home', :mido, null, 'one feed test'),
+  -- today: 50 minutes ago, then 10 minutes ago with one more a minute ago
+  (:lana, 'lana', 'lana.feed', now() - interval '50 minutes', null, '{"method":"Bottle","amount_ml":100}', :'feed_home', :mido, null, 'one feed test'),
+  (:lana, 'lana', 'lana.feed', now() - interval '10 minutes', null, '{"method":"Bottle","amount_ml":100}', :'feed_home', :mido, null, 'one feed test'),
+  (:lana, 'lana', 'lana.feed', now() - interval '1 minute', null, '{"method":"Bottle","amount_ml":20}', :'feed_home', :mido, null, 'one feed test');
+select pg_temp.act_as(:dana);
+set local role authenticated;
+create temp table one_feed_days as select public.care_daily_stats(:lana, :'feed_day', :'feed_day'::date + 1) as r;
+create temp table one_feed_home as select public.home_summary(:lana) as r;
+create temp table one_feed_dana as select public.effort_totals(:lana) as r;
+reset role;
+select pg_temp.act_as(:mido);
+-- within one transaction the member is remembered: forget her before asking as him
+select set_config('fam.m.member', '', true);
+set local role authenticated;
+create temp table one_feed_mido as select public.effort_totals(:lana) as r;
+reset role;
+select pg_temp.assert((select r->>'ok' = 'true' and r->'days'->0->>'breast_count' = '2' and r->'days'->0->>'bottle_count' = '4' from one_feed_days),
+  'ten entries that day are six feeds: two that began at the breast and four that began with a bottle');
+select pg_temp.assert((select r->'days'->0->>'bottle_ml' = '500' and r->'days'->0->>'breast_min' = '90' and r->'days'->0->>'left_count' = '2' and r->'days'->0->>'right_count' = '1' from one_feed_days),
+  'what went in is every entry''s: the millilitres, the minutes at the breast and the sides are summed as before');
+select pg_temp.assert((select r->'days'->0->>'night_feeds' = '1' and r->'days'->1->>'breast_count' = '0' and r->'days'->1->>'bottle_count' = '0' and r->'days'->1->>'bottle_ml' = '50' from one_feed_days),
+  'the bottle at 23:50 and the one at 00:10 are one night feed, of the day it began; the next day has its millilitres and no feed of its own');
+select pg_temp.assert((select coalesce((r->'today_counts'->>'lana.feed')::int, 0) from one_feed_home)
+  = (select count(*) from (values (now() - interval '50 minutes'), (now() - interval '10 minutes')) v(at) where (v.at at time zone :'home_tz')::date = (now() at time zone :'home_tz')::date),
+  'Home counts today''s three entries as two feeds (the one a minute ago is the one before it), and a feed begun before midnight is not counted again after it');
+select pg_temp.assert((select jsonb_array_length(r->'today_entries') from one_feed_home) >= (select count(*) from public.care_entries where note = 'one feed test' and (occurred_at at time zone :'home_tz')::date = (now() at time zone :'home_tz')::date),
+  'every entry is still in today''s list');
+select pg_temp.assert((select (r->'all'->>'feeds')::int = 8 from one_feed_dana) and (select (r->'all'->>'feeds')::int = 8 from one_feed_mido),
+  'the home''s total is eight feeds: six that day and two today');
+select pg_temp.assert((select (r->'mine'->>'feeds')::int = 2 and (r->'mine'->>'breast_min')::int = 90 from one_feed_dana),
+  'hers are two: the left side and then the right are one feed she gave; her minutes are all there');
+select pg_temp.assert((select (r->'mine'->>'feeds')::int = 7 from one_feed_mido),
+  'his are seven: the top-up after her breastfeed is a feed he gave, and his two bottles half an hour apart are one');
+rollback;
+select pg_temp.assert(not exists (select 1 from public.care_entries where note = 'one feed test'), 'none of that stayed');
 
 \echo 'All Step 1 to 6 database checks passed (view-as, adoptions, finishing, perf, chat, vaccines, end_if, milk, parity, smart care, coach, skills, week, helper skills, entry checks, memory, sprouty, timers, preview guards, signed out, end once, many homes, definer scope, home ops, homes per account, home on screen, invite links, helper cards, diaper, family words, milk past its time, after the first birthday, the child''s facts, the answer follows the member, the family''s day, the meal plan, before others join).'
 select count(*) as audit_rows, sum(case when allowed then 0 else 1 end) as denied from public.audit_log;

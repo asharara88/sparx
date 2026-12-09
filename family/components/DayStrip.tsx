@@ -3,6 +3,7 @@ import type { EntryRow } from "@/lib/types";
 import { describePayload, fmtDuration, fmtTime, minutesBetween, zonedMidnight } from "@/lib/time";
 import { tintFor } from "@/lib/tints";
 import { pottyCount, type TileKey } from "@/lib/day";
+import { feedStarts } from "@/lib/feeds";
 
 /** The four totals of a home with no saved day: a baby's, and a toddler's until a parent says otherwise. */
 const USUAL: readonly TileKey[] = ["sleep", "breastfeeds", "bottles", "diapers"];
@@ -51,12 +52,15 @@ export function DayStrip({
     if (b > a) sleepMin += Math.round((b - a) / 60000);
   }
   let breastMin = 0, breastCount = 0, bottleMl = 0, bottles = 0;
+  // Entries within 30 minutes of each other are one feed, of the kind it began as (lib/feeds.ts);
+  // the minutes and the millilitres are every entry's.
+  const starts = feedStarts(entries.filter((e) => e.type_id === "lana.feed"));
   for (const f of entries.filter((e) => e.type_id === "lana.feed" && inDay(e))) {
     if (f.payload.method === "Breast") {
-      breastCount += 1;
+      if (starts.has(f)) breastCount += 1;
       breastMin += f.ended_at ? minutesBetween(f.occurred_at, f.ended_at) : 0;
     } else {
-      bottles += 1;
+      if (starts.has(f)) bottles += 1;
       if (typeof f.payload.amount_ml === "number") bottleMl += f.payload.amount_ml;
     }
   }

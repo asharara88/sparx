@@ -16,6 +16,12 @@
  * written again: a stored result changes only by hand, for a named exception. With the
  * fixture in place GOLDEN_WRITE=1 writes nothing and fails.
  *
+ * Named exception, 9 December 2026 (one feed, lib/feeds.ts): feeds logged within 30 minutes
+ * of each other are one feed, at Mido's ask. The 141 cases that rule changes (tipsFor,
+ * forecast and redFlagCheck on the "bad" log, whose cluster of extra feeds is now fewer
+ * feeds, and on the "mistakes" log, with its bottles a minute apart) were stored again from
+ * the new logic; every other line of the fixture is as it was written.
+ *
  * The clock is fixed (17 November 2026 in Asia/Dubai) and the logs are built by plain
  * arithmetic below. While the cases are built, reading the wall clock or a random number
  * throws.

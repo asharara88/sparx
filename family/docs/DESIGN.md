@@ -1511,6 +1511,17 @@ Use these; extend one before adding a new one, and add any new one here.
   minutes written as minutes (`fmtDuration` in `lib/time.ts`).
 - Counts are whole numbers; a per-day average keeps one decimal at most ("1.4 a day").
   Never print a raw computed number.
+- **One feed** (9 December, Mido): a feed logged within 30 minutes of another is the same
+  feed: the left side and then the right, a breastfeed and its top-up, a bottle given in two
+  goes. Every count of feeds goes by it (Home's strip, the day's cards, the week, Trends, the
+  story, the export, the handover, the guide's "feeds in 24 h", the helper, the effort
+  totals). The 30 minutes run from the end of the one before (a bottle, a feed still running
+  and a timer the app stopped end where they start); a feed belongs to the day, and is the
+  kind, of its first entry. The entries stay as saved, each in the day's list and each a tick
+  on the bars, and millilitres, minutes and sides are summed over all of them: a top-up
+  reads "60 ml by bottle · 1 breastfeed". The rule is `lib/feeds.ts` in the app and migration
+  7100 in the database, and the two must say the same. When the next feed is due still goes
+  by the last entry alone.
 - Times: 24-hour, the household's time zone. Today and yesterday by name ("today 08:00",
   "yesterday 23:10"); older as "Sat 19 Sept".
 - Nothing logged: a dash ("—"), not "0 min" and not a sentence. From 12 months a kind the

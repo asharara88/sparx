@@ -17,6 +17,7 @@ import { nightWindow } from "@/lib/night";
 import { Fold } from "@/components/Fold";
 import { ageDays, normsForAge } from "@/lib/norms";
 import { dayLabel } from "@/lib/by-day";
+import { feedStarts } from "@/lib/feeds";
 import { stageFor } from "@/lib/stage";
 import { napPattern } from "@/lib/child-insights";
 import { dayFacts, dayPlan, readDay } from "@/lib/day";
@@ -102,7 +103,7 @@ export default async function FeedPage({ searchParams }: { searchParams: Promise
         <FeedDay summary={summary} entries={entries} dayStartMs={dayFrom} dayEndMs={dayTo} timezone={tz} nowIso={nowIso} today={today} plan={{ feedCard, milk }} section={sectionDay} />
       ) : (
         // From 12 months a family that does not log milk has no card for it, on any day (R8).
-        (!toddler || dayFeeds.length > 0) && <FeedPastDay feeds={dayFeeds} section={sectionDay} />
+        (!toddler || dayFeeds.length > 0) && <FeedPastDay feeds={dayFeeds} starts={feedStarts(feeds)} section={sectionDay} />
       )}
       {dayFeeds.length > 0 ? (
         <EntryList entries={dayFeeds} types={summary.types} timezone={tz} canEdit={can(me, "lana", "edit")} canDelete={can(me, "lana", "delete")} running={summary.ongoing.map((e) => e.id)} />

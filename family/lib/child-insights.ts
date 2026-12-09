@@ -5,6 +5,7 @@ import { cap, pronouns } from "./names.ts";
 import { leapWeek } from "./leaps.ts";
 import { ageDays as daysOld, ageWords } from "./norms.ts";
 import { napWindow } from "./backlog.ts";
+import { feedStarts } from "./feeds.ts";
 
 /**
  * What her own log says about her rhythm: a possible growth spurt, and a sleep
@@ -35,8 +36,8 @@ export interface GrowthSpurt {
 export function growthSpurt(entries: EntryRow[], dayOf: (ms: number) => string, now = Date.now()): GrowthSpurt | null {
   const today = dayOf(now);
   const per = new Map<string, number>();
-  for (const e of entries) {
-    if (e.type_id !== "lana.feed") continue;
+  // Entries within 30 minutes of each other are one feed (lib/feeds.ts).
+  for (const e of feedStarts(entries.filter((x) => x.type_id === "lana.feed"))) {
     const k = dayOf(t(e.occurred_at));
     if (k !== today) per.set(k, (per.get(k) ?? 0) + 1);
   }
