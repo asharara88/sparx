@@ -109,6 +109,10 @@ for (const x of plan.missing) {
 }
 
 // ---- 6. Write: the child -------------------------------------------------------
+// For a home with one child, the way it was made. Not for a home with two or more (migration
+// 7099): the file names one child, and this writes the first one, by the app's one order
+// (sort, then the day the row was made, then its id). A second child is added, put away and
+// brought back in the app, by a parent. An existing child's place in the order is left as it is.
 async function subject(kind, moduleId, s, sort) {
   if (!s || !s.name) return null;
   const { name, names = {}, ...rest } = s;
@@ -118,7 +122,7 @@ async function subject(kind, moduleId, s, sort) {
   delete rest.birth_date;
   delete rest.night_from;
   delete rest.night_to;
-  const found = await ok(admin.from("care_subjects").select("id, profile, settings").eq("household_id", homeId).eq("kind", kind).eq("is_active", true).order("sort").limit(1));
+  const found = await ok(admin.from("care_subjects").select("id, profile, settings").eq("household_id", homeId).eq("kind", kind).eq("is_active", true).order("sort").order("created_at").order("id").limit(1));
   const row = {
     household_id: homeId,
     module_id: moduleId,
@@ -127,7 +131,7 @@ async function subject(kind, moduleId, s, sort) {
     birth_date,
     profile: { ...(found[0]?.profile ?? {}), ...rest, names },
     settings: { ...(found[0]?.settings ?? {}), ...(night_from ? { night_from } : {}), ...(night_to ? { night_to } : {}) },
-    sort,
+    ...(found[0] ? {} : { sort }),
   };
   const saved = found[0]
     ? await ok(admin.from("care_subjects").update(row).eq("id", found[0].id).select("id").single())
