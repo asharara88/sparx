@@ -12,18 +12,20 @@
    Ask screen's own very dark mode. Everything else reads these variables.
    ========================================================================== */
 :root {
-  /* elnunu: blush ground, rose does the work, plum reads, apricot is decoration. Every colour is a token. */
-  --bg: #fff4f6;
-  --fg: #4b203f;
-  --muted: #8a6a7e;
-  --card: #ffffff;
-  --card-2: #fbecf0;
-  --line: #f3dde4;
-  --accent: #c2476a;
-  --accent-soft: #fbe1e8;
-  --accent-fg: #ffffff;
-  --apricot: #f29b78;
-  --apricot-soft: #fde8dc;
+  /* elnunu, in the logo's colours since 8 December 2026: ivory ground, cocoa does the work, dark
+     cocoa reads, caramel is decoration. Every colour is a token. */
+  --bg: #f9eee0;
+  --fg: #2f170a;
+  --muted: #7a5d4a;
+  --card: #fffdf9;
+  --card-2: #f3e4d2;
+  --line: #ead8c4;
+  --accent: #6c381b;
+  --accent-soft: #f1dcc6;
+  --accent-fg: #fffaf3;
+  --apricot: #c98a4e;
+  --apricot-soft: #f6e3cc;
+  --brand: #6c381b; --mark-bg: #6c381b; --mark-fg: #f9eee0;
   --night: #5a3f8a;
   --night-soft: #e6def7;
   --ok: #3f6b3a;
@@ -32,12 +34,12 @@
   --warn-soft: #fff0d6;
   --danger: #b8322f;
   --danger-soft: #fbe3e1;
-  --info-soft: #fbe1e8;
-  --shadow: 0 1px 2px rgba(75, 32, 63, 0.05), 0 6px 18px -8px rgba(194, 71, 106, 0.18);
-  /* One tint per feature, so a card says what it is before it is read: feed pink, sleep
+  --info-soft: #f1dcc6;
+  --shadow: 0 1px 2px rgba(47, 23, 10, 0.05), 0 6px 18px -8px rgba(108, 56, 27, 0.2);
+  /* One tint per feature, so a card says what it is before it is read: feed dusty rose, sleep
      lilac, nappy sky, medicine butter, milk mint, pumping peach, the house sage, calendar
      periwinkle, notes sand, the guide lavender. Each has its own dark text. */
-  --feed: #ffe1e7; --feed-fg: #8a2447;
+  --feed: #f7dcd7; --feed-fg: #7d2f2c;
   --sleep: #e6def7; --sleep-fg: #46307a;
   --diaper: #d8edf9; --diaper-fg: #1d5574;
   --meds: #fff0c2; --meds-fg: #6e4300;
@@ -48,9 +50,9 @@
   --cal: #dde8ff; --cal-fg: #2b4a8a;
   --notes: #f6ecd9; --notes-fg: #6b4a1a;
   --guide: #ece4f5; --guide-fg: #4f3a70;
-  /* The helper's round button and a log row's stop: plum by day; a dark disc with a light ring
+  /* The helper's round button and a log row's stop: dark cocoa by day; a dark disc with a light ring
      in the dark themes (--fg would turn them into bright ivory discs). */
-  --fab-bg: #4b203f; --fab-fg: #fff4f6; --fab-ring: transparent;
+  --fab-bg: #2f170a; --fab-fg: #f9eee0; --fab-ring: transparent;
   --radius: 18px;
   --radius-sm: 12px;
   --tabbar-h: 64px;
@@ -60,17 +62,18 @@
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="night"]) {
-    --bg: #2a1526;
-    --fg: #fff4ea;
-    --muted: #c3a7b8;
-    --card: #371f32;
-    --card-2: #42283c;
-    --line: #513346;
-    --accent: #f08aa6;
-    --accent-soft: #4f2d3a;
-    --accent-fg: #2a1526;
-    --apricot: #f29b78;
-    --apricot-soft: #4f2d3a;
+    --bg: #1c0e06;
+    --fg: #f9eee0;
+    --muted: #c9b29c;
+    --card: #2a160b;
+    --card-2: #351d10;
+    --line: #4a2c1a;
+    --accent: #e2b27a;
+    --accent-soft: #45291a;
+    --accent-fg: #1c0e06;
+    --apricot: #e2b27a;
+    --apricot-soft: #45291a;
+    --brand: #f9eee0; --mark-bg: #f9eee0; --mark-fg: #6c381b;
     --night: #cdbdf0;
     --night-soft: #3a2d55;
     --ok: #b9d6a8;
@@ -79,9 +82,9 @@
     --warn-soft: #3f2e16;
     --danger: #ff8a85;
     --danger-soft: #4a2127;
-    --info-soft: #4f2d3a;
+    --info-soft: #45291a;
     --shadow: 0 1px 2px rgba(0, 0, 0, 0.4), 0 6px 20px rgba(0, 0, 0, 0.35);
-    --feed: #4d2436; --feed-fg: #ffd3dd;
+    --feed: #47241f; --feed-fg: #f5d0ca;
     --sleep: #3a2d55; --sleep-fg: #dcd0f7;
     --diaper: #213a4a; --diaper-fg: #c6e3f5;
     --meds: #4a3a14; --meds-fg: #ffe4a3;
@@ -92,22 +95,23 @@
     --cal: #24324d; --cal-fg: #c5d4f5;
     --notes: #3d3324; --notes-fg: #f1e3c2;
     --guide: #372c48; --guide-fg: #d9ccf0;
-    --fab-bg: #4f2d3a; --fab-fg: #f08aa6; --fab-ring: color-mix(in srgb, #f08aa6 55%, transparent);
+    --fab-bg: #45291a; --fab-fg: #e2b27a; --fab-ring: color-mix(in srgb, #e2b27a 55%, transparent);
     color-scheme: dark;
   }
 }
 html[data-theme="night"] {
-  --bg: #120810;
-  --fg: #f1e6e0;
-  --muted: #9d8594;
-  --card: #1c0f19;
-  --card-2: #241522;
-  --line: #301c2c;
-  --accent: #f2a98c;
-  --accent-soft: #3a2030;
-  --accent-fg: #120810;
-  --apricot: #f2a98c;
-  --apricot-soft: #3a2030;
+  --bg: #0e0704;
+  --fg: #eadccb;
+  --muted: #9a8574;
+  --card: #170c06;
+  --card-2: #1f120a;
+  --line: #2c1a10;
+  --accent: #d9a878;
+  --accent-soft: #2e1b10;
+  --accent-fg: #0e0704;
+  --apricot: #d9a878;
+  --apricot-soft: #2e1b10;
+  --brand: #eadccb; --mark-bg: #eadccb; --mark-fg: #5a2e15;
   --night: #b9c6a8;
   --night-soft: #262b22;
   --ok: #b9c6a8;
@@ -116,9 +120,9 @@ html[data-theme="night"] {
   --warn-soft: #2a2010;
   --danger: #f08a85;
   --danger-soft: #2e1416;
-  --info-soft: #3a2030;
+  --info-soft: #2e1b10;
   --shadow: none;
-  --feed: #2a1420; --feed-fg: #f1c9d4;
+  --feed: #2a1512; --feed-fg: #ecc8c2;
   --sleep: #221a33; --sleep-fg: #d0c4ea;
   --diaper: #14232c; --diaper-fg: #b9d6e8;
   --meds: #2a2110; --meds-fg: #efd79b;
@@ -129,7 +133,7 @@ html[data-theme="night"] {
   --cal: #161f30; --cal-fg: #b8c7e8;
   --notes: #241e15; --notes-fg: #e3d5b5;
   --guide: #211a2b; --guide-fg: #cdbfe3;
-  --fab-bg: #3a2030; --fab-fg: #f2a98c; --fab-ring: color-mix(in srgb, #f2a98c 55%, transparent);
+  --fab-bg: #2e1b10; --fab-fg: #d9a878; --fab-ring: color-mix(in srgb, #d9a878 55%, transparent);
   color-scheme: dark;
 }
 
@@ -223,14 +227,16 @@ input::-webkit-date-and-time-value { text-align: start; }
 
 @layer components {
 /* Display face for titles and card headings; body stays the system font for reading at 3 am. */
-.page-title, .wordmark, h2, .fold > summary, .fold-link { font-family: var(--font-display); letter-spacing: -0.01em; }
+.page-title, h2, .fold > summary, .fold-link { font-family: var(--font-display); letter-spacing: -0.01em; }
 h2.section-title { letter-spacing: 0.06em; }
-/* --tw-leading: a text-2xl/3xl/4xl size on the wordmark keeps its tight line height. */
-.wordmark { font-weight: 700; line-height: 1; --tw-leading: 1; display: inline-flex; align-items: baseline; }
-.wordmark-ar { font-family: var(--font-display-ar); font-weight: 700; line-height: 1.2; --tw-leading: 1.2; letter-spacing: 0; display: inline-flex; align-items: baseline; }
-/* The name is "nunu": big and plum. "el" / "ال" is small and apricot, a decoration before it. */
-.wordmark .wordmark-el, .wordmark-ar .wordmark-el { font-weight: 500; color: var(--apricot); font-size: 0.52em; margin-inline-end: 0.04em; }
-.wordmark .wordmark-nunu, .wordmark-ar .wordmark-nunu { font-weight: 700; color: var(--fg); }
+/* The name is artwork (components/Brand: traced letters), sized by the font size like text and
+   coloured by --brand. --tw-leading: a text-2xl/3xl/4xl size on it keeps its tight line height. */
+.wordmark { line-height: 1; --tw-leading: 1; display: inline-flex; align-items: baseline; color: var(--brand); }
+.wordmark svg { display: block; height: 0.82em; width: auto; }
+/* The Arabic name is artwork too (drawn to match the Latin letters), in a box of the same height
+   that ends on the same line; the tails of its waws hang a quarter of an em below it. */
+.wordmark-ar { line-height: 1; --tw-leading: 1; display: inline-flex; align-items: baseline; color: var(--brand); }
+.wordmark-ar svg { display: block; height: 0.82em; width: auto; overflow: visible; }
 .tagline { font-family: var(--font-display); font-weight: 500; letter-spacing: 0.02em; color: var(--fg); }
 .pill-night { background: var(--night-soft); color: var(--night); }
 .notice-night { background: var(--night-soft); color: var(--night); }
@@ -520,7 +526,7 @@ h2.section-title { letter-spacing: 0.06em; }
   display: flex;
   align-items: flex-end;
   justify-content: center;
-  background: rgba(43, 16, 36, 0.45);
+  background: rgba(28, 14, 6, 0.45);
 }
 .sheet {
   width: 100%;
@@ -935,7 +941,7 @@ main:has(.bottom-action) > div > .flex-col:has(> .bottom-action) { flex: 1 0 aut
 .agenda > .agenda-day { padding-top: 12px; padding-bottom: 2px; }
 .agenda > .agenda-day:not(:first-child) { border-top: 1px solid var(--line); }
 .agenda > .agenda-day + .row { border-top: none; }
-/* A plus opens the row's sheet, so it is drawn quiet. Solid rose is kept for what acts at once
+/* A plus opens the row's sheet, so it is drawn quiet. Solid accent is kept for what acts at once
    (the Sleep timer's start), the dark square for what stops it. */
 .round-go-open { background: var(--accent-soft); color: var(--accent); }
 .log-row .icon-disc { width: 2.353rem; height: 2.353rem; }
@@ -1033,89 +1039,11 @@ main:has(.bottom-action) > div > .flex-col:has(> .bottom-action) { flex: 1 0 aut
 @keyframes celebrate-pop { from { transform: scale(0.6) translateY(40px); opacity: 0; } }
 @keyframes celebrate-spin { 0% { transform: scale(0.2) rotateY(540deg); } 70% { transform: scale(1.12) rotateY(0); } 100% { transform: scale(1); } }
 
-/* ------------------------------------------------------------------------------------------
-   The landing page (/welcome): one column on a phone, copy beside a phone picture on a wide
-   screen. Tokens only, so the dark theme comes for free. */
-.welcome { min-height: 100dvh; background: var(--bg); color: var(--fg); overflow-x: clip; }
-.welcome-bar {
-  position: sticky; top: 0; z-index: 20;
-  display: flex; align-items: center; justify-content: space-between; gap: 12px;
-  padding: max(10px, env(safe-area-inset-top)) 20px 10px;
-  background: color-mix(in srgb, var(--bg) 88%, transparent);
-  backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
-  border-bottom: 1px solid var(--line);
-}
-.welcome main { max-width: 1040px; margin: 0 auto; padding: 0 20px; }
-.welcome-hero, .welcome-feature { display: grid; gap: 28px; align-items: center; padding: 40px 0; }
-.welcome-hero { padding-top: 32px; }
-.welcome-copy { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
-.welcome-title { font-family: var(--font-display); font-weight: 600; font-size: clamp(2rem, 7vw, 3.25rem); line-height: 1.08; }
-.welcome-lead { font-size: 1.15rem; line-height: 1.55; }
-.welcome-actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 4px; }
-.welcome-actions .btn { flex: 1 1 220px; }
-.welcome-h2 { font-family: var(--font-display); font-weight: 600; font-size: clamp(1.6rem, 5vw, 2.25rem); line-height: 1.15; }
-.welcome-kicker { font-size: 0.85rem; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
-.welcome-kicker-tint {
-  align-self: flex-start; padding: 4px 12px; border-radius: 999px;
-  background: var(--tint); color: var(--tint-fg);
-}
-.welcome-body { display: flex; flex-direction: column; gap: 10px; font-size: 1.05rem; line-height: 1.6; }
-.welcome-visual { display: flex; justify-content: center; }
-.welcome-feature { border-top: 1px solid var(--line); }
-.welcome-section { padding: 40px 0; border-top: 1px solid var(--line); display: flex; flex-direction: column; gap: 12px; }
-.welcome-section > p:not(.welcome-kicker) { font-size: 1.05rem; line-height: 1.6; max-width: 46rem; }
-
-.phone { margin: 0; width: min(78vw, 300px); }
-.phone img {
-  display: block; width: 100%; height: auto;
-  border-radius: 34px; border: 1px solid var(--line);
-  box-shadow: 0 24px 60px -24px color-mix(in srgb, var(--fg) 45%, transparent), 0 2px 8px color-mix(in srgb, var(--fg) 10%, transparent);
-  background: var(--card);
-}
-
-.chat-demo {
-  width: min(86vw, 360px); display: flex; flex-direction: column; gap: 10px;
-  padding: 20px; border-radius: 28px; background: var(--card); border: 1px solid var(--line);
-  box-shadow: 0 24px 60px -28px color-mix(in srgb, var(--fg) 40%, transparent);
-}
-.chat-demo .bubble { max-width: 85%; padding: 10px 14px; border-radius: 18px; line-height: 1.4; }
-.chat-demo .bubble-me { align-self: flex-end; background: var(--accent); color: var(--accent-fg); border-bottom-right-radius: 6px; }
-.chat-demo .bubble-them { align-self: flex-start; background: var(--guide); color: var(--guide-fg); border-bottom-left-radius: 6px; display: flex; flex-direction: column; gap: 6px; align-items: flex-start; }
-.chip-demo { display: inline-flex; align-items: center; min-height: 32px; padding: 0 14px; border-radius: 999px; background: var(--card); color: var(--accent); font-weight: 600; font-size: 0.9rem; }
-
-.welcome-roles { display: grid; gap: 12px; }
-.welcome-role { display: flex; flex-direction: column; gap: 4px; padding: 16px 18px; border-radius: 20px; background: var(--tint); color: var(--tint-fg); }
-.welcome-role-who { font-family: var(--font-display); font-weight: 600; font-size: 1.25rem; }
-.welcome-role-what { line-height: 1.5; }
-.welcome-list { display: grid; gap: 10px; }
-.welcome-list li { display: flex; gap: 12px; align-items: baseline; font-size: 1.05rem; line-height: 1.5; }
-.welcome-list li::before { content: ""; flex: none; width: 10px; height: 10px; border-radius: 999px; background: var(--apricot); transform: translateY(-1px); }
-
-.welcome-cta {
-  margin: 24px 0 48px; padding: 40px 24px; border-radius: 32px; text-align: center;
-  display: flex; flex-direction: column; align-items: center; gap: 12px;
-  background: var(--card-2); border: 1px solid var(--line);
-}
-.welcome-cta .welcome-actions { width: 100%; max-width: 520px; }
-.welcome-footer {
-  display: flex; flex-direction: column; align-items: center; gap: 6px;
-  padding: 28px 20px max(28px, env(safe-area-inset-bottom)); border-top: 1px solid var(--line);
-}
-
-@media (min-width: 840px) {
-  .welcome-hero, .welcome-feature { grid-template-columns: 1.15fr 0.85fr; gap: 56px; padding: 64px 0; }
-  .welcome-flip .welcome-copy { order: 2; }
-  .welcome-flip .welcome-visual { order: 1; }
-  .welcome-roles { grid-template-columns: repeat(3, 1fr); }
-  .welcome-list { grid-template-columns: 1fr 1fr; column-gap: 32px; }
-  .phone { width: 300px; }
-}
-
 /* A long press on a tab or a button is a press, not a link preview or a text selection. */
 .tab, .btn, .chip, .round-go, .log-row, .icon-btn { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
 
-/* The helper from any screen (components/HelperFab): round, plum, above the tab bar on the
-   right, clear of the rose ＋ in the middle. Away while a sheet is open or the keyboard is up;
+/* The helper from any screen (components/HelperFab): round, dark cocoa, above the tab bar on the
+   right, clear of the accent ＋ in the middle. Away while a sheet is open or the keyboard is up;
    moved up clear of a screen's bottom button (--fab-lift, set by the component); the page
    leaves room under its last row for it. */
 .helper-fab {

@@ -1,6 +1,6 @@
 /* Minimal app-shell cache so the installed app opens offline and queued
    entries can be made. Data always comes from the network. */
-const CACHE = "elnunu-shell-v6";
+const CACHE = "elnunu-shell-v7";
 const SHELL = ["/", "/baby", "/calendar", "/send", "/manifest.webmanifest", "/icons/icon-192.png", "/icons/icon-512.png"];
 
 self.addEventListener("install", (event) => {
@@ -52,7 +52,7 @@ self.addEventListener("push", (event) => {
     self.registration.showNotification(title, {
       body: data.body || "",
       icon: "/icons/icon-192.png",
-      badge: "/icons/icon-192.png",
+      badge: "/icons/badge-96.png",
       tag: data.tag || data.url || "family",
       renotify: false,
       data: { url: data.url || "/" },

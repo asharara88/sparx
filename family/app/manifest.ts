@@ -7,8 +7,8 @@ export default function manifest(): MetadataRoute.Manifest {
     description: "Care, together. A shared view of your baby's day.",
     start_url: "/",
     display: "standalone",
-    background_color: "#fff4f6",
-    theme_color: "#4b203f",
+    background_color: "#f9eee0",
+    theme_color: "#6c381b",
     shortcuts: [
       { name: "Sleep timer", short_name: "Sleep", url: "/baby/quick/sleep", icons: [{ src: "/icons/icon-192.png", sizes: "192x192" }] },
       { name: "Feed", short_name: "Feed", url: "/baby/quick/feed", icons: [{ src: "/icons/icon-192.png", sizes: "192x192" }] },

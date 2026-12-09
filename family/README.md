@@ -230,7 +230,7 @@ household*); nothing in the code is tied to these people.
 ## 0. Brand
 
 The app is **elnunu** (النونو, "the little one"): the little one's day, in everyone's
-hands. The mark (the Arabic noon as a cradle with the little one above it, on clay), the
+hands. The logo (a sitting teddy bear above the name, cocoa on ivory; `npm run icons` redraws every image of it), the
 colour tokens, the display faces and the voice are described in `docs/BRAND.md`; the
 components are in `components/Brand.tsx`, the files in `public/brand/` and `public/icons/`.
 

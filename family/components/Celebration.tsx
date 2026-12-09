@@ -20,7 +20,7 @@ export interface FreshBadge {
 /** A cheer stays up at least this long: taps that land sooner are the tail of the tap that opened it. */
 const CHEER_HOLD_MS = 600;
 
-const COLOURS = ["#c2476a", "#f6b8c9", "#ffd37a", "#9fd8b8", "#9ec9f0", "#c9b6f2", "#ffb38a"];
+const COLOURS = ["#6c381b", "#e2b27a", "#ffd37a", "#9fd8b8", "#9ec9f0", "#c9b6f2", "#ffb38a"];
 
 const markId = (m: EffortMark) => `${m.kind}:${m.value}`;
 
