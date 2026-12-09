@@ -96,20 +96,24 @@ export function PastPhotos({ subjectId, timezone, onDone }: { subjectId: string;
     setBusy(true);
     setMsg(null);
     const supabase = supabaseBrowser();
-    let added = 0;
-    const failed: string[] = [];
+    const kept = new Set<string>();
+    let reason = "";
     for (const p of items) {
       try {
         await queuePhoto(supabase, { file: p.file, subjectId, takenAt: fromLocalInput(atOf(p), timezone) });
-        added += 1;
+        kept.add(p.key);
       } catch (e) {
-        failed.push(e instanceof Error ? e.message : "A photo could not be kept.");
+        reason ||= e instanceof Error ? e.message : "A photo could not be kept.";
       }
     }
     setBusy(false);
-    if (failed.length) {
-      setMsg(`${added} of ${items.length} added. ${failed[0]}`);
-      setItems([]);
+    if (kept.size < items.length) {
+      // Only the ones kept leave the list: the rest stay with their times, to try again
+      // (a second pick of the whole batch would add the kept ones twice).
+      const left = items.length - kept.size;
+      setItems((cur) => cur.filter((x) => !kept.has(x.key)));
+      setMsg(`${kept.size ? `${kept.size} added. ` : ""}${left === 1 ? "1 photo" : `${left} photos`} could not be added (${reason.replace(/\.$/, "")}). Try again below.`);
+      if (kept.size) router.refresh();
       return;
     }
     router.refresh();
