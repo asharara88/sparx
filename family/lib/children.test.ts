@@ -63,3 +63,12 @@ test("a treatment counts once it is due; overdue comes first", () => {
 test("the shown child's own items are not repeated", () => {
   assert.equal(otherDue([vax("m", true)], "m", KIDS, null, NOW).line, null);
 });
+
+test("a shared visit hides only that visit: the other child's older overdue visit still shows", () => {
+  const shown = { ...vax("m", false), visit: "6 months" };
+  const sameForAdam = { ...vax("a", false), visit: "6 months" };
+  const olderForAdam = { ...vax("a", true), visit: "4 months" };
+  const r = otherDue([shown, sameForAdam, olderForAdam], "m", KIDS, shown, NOW);
+  assert.deepEqual(r.sameVisit, ["Adam"]);
+  assert.equal(r.line?.words, "Adam: vaccine overdue");
+});

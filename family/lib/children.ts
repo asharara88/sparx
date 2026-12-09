@@ -62,7 +62,9 @@ export function otherDue(due: DueLike[], shownId: string, kids: { id: string; na
   // Twins due the same visit: one line naming both, the child on screen first.
   const same = shownVaccine ? theirs.filter((d) => d.kind === "vaccine" && !!d.visit && d.visit === shownVaccine.visit && d.overdue === shownVaccine.overdue) : [];
   const sameIds = new Set(same.map((d) => d.subject_id));
-  const rest = theirs.filter((d) => !(d.kind === "vaccine" && sameIds.has(d.subject_id)));
+  // Only the items merged into the shared line leave: another child's older overdue visit stays.
+  const merged = new Set(same);
+  const rest = theirs.filter((d) => !merged.has(d));
   const rank = (d: DueLike) => (d.overdue ? 0 : 2) + (d.kind === "vaccine" ? 0 : 1);
   rest.sort((a, b) => rank(a) - rank(b) || Date.parse(a.due_at) - Date.parse(b.due_at));
   const top = rest[0];
