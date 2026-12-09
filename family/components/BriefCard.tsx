@@ -37,7 +37,7 @@ export function BriefCard({ hour }: { hour: number }) {
     }
   }
   const box = useRef<HTMLElement>(null);
-  useWhenOpen(box, () => void load(), !!kind);
+  useWhenOpen(box, () => void load(), !!kind, kind);
 
   if (!kind) return null;
   if (state === "off") {
