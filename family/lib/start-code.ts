@@ -33,6 +33,16 @@ export function codeFromCookie(v: string | null | undefined): string | null {
   return isCode(v) ? showCode(v) : null;
 }
 
+/**
+ * Where a sign-in lands when the device holds a start code: the screen that starts a home, so
+ * someone already in a home who opened the link signed out reaches the filled-in form, not her
+ * own home. Only replaces the default "/": an invite link the device was on (lib/join.ts) or any
+ * other destination wins.
+ */
+export function afterStart(next: string, startCookie: string | null | undefined): string {
+  return next === "/" && codeFromCookie(startCookie) ? "/me/homes/new" : next;
+}
+
 export interface StartCodeRow {
   id: string;
   note: string | null;

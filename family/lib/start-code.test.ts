@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { codeFromCookie, codeLine, isCode, showCode, startPath, tidyCode, type StartCodeRow } from "./start-code.ts";
+import { afterStart, codeFromCookie, codeLine, isCode, showCode, startPath, tidyCode, type StartCodeRow } from "./start-code.ts";
 
 test("a code is tidied the way the database tidies it", () => {
   assert.equal(tidyCode(" abcd-efgh-jkmn "), "ABCDEFGHJKMN");
@@ -32,4 +32,13 @@ test("each line of the list says who it is for and where it stands", () => {
   assert.equal(codeLine({ ...base, note: null, state: "used", used_at: "2026-12-03T21:00:00Z" }, "Asia/Dubai"), "No name · used 4 Dec");
   assert.equal(codeLine({ ...base, note: "  ", state: "cancelled" }, "Asia/Dubai"), "No name · cancelled");
   assert.equal(codeLine({ ...base, state: "expired" }, "Asia/Dubai"), "For the Haddads · ran out 8 Dec");
+});
+
+test("a start code sends sign-in to the form that starts a home, and nothing else moves", () => {
+  assert.equal(afterStart("/", "ABCDEFGHJKMN"), "/me/homes/new");
+  assert.equal(afterStart("/", "abcd-efgh-jkmn"), "/me/homes/new");
+  assert.equal(afterStart("/", undefined), "/");
+  assert.equal(afterStart("/", "nonsense"), "/");
+  assert.equal(afterStart("/join/abc", "ABCDEFGHJKMN"), "/join/abc");
+  assert.equal(afterStart("/me/password?reset=1", "ABCDEFGHJKMN"), "/me/password?reset=1");
 });

@@ -6,7 +6,8 @@ export const dynamic = "force-dynamic";
 /**
  * A start code's link, /start/XXXX-XXXX-XXXX (migration 7101). The device keeps the code for a
  * day and goes to the screen that starts a home, where it is filled in: signed out, the app sends
- * her to sign in first, and the screen for an account in no home reads the same cookie. Nothing
+ * her to sign in first, and every sign-in route sends a device holding the code back to that
+ * screen (afterStart); the screen for an account in no home reads the same cookie. Nothing
  * is checked here and no database is called: household_create decides whether the code is good.
  * Not httpOnly: the form clears it once the home is made.
  */

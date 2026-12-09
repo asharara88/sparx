@@ -3,6 +3,7 @@ import { cookies } from "next/headers";
 import type { EmailOtpType } from "@supabase/supabase-js";
 import { createClient } from "@/lib/supabase/server";
 import { JOIN_COOKIE, afterRecovery, afterSignIn, inviteToken, joinPath } from "@/lib/join";
+import { START_COOKIE, afterStart } from "@/lib/start-code";
 
 /**
  * Where a failed sign-in lands, with a reason the screen can put into words: the invite
@@ -28,13 +29,16 @@ export async function GET(request: Request) {
   let next = url.searchParams.get("next") ?? "/";
   if (!next.startsWith("/") || next.startsWith("//")) next = "/";
   // A device that was on an invite link goes back to it once signed in (lib/join.ts).
-  const join = (await cookies()).get(JOIN_COOKIE)?.value;
+  const jar = await cookies();
+  const join = jar.get(JOIN_COOKIE)?.value;
   // A password-reset link lands on the password page, whatever redirect_to carried (Supabase
   // only honours redirect URLs that match its allow-list exactly, so no query strings); or, when
   // it was asked for on an invite link, back on that join page, where she chooses the new
   // password in its password step (migration 7101).
   if (type === "recovery") next = afterRecovery(join);
   next = afterSignIn(next, join);
+  // A device that opened a start link goes to the screen that starts a home (lib/start-code.ts).
+  next = afterStart(next, jar.get(START_COOKIE)?.value);
   const supabase = await createClient();
   const description = url.searchParams.get("error_description") ?? url.searchParams.get("error_code") ?? url.searchParams.get("error");
 
