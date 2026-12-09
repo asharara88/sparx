@@ -381,10 +381,14 @@ function ideaReacted(recipe: Recipe, log: FoodLog): boolean {
  * `ideaReacted`, a like name and what her log holds for its title: an idea that is offered is
  * never one whose own row would then say a reaction is on record); or it carries an
  * allergen that is not in her log while new allergens are held (`hold`, from `holdsNew`); or it
- * carries any allergen while a reaction on record cannot be placed (`unplaced`).
+ * carries any allergen while a reaction on record cannot be placed (`unplaced`): its own, one
+ * her log holds for its title, or one its name may hold.
  */
 export function held(recipe: Recipe, log: FoodLog, hold: boolean): boolean {
-  return pointsAt(mealOfRecipe(recipe), log) || (!!recipe.allergen && (unplaced(log) || (hold && !allergenIn(log, recipe.allergen))));
+  const meal = mealOfRecipe(recipe);
+  // While a reaction cannot be placed, every allergen the idea may carry counts, as in `heldBack`: its own, what her log holds for its title, and what its name may hold.
+  if (unplaced(log) && carried(meal, log).length > 0) return true;
+  return pointsAt(meal, log) || (!!recipe.allergen && hold && !allergenIn(log, recipe.allergen));
 }
 
 /**

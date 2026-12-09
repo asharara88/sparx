@@ -755,6 +755,18 @@ test("M5: a reaction that cannot be placed holds every allergen: none filled, no
   assert.equal(ALLERGEN_UNPLACED, "A reaction is on record after a meal that may have held an allergen. Nothing with an allergen is offered: ask the doctor first.");
 });
 
+test("M5: while a reaction cannot be placed, a plain idea her log holds an allergen for is held too", () => {
+  // Broccoli mash is an idea with no allergen of its own, but she had it made with milk once; then a rash the app cannot place.
+  const log = logOf([...KEPT, meal(3, "12:00", { food: "Broccoli mash", allergen: "Milk" }), meal(1, "09:00", { food: "Rash", reaction: "Rash" })]);
+  assert.equal(unplaced(log), true);
+  const broccoli = recipeById("broccoli-mash")!;
+  assert.equal(broccoli.allergen, null, "the idea itself carries none");
+  assert.equal(held(broccoli, log, true), true, "but her log holds milk for it: it is not offered");
+  assert.equal(heldBack(mealOfRecipe(broccoli), log, false), true, "and not saved in one tap, as before");
+  // The control: an idea with no allergen of its own or in her log is still offered.
+  assert.equal(held(recipeById("carrot-mash")!, log, true), false, "carrot mash is still offered");
+});
+
 test("M5: a reaction the app can place holds only what it points at", () => {
   // After a plain food the ideas know: the allergens she has stay in.
   const carrot = logOf([...KEPT, meal(1, "09:00", { food: "Carrot", reaction: "Rash" })]);
