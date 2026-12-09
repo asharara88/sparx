@@ -501,10 +501,11 @@ Open:
   and the round-number marks stay with the first child. What is left for later: root `LATER.md`.
 - **A home too big to back up (narrowed).** `care_entries.note` had no length limit, so one
   account could make its own home slow or too large for the nightly backup (a probe stored
-  2 MB notes as an ordinary new account). Since migration 7150 (9 December) a note is at most
-  1200 characters in the database and 1000 in the app (`NOTE_MAX` in `lib/offline.ts`: the
-  inputs stop there; dictation and the helper are cut before sending), and an entry's payload
-  at most 8 KB. Other tables' free text is not limited by it. What else holds: that home may use at most
+  2 MB notes as an ordinary new account). Since migration 7150 (9 December) the database refuses a
+  signed-in person's write that makes a note longer than 1200 characters or a payload longer
+  than 8 KB (a trigger, so the system's own additions, such as the timer cap's line, never fail),
+  and the app stops a note at 1000 (`NOTE_MAX` in `lib/offline.ts`: the inputs stop there;
+  dictation and the helper are cut before sending). Other tables' free text is not limited by it. What else holds: that home may use at most
   45 seconds of the night, fails alone and, once two days old with no finished backup,
   goes last (`lib/backup/budget.ts`). The cap cannot stop work in the middle of one large
   table (it is checked between tables), and a home that is last can be left every night

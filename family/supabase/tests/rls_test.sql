@@ -1085,9 +1085,23 @@ select pg_temp.assert((public.care_entry_log(:lana, 'lana.diaper', now() - inter
 select pg_temp.assert(pg_temp.entry_refused(:lana, '{"kind":"Wet"}', repeat('n', 1201)), 'a note past 1200 characters is refused');
 select pg_temp.assert(pg_temp.entry_refused(:lana, jsonb_build_object('kind', 'Wet', 'x', repeat('p', 8200)), null), 'a payload past 8 KB is refused');
 reset role;
-select pg_temp.assert((select char_length(note) = 1000 from public.care_entries where client_id = 'aaaaaaaa-0000-4000-8000-000000007150')
-  and (select count(*) from pg_constraint where conrelid = 'public.care_entries'::regclass and conname in ('care_entries_note_length', 'care_entries_payload_size') and convalidated) = 2,
-  'the long note is whole, and both checks are there and validated');
+select pg_temp.assert((select char_length(note) = 1000 from public.care_entries where client_id = 'aaaaaaaa-0000-4000-8000-000000007150'), 'the long note is whole');
+-- The system's own additions are never refused: a note past the limit, as the timer cap's line would make it.
+update public.care_entries set note = repeat('n', 1200) || ' Timer left on; end set to 12 h.', payload = payload || '{"checked": true}'
+  where client_id = 'aaaaaaaa-0000-4000-8000-000000007150';
+select pg_temp.assert((select char_length(note) > 1200 from public.care_entries where client_id = 'aaaaaaaa-0000-4000-8000-000000007150'), 'a job may add to a note already at the limit');
+select pg_temp.act_as(:mido);
+set role authenticated;
+select pg_temp.assert((select (public.care_entry_update(id, occurred_at, ended_at, payload, note))->>'ok' = 'true' from public.care_entries where client_id = 'aaaaaaaa-0000-4000-8000-000000007150'),
+  'and Mido can still save that entry with the note as it is');
+create function pg_temp.update_refused(p_client uuid, p_note text) returns boolean language plpgsql as $f$
+begin
+  perform public.care_entry_update(e.id, e.occurred_at, e.ended_at, e.payload, p_note) from public.care_entries e where e.client_id = p_client;
+  return false;
+exception when check_violation then return true;
+end $f$;
+select pg_temp.assert(pg_temp.update_refused('aaaaaaaa-0000-4000-8000-000000007150', repeat('n', 1300)), 'but not make it longer');
+reset role;
 delete from public.care_entries where client_id = 'aaaaaaaa-0000-4000-8000-000000007150';
 select pg_temp.assert(private.feed_every_min(current_date - 100) = 180 and private.feed_every_min(current_date - 250) = 240
   and private.feed_every_min(current_date - 500) = 300 and private.feed_every_min(null) = 180, 'the feed gap grows with age: 3 h, then 4 h, then 5 h');

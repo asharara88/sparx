@@ -301,7 +301,10 @@ function felt(r: SendResult): SendResult {
  */
 export const NOTE_MAX = 1000;
 export function clampNote(note: string | null): string | null {
-  return note && note.length > NOTE_MAX ? note.slice(0, NOTE_MAX) : note;
+  if (!note || note.length <= NOTE_MAX) return note;
+  const cut = note.slice(0, NOTE_MAX);
+  // Never leave half of an emoji (a lone high surrogate): the database refuses that text.
+  return /[\uD800-\uDBFF]$/.test(cut) ? cut.slice(0, -1) : cut;
 }
 
 /** Try to send a log entry now; when the network is the problem keep it for later. */

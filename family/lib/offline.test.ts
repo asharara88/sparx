@@ -483,6 +483,10 @@ test("a note longer than the database allows is cut to NOTE_MAX before it is sen
   assert.equal(clampNote(null), null);
   assert.equal(clampNote("short"), "short");
   assert.equal(clampNote("n".repeat(1500))?.length, 1000);
+  // An emoji across the cut is dropped whole, not split in half.
+  const split = clampNote("n".repeat(999) + "😀" + "n".repeat(10));
+  assert.equal(split, "n".repeat(999));
+  assert.equal(clampNote("n".repeat(998) + "😀" + "n".repeat(10)), "n".repeat(998) + "😀");
   store.clear();
   // Offline under node: the entry is kept on the phone, already cut.
   await sendOrQueue(fakeSupabase("user-1", () => ({ ok: true })).client, { client_id: "long", subject_id: "s", type_id: "lana.note", occurred_at: "2026-12-09T10:00:00.000Z", ended_at: null, payload: {}, note: "n".repeat(1500) });
