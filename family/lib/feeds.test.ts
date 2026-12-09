@@ -67,3 +67,10 @@ test("a day of bottles each followed by the breast is not judged as bottle-only"
   assert.equal(ml(t)?.verdict, "short", "bottles alone: 240 ml is little");
   assert.deepEqual([ml({ ...t, breast_entries: 8 })?.verdict, ml({ ...t, breast_entries: 8 })?.typical], ["ok", ""], "with breastfeeds, no usual amount");
 });
+
+test("two entries at the same instant: the lower id begins the feed, whatever order they come in", () => {
+  const a = { id: "0a", ...breast(at("08:00"), null) };
+  const b = { id: "0b", ...bottle(at("08:00")) };
+  assert.deepEqual([...feedStarts([b, a])], [a]);
+  assert.deepEqual([...feedStarts([a, b])], [a]);
+});

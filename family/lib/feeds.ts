@@ -44,7 +44,10 @@ export function feedStarts<T extends FeedLike>(feeds: readonly T[]): Set<T> {
   // An entry with no time to go by is a feed of its own.
   const out = new Set<T>(feeds.filter((e) => !timed(e)));
   let end = -Infinity;
-  for (const e of feeds.filter(timed).sort((a, b) => Date.parse(a.occurred_at!) - Date.parse(b.occurred_at!))) {
+  // Two entries at the same instant go by id, as the database orders them (migration 7110), so
+  // both name the same one as the feed's first.
+  const id = (e: T) => String((e as { id?: unknown }).id ?? "");
+  for (const e of feeds.filter(timed).sort((a, b) => Date.parse(a.occurred_at!) - Date.parse(b.occurred_at!) || (id(a) < id(b) ? -1 : id(a) > id(b) ? 1 : 0))) {
     const start = Date.parse(e.occurred_at!);
     if (start > end + SAME_FEED_MIN * 60_000) out.add(e);
     end = Math.max(end, feedEnd(e));
