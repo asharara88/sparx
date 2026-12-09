@@ -48,7 +48,7 @@ import type { SwitchRow } from "@/components/ChildSwitch";
 import { defaultMilk } from "@/lib/milk-take";
 import { dayFacts, dayOffer, dayPlan, readDay } from "@/lib/day";
 import { homeSummary } from "@/lib/server/child";
-import { headsUpFor, headsUpOn, whenWords } from "@/lib/stretch-heads-up";
+import { catchLine, headsUpFor, headsUpOn, stretchEnded, stretchStarted, usualLength, whenWords } from "@/lib/stretch-heads-up";
 
 export const dynamic = "force-dynamic";
 
@@ -218,7 +218,11 @@ export default async function HomePage() {
   const effortMonths = summary && summary.ok && !me.preview && isFirst ? effortMonth(summary.subject.birth_date, today) : null;
   // What to Expect, step 1: a tough stretch of the weeks calendar begins in the next few days.
   // A parent's, the same words as the morning push; it reads nothing new: the age already here.
-  const stretch = parent && headsUpOn(process.env, !!me.platform) ? headsUpFor(age) : null;
+  const expectOn = parent && headsUpOn(process.env, !!me.platform);
+  const stretch = expectOn ? headsUpFor(age) : null;
+  // Step 2: the first day of a stretch, and the day after its last (Home only, never a push).
+  const began = expectOn ? stretchStarted(age) : null;
+  const ended = expectOn ? stretchEnded(age) : null;
   // The question, on her own Home, until she answers it: only where there is another parent to
   // tell, in the daytime, and only once a real night of hers would give a line to show her.
   // Her answer comes back null again when a new parent joins: a yes was to the names she saw.
@@ -328,7 +332,7 @@ export default async function HomePage() {
   // queue is shown and counted, the other is neither (Home A, 6 December). A red tip leads, a
   // yellow one waits behind the due line.
   const gapSaid = feedIsDue && !!tip?.gap;
-  const known = [vaccine?.overdue, !!tip, mamaAway && !!milkOk && plan.milkNotices, feedIsDue, checks > 0, !!offer, vaccine && !vaccine.overdue, fridgeLow, sitter, !!keep, !!morning, !!ask, effortMonths != null, !!otherLine, !!stretch].filter(Boolean).length - (gapSaid ? 1 : 0);
+  const known = [vaccine?.overdue, !!tip, mamaAway && !!milkOk && plan.milkNotices, feedIsDue, checks > 0, !!offer, vaccine && !vaccine.overdue, fridgeLow, sitter, !!keep, !!morning, !!ask, effortMonths != null, !!otherLine, !!stretch, !!ended, !!began].filter(Boolean).length - (gapSaid ? 1 : 0);
 
   // The Now slot's candidates, in rule 3's order. The slot shows the first that renders
   // anything (.now-queue); "More" beside it lists them all in a sheet (NowMore).
@@ -390,6 +394,32 @@ export default async function HomePage() {
           <span className="min-w-0 flex-1">
             <span className="block truncate font-semibold">{stretch.band.title}</span>
             <span className="muted block text-sm">Begins {whenWords(stretch.inDays)}</span>
+          </span>
+          <Icon name="forward" size={18} />
+        </Link>
+      </div>
+    ) : null,
+    // Got through it, then the one that began: the same morning when one follows the other.
+    ended ? (
+      <div key="stretch-ended">
+        <Link prefetch={false} href={`/baby/weeks?stretch=${ended.fromWeek}`} className="notice flex items-center gap-2 no-underline">
+          <Icon name="star" size={20} />
+          <span className="min-w-0 flex-1">
+            <span className="block truncate font-semibold">{ended.title}</span>
+            <span className="muted block text-sm">Behind you now · see those weeks</span>
+          </span>
+          <Icon name="forward" size={18} />
+        </Link>
+      </div>
+    ) : null,
+    began ? (
+      <div key="stretch-began">
+        <Link prefetch={false} href={`/baby/weeks?stretch=${began.fromWeek}`} className="notice flex items-center gap-2 no-underline">
+          <Icon name="calendar" size={20} />
+          <span className="min-w-0 flex-1">
+            <span className="block truncate font-semibold">{began.title}</span>
+            <span className="muted block text-sm">Week {began.fromWeek} began today · {usualLength(began)}</span>
+            {catchLine(began) && <span className="muted block text-sm">{catchLine(began)}</span>}
           </span>
           <Icon name="forward" size={18} />
         </Link>

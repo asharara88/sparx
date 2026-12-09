@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { firstSentence, headsUpFor, headsUpNotice, headsUpOn, whenWords } from "./stretch-heads-up.ts";
+import { catchLine, FIRSTS_TO_CATCH, firstSentence, headsUpFor, headsUpNotice, headsUpOn, stretchDates, stretchEnded, stretchEndedThisWeek, stretchStarted, usualLength, whenWords } from "./stretch-heads-up.ts";
 import { BANDS } from "./leaps.ts";
 
 test("off unless switched on; the first home first, then all", () => {
@@ -48,4 +48,48 @@ test("the words are the calendar's", () => {
   assert.equal(n.title, "Lana, in 4 days: The 4-month sleep change");
   assert.ok(n.body.startsWith(firstSentence(h.band.expect)) && n.body.includes(h.band.tip));
   assert.equal(n.url, "/baby/weeks?stretch=16");
+});
+
+test("step 2: a stretch is marked on its first day and the day after its last", () => {
+  // The 4-month sleep change runs weeks 16 to 20: days 112 to 146.
+  assert.equal(stretchStarted(111), null);
+  assert.equal(stretchStarted(112)?.title, "The 4-month sleep change");
+  assert.equal(stretchStarted(113), null);
+  assert.equal(stretchEnded(146), null);
+  assert.equal(stretchEnded(147)?.title, "The 4-month sleep change");
+  assert.equal(stretchStarted(147)?.fromWeek, 21, "the next begins the same day");
+  assert.equal(stretchEnded(148), null);
+  assert.equal(stretchStarted(0), null, "the first week begins at birth: nothing to mark");
+  assert.equal(stretchStarted(null), null);
+  assert.equal(stretchEnded(null), null);
+});
+
+test("step 2: quiet stretches get moments 2 and 4 too, every one of the twenty ends once", () => {
+  const quiet = BANDS.find((b) => !b.tough && b.fromWeek > 0)!;
+  assert.equal(stretchStarted(quiet.fromWeek * 7)?.title, quiet.title);
+  const ends = Array.from({ length: 1200 }, (_, d) => stretchEnded(d)).filter(Boolean);
+  assert.equal(ends.length, BANDS.length);
+  const starts = Array.from({ length: 1200 }, (_, d) => stretchStarted(d)).filter(Boolean);
+  assert.equal(starts.length, BANDS.length - 1);
+});
+
+test("step 2: the Sunday card's stretch is the one that ended in the last seven days", () => {
+  assert.equal(stretchEndedThisWeek(146), null, "weeks 13 to 15 ended on day 112, over a month before");
+  assert.equal(stretchEndedThisWeek(147)?.fromWeek, 16);
+  assert.equal(stretchEndedThisWeek(153)?.fromWeek, 16);
+  assert.equal(stretchEndedThisWeek(154)?.fromWeek === 16, false);
+});
+
+test("step 2: how long it runs, the likely first, and the dates", () => {
+  const sleep = BANDS.find((b) => b.fromWeek === 16)!;
+  assert.equal(usualLength(sleep), "usually 5 weeks");
+  assert.equal(catchLine(sleep), null);
+  assert.equal(catchLine(BANDS.find((b) => b.fromWeek === 26)!), "Sitting may come: catch it with a photo.");
+  assert.equal(catchLine(BANDS.find((b) => b.fromWeek === 49)!), "First steps and words may come: catch them with a photo.");
+  // Each likely first is named in its own stretch's words.
+  for (const [w, what] of Object.entries(FIRSTS_TO_CATCH)) {
+    const b = BANDS.find((x) => x.fromWeek === Number(w))!;
+    for (const word of what.toLowerCase().split(" and ")) assert.ok(b.expect.toLowerCase().includes(word.replace(/s$/, "")), `${word} in week ${w}`);
+  }
+  assert.deepEqual(stretchDates("2026-01-01", sleep), { from: "2026-04-23", to: "2026-05-28" });
 });

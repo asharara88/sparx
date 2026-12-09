@@ -1145,6 +1145,12 @@ of `lib/leaps.ts`, written per stretch (2 to 26 weeks long), not per week. Top t
 4. **All the stretches**, one fold: the twenty by name with their weeks, hers marked "now";
    tapping one opens its card.
 
+With What to Expect on (`STRETCH_HEADS_UP`, 9 December), a stretch behind her adds one card
+under its own: **In those weeks**, the firsts logged then (a row each, with the photo when
+there is one) and up to six of the family's other photos from those weeks. Nothing logged
+then, no card. Home's notices lead here: "Behind you now" the day after a stretch's last, and
+"Week 16 began today" on its first.
+
 What left the screen: "Mia is in week 24" under the title (the card says it), the Coming up
 list, and the "Later" and "Earlier weeks" folds, which held titles only: until now four
 stretches could be read (hers and the next three) and sixteen could not. As an admin with a
