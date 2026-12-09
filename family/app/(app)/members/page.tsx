@@ -81,6 +81,8 @@ export default async function MembersPage({ searchParams }: { searchParams: Prom
       <nav aria-label="Home settings" className="card flex flex-col p-0">
         {(
           [
+            // Parents add a child, put one away and bring one back (migration 7099); nobody else sees the row.
+            ...(me.role.id === "admin" && !me.preview ? [{ href: "/members/children", icon: "baby", label: "Add a child" }] as const : []),
             { href: "/members/home", icon: "house", label: "Home settings" },
             { href: "/members/roles", icon: "lock", label: "Roles and permissions" },
             { href: "/members/photos", icon: "camera", label: "Photos" },

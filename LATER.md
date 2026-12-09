@@ -91,3 +91,20 @@ Not built. Each line is a candidate for the step named, or for a decision.
   from pumped milk today); freezer stock is not tracked.
 - Export pages print through the phone's Share → Print → Save as PDF; there is no server-side
   PDF, so the layout is the browser's.
+
+## More than one child (not in the first version, December 2026)
+Parents add up to 4 children under Members, "Add a child" (`family/docs/DESIGN.md`, "More than
+one child"). Left for later:
+- A "both" tap (log a feed or a diaper for twins at once). Both children side by side.
+- A "feed due" or "still asleep" alert for the child not on screen.
+- Story, nap push, week title and birthday push per child; a child in push links.
+- Moving a vaccine or medicine record to the other child (today: delete and record again).
+- Pumping counted for the home (a pump is kept under the child on screen); round-number marks
+  and the parent's night line across children.
+- A toddler's day that stores no milk cannot be saved at all (naps, nights, anything) while a
+  sibling's bottles are in stock: `subject_day_save`'s milk_in_stock check reads the home's
+  bottles. Fix (own PR): refuse only when stores_milk is false, a bottle is in stock and no
+  other active child's day stores milk; a one-child home answers as before.
+- Reordering the children; several children at sign-up; a carer for one child only.
+- Memories, skills and entry types per child in the helper beyond naming the right child.
+- Offline copies of Home and the child's page kept per child.

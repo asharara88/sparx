@@ -132,7 +132,9 @@ household*); nothing in the code is tied to these people.
   there too. No model call, nothing off the daily allowance, and it works offline (the entry
   waits on the phone). The reader is strict: a word it does not know, two things at once, or
   a running sleep in the way, and the message goes to the helper as before. English only;
-  other languages go to the helper. One child per home; with more, the helper asks whose.
+  other languages go to the helper. With two or more children a log that names a child is
+  saved for that child, and one that names nobody asks "Whose?" with the names as buttons
+  (still no model call).
 - **Morning brief / evening digest** on the home screen: written once per member per day the
   first time the screen is opened (from 06:00, and from 17:00 for "today, in short"), then kept.
 - **Night** button on Ask: a dark screen for 3 am.
@@ -495,6 +497,11 @@ request's own origin), so attaching the domain is configuration only:
    links the account. (Or add them to `household.json` and run `npm run setup:household --
    household.json --accounts` again.)
 3. For staff, set *Work days* on their member page. For anyone, set *Presence*.
+
+**Another child** (a parent only): Members → **Add a child**. Name, birth date, girl or boy;
+up to 4 children. With two or more, a tap on a child's row puts that child away after the name
+is typed (the log is kept; "Bring back" under "Put away:"), and the child's name at the top of
+Home switches between them (`docs/DESIGN.md`, "More than one child").
 
 New role: Members → Roles and permissions → *Add a role*, then tick what it may do.
 New kind of Lana entry (solids, teething…): insert a row in `care_entry_types` with its

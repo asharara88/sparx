@@ -42,9 +42,11 @@ the log cannot. Nothing from before a family joined is called missing.**
 | New health text | None until a paediatrician has read it. Until then lines that are wrong for a toddler are only taken away. **Open: Mido names the reader.** The first new text is written and waits behind a switch that is off: the food guide and the meal ideas for 6 to 12 months (4 December; `MEAL_IDEAS`, parents first at Mido's choice). `HEALTH_CLAIMS.md` is the register the reader is given: every line, its source, and who has read it (nobody yet). |
 | The helper's daily limit | Stays 40 a home and 20 a member; everyday lines (a meal, a cup, the potty) become free on the phone. |
 
-Not doing for now: siblings in one home, a vaccine schedule per country, milestone checklists, a
+Not doing for now: a vaccine schedule per country, milestone checklists, a
 behaviour tracker, vitamin or tooth-brushing ticks, translating every screen (only the simple
 screen and the helper's voice), achievements for families that do not pump.
+Siblings in one home are done (December, up to 4 children; parents add them under Members,
+"Add a child"; `docs/DESIGN.md`, "More than one child").
 
 ## Steps
 

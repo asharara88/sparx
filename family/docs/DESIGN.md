@@ -1619,6 +1619,24 @@ fails a screen that takes the first child by position.
   child not on screen, or a mixed-age home's other child go to the helper.
 - **Stays with the first child in this version**: the story, the pushes, the night ask and the
   morning line, effort and round numbers.
+- **Adding a child** (parents only; `/members/children`, `components/ChildrenForm.tsx`). The
+  one new thing a one-child home shows: an "Add a child" row on Members for parents, first in
+  the settings list, beside "Add someone". Carers see no row and are sent away from the address.
+  The screen: the children in order, each "Girl · 6 months"; with two or more each row is a tap
+  ("Put away" on the right) that opens one red-edged card, "Put Adam away", where the button
+  waits until the name is typed (any case); the add form (name, born, girl or boy) under it, gone
+  at four children with one line saying why; and "Put away:" rows, each "Bring back". Every
+  refusal is one plain sentence, the database's own words (`lib/children-form.ts`). After each
+  change the page is drawn again, so the switch appears on Home or goes.
+
+  Measured 9 December, production build in screenshot mode, Lana's demo home, as Mido and Dana:
+
+  | Screen | Blocks | Taps | Numbers | Words | Screens tall | Phone checks |
+  |---|---|---|---|---|---|---|
+  | `/members`, main | 4 | 10 | 1 | 55 | 1 | none failing |
+  | `/members`, with the row | 4 | 11 | 1 | 58 | 1 | none failing (390 and 320 px) |
+  | `/members/children`, one child | 3 | 4 | 1 | 17 | 1 | none failing (390 and 320 px) |
+  | `/members/children`, four children | 3 | 5 | 5 | 37 | 1 | none failing (390 and 320 px) |
 
 ### The landing page (`/welcome`)
 
