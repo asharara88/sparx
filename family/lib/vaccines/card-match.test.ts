@@ -45,8 +45,19 @@ test("no line comes ticked, and none can be ticked without a person's step unles
   const empty = all().find((l) => l.state === "empty_date")!;
   assert.equal(canTick(empty, { typedDate: "2025-03-14" }), true, "an empty date after one is typed");
   const which = all().find((l) => l.state === "which_dose")!;
-  assert.equal(canTick(which, { picked: which.options[0] }), true, "which dose after one is picked");
-  assert.equal(canTick(which, { picked: "mmr_1" }), false, "but not a line it was not offered");
+  const pick = which.options[0];
+  const dated: ProposalLine = { ...which, given_on: "2025-01-01", flags: [] };
+  assert.equal(canTick(dated, { picked: pick }), true, "which dose, with a clear date, after one is picked");
+  assert.equal(canTick(dated, { picked: "mmr_1" }), false, "but not a line it was not offered");
+  const undated: ProposalLine = { ...which, given_on: null, flags: ["unreadable"] };
+  assert.equal(canTick(undated, { picked: pick }), false, "which dose with no date: picking is not enough");
+  assert.equal(canTick(undated, { picked: pick, typedDate: "2025-01-01" }), true, "once a date is typed too");
+  const doubtful: ProposalLine = { ...which, given_on: "2025-01-02", flags: ["swapped"] };
+  assert.equal(canTick(doubtful, { picked: pick }), false, "which dose with a flagged date: picking is not enough");
+  assert.equal(canTick(doubtful, { picked: pick, opened: true }), true, "once its date box was opened too");
+  const fromCards = all().filter((l) => l.state === "which_dose" && !l.given_on);
+  assert.ok(fromCards.length > 0, "a fixture card has an undated which-dose row");
+  for (const l of fromCards) assert.equal(canTick(l, { picked: l.options[0] }), false, `${l.as_written}: needs a date as well`);
   for (const l of all().filter((x) => ["already", "conflict", "not_listed"].includes(x.state))) {
     assert.equal(canTick(l, { opened: true, typedDate: "2025-01-01", picked: "hexa_1" }), false, `${l.state} never`);
   }

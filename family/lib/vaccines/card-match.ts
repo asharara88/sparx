@@ -365,7 +365,8 @@ export function matchCard(reading: CardReading, ctx: MatchContext): ProposalLine
 
 /**
  * May this line be ticked now? Clear lines may; amber ones once their date box was opened; an
- * empty date once one is typed; "which dose" once one is picked; nothing in the book or off it.
+ * empty date once one is typed; "which dose" once one is picked and its date has had the same step
+ * (typed when empty, opened when flagged); nothing in the book or off it.
  */
 export function canTick(line: ProposalLine, done: { opened?: boolean; typedDate?: string | null; picked?: string | null } = {}): boolean {
   switch (line.state) {
@@ -376,7 +377,10 @@ export function canTick(line: ProposalLine, done: { opened?: boolean; typedDate?
     case "empty_date":
       return !!done.typedDate;
     case "which_dose":
-      return !!done.picked && line.options.includes(done.picked);
+      // The dose picked, and the date's own step too: typed when the card gave none, looked at when flagged.
+      if (!done.picked || !line.options.includes(done.picked)) return false;
+      if (!line.given_on) return !!done.typedDate;
+      return line.flags.length === 0 || !!done.opened;
     default:
       return false;
   }
