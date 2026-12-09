@@ -7,7 +7,7 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { allergenReacted, CLEAN_AFTER_DAYS, CLEAN_AFTER_HOURS, cleanMeal, foodKey, foodLog, foodMatches, foodOf, mealTitle, mealWord, reactionAfter, reactionFor, reactionLine, reactionOf, reactionWord, type LogMeal } from "./log.ts";
+import { allergenReacted, CLEAN_AFTER_DAYS, CLEAN_AFTER_HOURS, cleanMeal, foodKey, foodLog, foodMatches, foodOf, mealTitle, mealWord, reactionAfter, reactionFor, reactionLine, reactionOf, reactionWord, refusedMeal, tummyOf, type LogMeal } from "./log.ts";
 import { prefill } from "./plan.ts";
 import { addDays, fromLocalInput } from "../time.ts";
 
@@ -69,8 +69,8 @@ test("counts, first and last: each food and each allergen once, newest first, as
   assert.equal(l.meals, 9);
   assert.equal(l.complete, true);
   assert.deepEqual(l.foods.map((f) => f.food), ["CARROT", "Toast", "Omelette", "Broccoli", "Scrambled egg"], "newest first; a meal with no food is no food");
-  assert.deepEqual(l.foods[0], { key: "carrot", food: "CARROT", times: 3, cleanTimes: 2, firstAt: carrot1.occurred_at, lastAt: carrot3.occurred_at, lastAmount: null, allergen: null, allergens: [], reacted: false });
-  assert.deepEqual(l.foods[3], { key: "broccoli", food: "Broccoli", times: 1, cleanTimes: 1, firstAt: broccoli.occurred_at, lastAt: broccoli.occurred_at, lastAmount: "A taste", allergen: null, allergens: [], reacted: false });
+  assert.deepEqual(l.foods[0], { key: "carrot", food: "CARROT", times: 3, cleanTimes: 2, firstAt: carrot1.occurred_at, lastAt: carrot3.occurred_at, lastAmount: null, allergen: null, allergens: [], reacted: false, refused: 0, lastRefused: false, tummy: [] });
+  assert.deepEqual(l.foods[3], { key: "broccoli", food: "Broccoli", times: 1, cleanTimes: 1, firstAt: broccoli.occurred_at, lastAt: broccoli.occurred_at, lastAmount: "A taste", allergen: null, allergens: [], reacted: false, refused: 0, lastRefused: false, tummy: [] });
   assert.equal(l.foods[1].allergen, null, "Toast was last logged with no allergen: as last logged, not as once logged");
   assert.equal(l.foods[2].allergen, "Egg", "spelt as the Meal entry spells it");
 
@@ -332,4 +332,26 @@ test("the meal box offers a food she has had for what is being typed", () => {
   assert.deepEqual(foodMatches("z", known), [], "one letter offers nothing");
   assert.deepEqual(foodMatches("carrot", known), [], "a food she has had, typed whole, offers nothing");
   assert.deepEqual(foodMatches("banana", known), [], "a food she has never had offers nothing");
+});
+
+test("how it went and her tummy after (migration 7140): facts on her foods, and a refusal holds nothing back", () => {
+  const egg1 = meal(4, "08:00", { food: "Scrambled egg", allergen: "Egg", went: "Refused" });
+  const egg2 = meal(3, "08:00", { food: "scrambled egg", allergen: "Egg", went: "Ate some", tummy: "Gas" });
+  const egg3 = meal(2, "08:00", { food: "Scrambled egg", allergen: "Egg", went: "Refused", tummy: "Gas" });
+  const peas = meal(1, "08:00", { food: "Peas", went: "Ate it", tummy: "Tummy ache" });
+  const l = log([egg1, egg2, egg3, peas]);
+  const egg = l.foods.find((f) => f.key === "scrambled egg")!;
+  assert.equal(egg.refused, 2, "refused twice");
+  assert.equal(egg.lastRefused, true, "and the newest was refused");
+  assert.deepEqual(egg.tummy, [{ word: "Gas", times: 2 }], "gas after it twice");
+  assert.equal(egg.cleanTimes, 1, "only the meal she ate counts as eaten with no reaction");
+  assert.equal(l.allergens.find((a) => a.allergen === "Egg")!.cleanTimes, 1, "and for the allergen, the same");
+  assert.equal(l.reactions.length, 0, "neither a refusal nor a tummy answer is a reaction");
+  const p = l.foods.find((f) => f.key === "peas")!;
+  assert.equal(p.refused, 0);
+  assert.equal(p.lastRefused, false);
+  assert.deepEqual(p.tummy, [{ word: "Tummy ache", times: 1 }]);
+  assert.equal(refusedMeal(meal(0, "08:00", { went: "refused" })), true);
+  assert.equal(refusedMeal(meal(0, "08:00", {})), false, "a meal saved before 7140 says nothing of how it went");
+  for (const none of ["None", "none", "", undefined]) assert.equal(tummyOf(meal(0, "08:00", { tummy: none })), "", `tummy ${String(none)}`);
 });

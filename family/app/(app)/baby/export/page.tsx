@@ -10,6 +10,7 @@ import { PrintButton } from "@/components/PrintButton";
 import { PageHeader } from "@/components/PageHeader";
 import { meOnce } from "@/lib/server/me";
 import { homeSummary } from "@/lib/server/child";
+import { mealTitle, reactionOf, refusedMeal, tummyOf } from "@/lib/food/log";
 
 export const dynamic = "force-dynamic";
 
@@ -17,7 +18,9 @@ export const dynamic = "force-dynamic";
  * The child's log for the paediatrician: a printable page (Share → Print → Save as PDF on
  * the phone). Daily totals for the range, growth, firsts, and the day-by-day entries
  * when the range is two weeks or less. Averages count only the days each kind was logged
- * (lib/norms, X8); from 12 months a kind the family does not log is left out (R8).
+ * (lib/norms, X8); from 12 months a kind the family does not log is left out (R8). Meals: only
+ * those in the range she refused, or with a reaction or a tummy answer (migration 7140), one line
+ * each, oldest first, as facts; none of them is read as more than what was logged.
  */
 export default async function LanaExportPage({ searchParams }: { searchParams: Promise<{ from?: string; to?: string }> }) {
   const supabase = await createClient();
@@ -42,6 +45,15 @@ export default async function LanaExportPage({ searchParams }: { searchParams: P
     days <= 14 ? supabase.rpc("care_entries_list", { p_subject_id: s.id, p_from: dayRange(from, tz).from, p_to: dayRange(to, tz).to }) : Promise.resolve({ data: null }),
     supabase.rpc("vaccines_list", { p_subject_id: s.id }),
   ]);
+  // The range's meals (three months is a few hundred), kept to those worth a doctor's line: refused, or a reaction, or a tummy
+  // answer. Read whole and sorted here: a filter on the answers would need `or`, which screenshot mode's client does not have.
+  const { data: mealData } = await supabase.from("care_entries").select("id, occurred_at, payload")
+    .eq("subject_id", s.id).eq("type_id", "lana.meal").is("deleted_at", null)
+    .gte("occurred_at", dayRange(from, tz).from).lt("occurred_at", dayRange(to, tz).to)
+    .order("occurred_at", { ascending: true }).limit(1000);
+  const mealLines = ((mealData ?? []) as Pick<EntryRow, "id" | "occurred_at" | "payload">[])
+    .map((m) => ({ id: m.id, at: m.occurred_at, words: [mealTitle(m), refusedMeal(m) ? "refused" : null, reactionOf(m) ? `reaction: ${reactionOf(m).toLowerCase()}` : null, tummyOf(m) ? `tummy: ${tummyOf(m).toLowerCase()}` : null].filter(Boolean).join(" · ") }))
+    .filter((m) => m.words.includes(" · "));
   const vax = vaxData as VaccinesData | RpcError | null;
   const vaccines = vax?.ok ? vax.items.filter((v) => v.status !== "upcoming") : [];
   const stats = statsData as DailyStats | RpcError;
@@ -89,7 +101,7 @@ export default async function LanaExportPage({ searchParams }: { searchParams: P
           ))}
         </nav>
         <p className="muted px-1">
-          The printout has {s.name}&apos;s averages per day, growth, vaccines, every day and every entry for these {days} days, ready for the clinic.
+          The printout has {s.name}&apos;s averages per day, growth, meals that did not go well, vaccines, every day and every entry for these {days} days, ready for the clinic.
         </p>
       </div>
 
@@ -143,6 +155,16 @@ export default async function LanaExportPage({ searchParams }: { searchParams: P
           <>
             <h2 className="mt-4 text-lg font-bold">Firsts</h2>
             <ul className="mt-1 text-sm">{firsts.map((f, i) => <li key={i}>{f.day} · {f.m}</li>)}</ul>
+          </>
+        )}
+
+        {mealLines.length > 0 && (
+          <>
+            <h2 className="mt-4 text-lg font-bold">Meals</h2>
+            <p className="muted text-sm">Only the meals {s.name} refused, or with a reaction or a tummy answer.</p>
+            <ul className="mt-1 text-sm">
+              {mealLines.map((m) => <li key={m.id}>{fmtDate(m.at, tz, { weekday: "short", day: "numeric", month: "short" })} {fmtTime(m.at, tz)} · {m.words}</li>)}
+            </ul>
           </>
         )}
 

@@ -8,7 +8,7 @@ import { Icon } from "./Icon";
 /** A reaction on record: the words ("Rash after egg"), the day under them, and the meal it opens. */
 export type FoodsReaction = { id: string; words: string; when: string };
 /** One row of Allergens or Foods: the name, how often it was logged, the pill it wears (or none) and the day it was last logged. */
-export type FoodsRow = { key: string; name: string; times: number; pill: string | null; last: string };
+export type FoodsRow = { key: string; name: string; times: number; pill: string | null; last: string; /** Foods only (migration 7140): meals she refused, and her tummy after ("gas twice"). */ refused?: number; tummy?: string[] };
 
 /** The Allergens rows that show before the fold, and the Foods rows. */
 const ALLERGEN_ROWS = 4;
@@ -24,6 +24,8 @@ const COUNT_INSIDE = { a: false, f: false };
 
 /** How often, in the words of the log: "once", "3 times". */
 const timesWords = (n: number) => (n === 1 ? "once" : `${n} times`);
+/** The same inside an opened row, where it reads as a sentence: "refused twice". */
+const oftenWords = (n: number) => (n === 2 ? "twice" : timesWords(n));
 
 /**
  * "{Name}'s foods", the lists (DESIGN.md, "Feeding"): what her meal log holds, as facts.
@@ -91,7 +93,11 @@ export function FoodsList({ reactions, allergens, foods, merge = null }: { react
           </span>
           {!COUNT_INSIDE[list] && <span className="muted shrink-0 whitespace-nowrap text-sm font-semibold tabular-nums">{timesWords(r.times)}</span>}
         </button>
-        {shown && <p className="muted pb-3 text-sm">{COUNT_INSIDE[list] ? `${timesWords(r.times)} · last ${r.last}` : `last ${r.last}`}</p>}
+        {shown && (
+          <p className="muted pb-3 text-sm">
+            {[COUNT_INSIDE[list] ? timesWords(r.times) : null, r.refused ? `refused ${oftenWords(r.refused)}` : null, ...(r.tummy ?? []), `last ${r.last}`].filter(Boolean).join(" · ")}
+          </p>
+        )}
         {shown && list === "f" && merge && foods.length > 1 && sameAs(r)}
       </div>
     );

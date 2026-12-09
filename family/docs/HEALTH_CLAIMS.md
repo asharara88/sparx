@@ -95,6 +95,11 @@ An allergen stands in one of three places, and each rule names the one it means.
    allergen under "Logged, too soon to say:" until a meal under another name is clean. For the
    rules below that allergen is not in her log: the first meal under a name that counts is a
    first taste, on its own day (rule 6). **Ours** (Mido's rule of 4 December).
+   A meal saved with "How it went: Refused" (migration 7140) is never clean: it stays in her
+   log and on her foods ("refused twice"), and no allergen saved on it counts as tried, since
+   she may not have eaten any. It holds nothing back either: it is no reaction, and the food
+   can be planned again. **Ours** (9 December, following Mido's "a refusal never blocks
+   anything").
 2. **Where a reaction is read from** (P9, P10). Only from a meal's "Any reaction" answer:
    None, Rash, Vomiting, Swelling or Other. A reaction is always saved on a Meal entry, and
    the entry always asks what was eaten. So a reaction logged alone carries whatever was typed
@@ -103,6 +108,9 @@ An allergen stands in one of three places, and each rule names the one it means.
    are not meals, so they never count milk as tried. The health card's Allergies line is read
    too: any words but "None", "None known", "N/A" and the like hold every idea with a new
    allergen, as a reaction does (rule 4). **Ours.**
+   "Tummy after" (migration 7140: Gas, Tummy ache, Constipation, Loose stool) is not read as a
+   reaction: it is shown on her foods and on the doctor's printout, and holds nothing back.
+   Whether it should, as a rash does, is open for Mido and the paediatrician.
 3. **The meals a reaction counts against** (P10). A reaction counts against the meal it was
    saved on, and against every earlier meal that had not settled when it came. A first egg at
    08:00 and a rash saved at 10:30, logged alone (rule 2) or on "Banana", is a reaction on

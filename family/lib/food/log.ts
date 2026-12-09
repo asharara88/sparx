@@ -32,6 +32,12 @@ export interface LoggedFood {
   allergens: string[];
   /** A reaction after this food is on record, ever: whatever was logged since. */
   reacted: boolean;
+  /** How many of its meals she refused ("How it went", migration 7140). A refusal holds nothing back. */
+  refused: number;
+  /** Its newest meal was refused. */
+  lastRefused: boolean;
+  /** Her tummy after its meals, each answer once with how often, in the order first logged ("Gas" twice). Not a reaction. */
+  tummy: { word: string; times: number }[];
 }
 
 export interface LoggedAllergen {
@@ -164,11 +170,27 @@ function cleanBefore(today: string, tz: string, now: number): number {
   return Math.min(Date.parse(dayRange(addDays(today, 1 - CLEAN_AFTER_DAYS), tz).from), now - CLEAN_AFTER_HOURS * 3_600_000 + 1);
 }
 
+/** "How it went" (migration 7140): the answer that says she would not eat it. */
+export const REFUSED = "Refused";
+
 /**
- * Nothing of it was eaten: logged, and proof of nothing. (`eaten` is the "How much was eaten"
- * answer a toddler's meal gains with step 2's second half, docs/ages-step2; no meal has it yet.)
+ * Nothing of it was eaten: logged, and proof of nothing. A meal she refused ("How it went",
+ * migration 7140), or one whose `eaten` says None (the "How much was eaten" answer a toddler's
+ * meal gains with step 2's second half, docs/ages-step2; no meal has it yet). Never a reaction:
+ * a refusal holds nothing back.
  */
-const untouched = (meal: MealRow) => text(meal.payload.eaten).toLowerCase() === "none";
+const untouched = (meal: MealRow) => text(meal.payload.eaten).toLowerCase() === "none" || refusedMeal(meal);
+
+/** She refused this meal ("How it went": Refused). */
+export function refusedMeal(meal: MealRow): boolean {
+  return text(meal.payload.went).toLowerCase() === REFUSED.toLowerCase();
+}
+
+/** Her tummy after the meal ("Tummy after", migration 7140): "Gas", "Tummy ache"…; "" for None or no answer. Not a reaction. */
+export function tummyOf(meal: MealRow): string {
+  const t = text(meal.payload.tummy);
+  return isNone(t) ? "" : t;
+}
 
 function isClean(meal: MealRow, before: number): boolean {
   return !reactionOf(meal) && !untouched(meal) && Date.parse(meal.occurred_at) < before;
@@ -185,7 +207,7 @@ export function cleanMeal(meal: MealRow, today: string, tz: string, now: number)
 }
 
 /** One meal, read once: its time as a number, its food and key, what it says. */
-type Read = { id: string; at: string; t: number; food: string; key: string; allergen: string | null; amount: string | null; reaction: string; clean: boolean };
+type Read = { id: string; at: string; t: number; food: string; key: string; allergen: string | null; amount: string | null; reaction: string; clean: boolean; refused: boolean; tummy: string };
 
 /** The allergen as the Meal entry spells it ("egg" reads "Egg"); null for none. One it does not list is kept as logged. */
 function allergenReader(options: string[]): (v: unknown) => string | null {
@@ -227,7 +249,7 @@ export function foodLog(meals: LogMeal[], reactionRows: LogMeal[], allergenOptio
       const t = Date.parse(m.occurred_at);
       const food = foodOf(m);
       // A time that cannot be read sorts as the oldest: a reaction is never dropped for it.
-      out.push({ id: m.id, at: m.occurred_at, t: Number.isFinite(t) ? t : 0, food, key: foodKey(food), allergen: allergenOf(m.payload.allergen), amount: text(m.payload.amount) || null, reaction: reactionOf(m), clean: isClean(m, before) });
+      out.push({ id: m.id, at: m.occurred_at, t: Number.isFinite(t) ? t : 0, food, key: foodKey(food), allergen: allergenOf(m.payload.allergen), amount: text(m.payload.amount) || null, reaction: reactionOf(m), clean: isClean(m, before), refused: refusedMeal(m), tummy: tummyOf(m) });
     }
     return out;
   };
@@ -240,8 +262,11 @@ export function foodLog(meals: LogMeal[], reactionRows: LogMeal[], allergenOptio
   const lastClean = new Map<string, number>();
   for (const m of counted) {
     if (m.key) {
-      const f = foods.get(m.key) ?? { key: m.key, food: m.food, times: 0, cleanTimes: 0, firstAt: m.at, lastAt: m.at, lastAmount: null, allergen: null, allergens: [], reacted: false, t: m.t };
-      foods.set(m.key, { ...f, food: m.food, times: f.times + 1, cleanTimes: f.cleanTimes + (m.clean ? 1 : 0), lastAt: m.at, lastAmount: m.amount, allergen: m.allergen, allergens: withAllergen(f.allergens, m.allergen), reacted: f.reacted || !!m.reaction, t: m.t });
+      const f = foods.get(m.key) ?? { key: m.key, food: m.food, times: 0, cleanTimes: 0, firstAt: m.at, lastAt: m.at, lastAmount: null, allergen: null, allergens: [], reacted: false, refused: 0, lastRefused: false, tummy: [], t: m.t };
+      const tummy = !m.tummy ? f.tummy : f.tummy.some((x) => x.word.toLowerCase() === m.tummy.toLowerCase())
+        ? f.tummy.map((x) => (x.word.toLowerCase() === m.tummy.toLowerCase() ? { ...x, times: x.times + 1 } : x))
+        : [...f.tummy, { word: m.tummy, times: 1 }];
+      foods.set(m.key, { ...f, food: m.food, times: f.times + 1, refused: f.refused + (m.refused ? 1 : 0), lastRefused: m.refused, tummy, cleanTimes: f.cleanTimes + (m.clean ? 1 : 0), lastAt: m.at, lastAmount: m.amount, allergen: m.allergen, allergens: withAllergen(f.allergens, m.allergen), reacted: f.reacted || !!m.reaction, t: m.t });
       if (m.clean) lastClean.set(m.key, m.t);
     }
     if (m.allergen) {

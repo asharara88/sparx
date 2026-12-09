@@ -14,14 +14,14 @@ export function lastedMin(e: Pick<EntryRow, "occurred_at" | "ended_at">): number
 }
 
 /**
- * A meal's second line on the Meals screen: how much, "first time", the allergen, then
- * whatever else it holds ("A few spoons · first time · allergen: egg"). The food is the row's
+ * A meal's second line on the Meals screen: how it went, how much, "first time", the allergen,
+ * then whatever else it holds ("Ate some · A few spoons · first time · allergen: egg · tummy: gas"). The food is the row's
  * first line and the reaction its pill, so neither is said twice; the meal word leads the
  * line where the food took the first ("Lunch · Half a bowl").
  */
 function mealDetail(e: Pick<EntryRow, "occurred_at" | "payload">): string {
-  const { food: _food, reaction: _reaction, which, amount, new_food, allergen, ...rest } = e.payload;
-  return describePayload({ which: foodOf(e) ? which : null, amount, new_food, allergen, ...rest });
+  const { food: _food, reaction: _reaction, which, went, amount, new_food, allergen, ...rest } = e.payload;
+  return describePayload({ which: foodOf(e) ? which : null, went, amount, new_food, allergen, ...rest });
 }
 
 /**

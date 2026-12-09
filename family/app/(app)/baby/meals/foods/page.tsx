@@ -46,7 +46,14 @@ export default async function FoodsPage() {
     const followed = a.reacted ? log?.reactions.find((r) => r.allergen?.toLowerCase() === a.allergen.toLowerCase()) : undefined;
     return { key: a.allergen, name: a.allergen, times: a.times, pill: followed ? reactionWord(followed.reaction) : null, last: day(a.lastAt) };
   });
-  const foods: FoodsRow[] = (log?.foods ?? []).map((f) => ({ key: f.key, name: f.food, times: f.times, pill: f.lastAmount?.toLowerCase() === "a taste" ? "a taste" : null, last: day(f.lastAt) }));
+  // The pill is how the newest meal of it went: "refused" (migration 7140), else "a taste" when that was the amount.
+  // Opened, the row says how often she refused it and her tummy after it ("tummy: gas twice"): facts, never a hold.
+  const often = (n: number) => (n === 1 ? "once" : n === 2 ? "twice" : `${n} times`);
+  const foods: FoodsRow[] = (log?.foods ?? []).map((f) => ({
+    key: f.key, name: f.food, times: f.times, last: day(f.lastAt),
+    pill: f.lastRefused ? "refused" : f.lastAmount?.toLowerCase() === "a taste" ? "a taste" : null,
+    refused: f.refused, tummy: f.tummy.map((t) => `tummy: ${t.word.toLowerCase()} ${often(t.times)}`),
+  }));
 
   return (
     <div className="flex flex-col gap-4">

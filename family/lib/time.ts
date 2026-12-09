@@ -188,7 +188,7 @@ export function describePayload(payload: Record<string, unknown>): string {
   return Object.entries(payload)
     .filter(([, v]) => v !== null && v !== "" && v !== undefined)
     // A meal's yes/no and "None" details say nothing unless they say something.
-    .filter(([k, v]) => !((k === "new_food" && v !== "Yes") || ((k === "allergen" || k === "reaction") && v === "None")))
+    .filter(([k, v]) => !((k === "new_food" && v !== "Yes") || ((k === "allergen" || k === "reaction" || k === "tummy") && v === "None")))
     // Links and flags the app keeps for itself ("medicine_id", a uuid, "early": true) are not
     // words a person reads: a link is dropped, a flag that is on says its name, one off says nothing.
     .filter(([k, v]) => !k.endsWith("_id") && v !== false && typeof v !== "object" && !(typeof v === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-/i.test(v)))
@@ -197,6 +197,7 @@ export function describePayload(payload: Record<string, unknown>): string {
       if (k === "new_food") return "first time";
       if (k === "allergen") return `allergen: ${String(v).toLowerCase()}`;
       if (k === "reaction") return `reaction: ${String(v).toLowerCase()}`;
+      if (k === "tummy") return `tummy: ${String(v).toLowerCase()}`;
       if (k === "amount_ml") return `${v} ml`;
       if (k === "duration_min") return `${v} min`;
       if (k === "weight_kg") return `${v} kg`;

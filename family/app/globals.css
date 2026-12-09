@@ -337,6 +337,8 @@ h2.section-title { letter-spacing: 0.06em; }
 .input::placeholder { color: var(--muted); opacity: 1; }
 .input:focus { border-color: var(--accent); background: var(--card); outline: none; box-shadow: 0 0 0 3px var(--accent-soft); }
 .card .input { background: var(--bg); }
+/* A menu in half a row (the meal sheet): less padding and a step smaller, so "No reaction" and "Tummy ache" fit at 320 px. */
+select.input-half { padding-inline: 10px 4px; font-size: 0.9375rem; }
 .card .input:focus { background: var(--card); }
 
 .chip {
