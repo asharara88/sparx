@@ -19,7 +19,7 @@ const SHARED = ["roles", "modules", "permissions", "care_entry_types"] as const;
 const HOME = [
   "members", "presence", "work_schedules",
   "care_subjects", "care_entries", "care_custody", "attachments",
-  "milk_bottles", "vaccinations", "medicines", "assistant_memories",
+  "milk_bottles", "vaccine_card_reads", "vaccinations", "medicines", "assistant_memories",
   "calendar_events", "notes", "family_messages",
   "attendance", "bag_items", "ask_chats", "assistant_briefs", "audit_log",
   // The home's share of the rows archived when the shopping and house tables were dropped (migration 4600).
