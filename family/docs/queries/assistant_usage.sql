@@ -6,6 +6,7 @@
 -- suggester) keeps its own small model and shows under the action "remember".
 select (a.at at time zone h.timezone)::date                                    as day,
        h.name                                                                  as home,
+       h.id                                                                    as home_id,
        coalesce(a.detail #>> '{usage,tier}', 'before routing')                 as tier,
        a.detail #>> '{usage,model}'                                            as model,
        count(*)                                                                as calls,
@@ -21,5 +22,6 @@ select (a.at at time zone h.timezone)::date                                    a
  where a.module_id = 'assistant'
    and a.detail -> 'usage' ? 'model'
    and a.at > now() - interval '30 days'
- group by 1, 2, 3, 4
- order by 1 desc, 2, 3, 4;
+ -- By the home's id, not its name: two homes may share a name.
+ group by 1, 2, 3, 4, 5
+ order by 1 desc, 2, 3, 4, 5;
