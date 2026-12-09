@@ -229,7 +229,13 @@ begin
       'message', 'Rename the other child called ' || v_same || ' first, then bring ' || btrim(v_row.name) || ' back.');
   end if;
   -- The day the row was made and its place in the order stay as they were.
-  update public.care_subjects set is_active = true, updated_at = now() where id = v_row.id;
+  -- A rename (subject_profile_save takes no lock here) can take the name in the same instant.
+  begin
+    update public.care_subjects set is_active = true, updated_at = now() where id = v_row.id;
+  exception when unique_violation then
+    return jsonb_build_object('ok', false, 'error', 'same_name',
+      'message', 'Another child here was just given the name ' || btrim(v_row.name) || '. Rename that child first, then bring ' || btrim(v_row.name) || ' back.');
+  end;
   perform private.audit_write('lana', 'edit', true, 'care_subjects', v_row.id::text, jsonb_build_object('child_brought_back', true, 'name', v_row.name));
   return jsonb_build_object('ok', true, 'id', v_row.id, 'name', v_row.name);
 end $$;

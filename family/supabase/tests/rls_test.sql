@@ -4747,6 +4747,26 @@ select pg_temp.assert((select name = 'Adam' from public.care_subjects where id =
   'and nothing was written, the rename in the same instant included');
 rollback;
 
+-- The same for subject_restore: a rename that takes the put-away child's name between its name
+-- check and its update gets the plain same_name answer, not a raw key error.
+begin;
+create function public.k_race2() returns trigger language plpgsql as $f$
+begin
+  if new.name = 'Sami' and new.is_active and not old.is_active then
+    update public.care_subjects set name = 'sami' where household_id = new.household_id and name = 'Adam';
+  end if;
+  return new;
+end $f$;
+create trigger k_race2 before update on public.care_subjects for each row execute function public.k_race2();
+select pg_temp.as_account(:k_pat);
+set local role authenticated;
+select pg_temp.assert(r->>'ok' = 'false' and r->>'error' = 'same_name' and r->>'message' ~ '^Another child here was just given the name Sami',
+  'subject_restore answers same_name, not a raw key error, when a rename takes the name in the same instant') from (select public.subject_restore(:'k_sami') as r) x;
+reset role;
+select pg_temp.assert((select name = 'Adam' from public.care_subjects where id = :'k_adam') and (select not is_active from public.care_subjects where id = :'k_sami'),
+  'and nothing was written: Sami stays put away and the rename in the same instant is undone');
+rollback;
+
 -- Who is credited when an entry moves: whoever had the child it lands on when it was logged,
 -- within the 12 hours before; else whoever logged it. Not someone handed the child after it.
 select pg_temp.as_account(:k_pat);
