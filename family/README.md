@@ -449,7 +449,8 @@ One more, optional, for the server only (no `NEXT_PUBLIC_`): `MEAL_IDEAS`. Unset
 guide and the meal ideas under Feeding do not exist. `MEAL_IDEAS=parents` shows them to a
 home's parents; `MEAL_IDEAS=all` to everyone who sees the week's plan. Any other word is off.
 They are health text: `docs/HEALTH_CLAIMS.md` is the list of every line and says where its
-review stands. Redeploy after a change.
+review stands (the rules, the questions and the rows added on 7 December and after have not
+been read yet; it is the paper to hand to the reader). Redeploy after a change.
 
 And `PHOTO_CONSENT`, also for the server only. Unset, nothing asks: photos are added as before.
 `PHOTO_CONSENT=1` makes a home's first photo on the log wait for a parent to read and accept
