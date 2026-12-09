@@ -64,11 +64,14 @@ dark and night themes carry the same names.
 | Caramel | `--apricot` | `#C98A4E` | Decoration only. Never a button, never body text. |
 | Amber | `--warn` | `#9A5B00` | Needs a look. |
 | Brick | `--danger` | `#B8322F` | Stop, delete, call. |
-| Feature tints | `--feed`, `--sleep`, `--diaper`, `--meds`, `--milk`, `--pump`, `--house`, `--cal`, `--notes`, `--guide` | pastel, each with its own dark `-fg` | One per feature, so a card says what it is before it is read. How to use them: `DESIGN.md`. |
+| Feature tints | `--feed`, `--sleep`, `--diaper`, `--meds`, `--milk`, `--pump`, `--house`, `--cal`, `--notes`, `--guide` | warm pastel, each with its own dark `-fg` | One per feature, so a card says what it is before it is read. How to use them: `DESIGN.md`. |
 
 Dark theme: dark cocoa ground (`#1C0E06`), ivory text, caramel as the accent. The night
 theme (3 am, and the hours the family sets) goes darker still. The app moved from blush, plum
-and rose to these colours on 8 December 2026, with the logo; the feature tints did not change.
+and rose to these colours on 8 December 2026, with the logo. The feature tints followed on 9
+December: the cool ones (lilac sleep, sky diaper, mint milk, periwinkle calendar, lavender guide)
+and the pink feed were warmed and quietened (dusk mauve, sea-glass, sage, dusty blue, mauve,
+terracotta rose) so the biggest cards on a screen sit with cocoa and ivory. Still one per feature.
 
 ## Type
 
