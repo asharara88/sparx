@@ -124,7 +124,7 @@ const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 
 
 /**
  * When a meal's reaction was seen: `reaction_seen.at` (a sign saved from the new-food watch,
- * migration 7200) when the meal has a reaction and that value is a time at or after the meal's
+ * migration 7210) when the meal has a reaction and that value is a time at or after the meal's
  * own and not after `now` (ms); else the meal's time. The one reading of it: her log, the food
  * card (lib/food-day.ts) and the doctor's printout ask this.
  */
@@ -141,12 +141,12 @@ export function reactionTime(payload: Record<string, unknown> | null | undefined
 /**
  * A meal's payload as the full edit form saves it, with the sign's record kept (`reaction_seen`):
  * the form drops every key it does not show, and the database refuses an edit that would drop a
- * sign (migration 7200, "This meal changed since it was opened."). Kept whatever the reaction
+ * sign (migration 7210, "This meal changed since it was opened."). Kept whatever the reaction
  * became: on an edit to None the database lets it go itself.
  */
 export function keepReactionSeen(before: Record<string, unknown> | null | undefined, after: Record<string, unknown>): Record<string, unknown> {
   if (!isObj(before) || !("reaction_seen" in before)) return after;
-  // Also on an edit to None: the database's guard (migration 7200) refuses a save whose
+  // Also on an edit to None: the database's guard (migration 7210) refuses a save whose
   // reaction_seen differs from the row's, and itself drops it when the reaction is None.
   return { ...after, reaction_seen: before.reaction_seen };
 }

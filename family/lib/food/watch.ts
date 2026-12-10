@@ -6,7 +6,7 @@
  *
  * Nothing is stored at the start: a watch is worked out from her meal log every time a screen
  * draws it (its id is the first meal's entry id). What is stored is on her row,
- * `settings.food_watch` (migration 7200, `subject_food_watch_mark`): the times of the ticks
+ * `settings.food_watch` (migration 7210, `subject_food_watch_mark`): the times of the ticks
  * ("Nothing seen"), the record of each sign (for Undo and the stricter line), the first tick ever
  * (`since`) and the food keys a parent marked watched. A sign itself is the meal's reaction, timed
  * when it was seen (`reaction_seen`, lib/food/log.ts `reactionTime`).

@@ -371,7 +371,7 @@ test("a refused meal never puts an allergen in her log, and a later reaction doe
   assert.deepEqual(l.reactions[0].also, [{ food: "Banana", allergen: null }], "the rash counts against the banana she ate, not the egg she refused");
 });
 
-// ---- a sign from the new-food watch (migration 7200) -------------------------------------------
+// ---- a sign from the new-food watch (migration 7210) -------------------------------------------
 
 test("reactionTime: reaction_seen.at when the meal has a reaction and it is a time from the meal to now; else the meal's", () => {
   const mealAt = at(2, "07:40");

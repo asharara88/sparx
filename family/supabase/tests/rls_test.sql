@@ -3667,7 +3667,7 @@ select pg_temp.assert((select (s.birth_date, s.settings) is not distinct from (f
   and not exists (select 1 from public.permissions p join perm7075p f using (role_id, module_id, action) where p.allowed is distinct from f.allowed),
   'her row, the Meal entry and the permissions are put back');
 
--- The new-food watch (migration 7200): one function writes it, as the signed-in member; a guard
+-- The new-food watch (migration 7210): one function writes it, as the signed-in member; a guard
 -- keeps a stale edit from erasing a sign. Meals are logged here with care_entry_log at times
 -- relative to now(), so no check depends on the hour (but one, which says so); ticks a check needs
 -- in the past are written as postgres. A second child, Noor, is added for the checks that read
@@ -3675,8 +3675,8 @@ select pg_temp.assert((select (s.birth_date, s.settings) is not distinct from (f
 -- Her row, the permissions and Noor are put back at the end.
 reset role;
 select set_config('request.headers', '', false);
-create temp table fw7200 as select settings from public.care_subjects where id = :lana;
-create temp table perm7200 as select role_id, module_id, action, allowed from public.permissions where module_id = 'lana' and action in ('view', 'add', 'edit');
+create temp table fw7210 as select settings from public.care_subjects where id = :lana;
+create temp table perm7210 as select role_id, module_id, action, allowed from public.permissions where module_id = 'lana' and action in ('view', 'add', 'edit');
 update public.permissions set allowed = true  where role_id in ('admin', 'family_carer') and module_id = 'lana' and action in ('view', 'add', 'edit');
 update public.permissions set allowed = true  where role_id = 'sitter' and module_id = 'lana' and action in ('view', 'add');
 update public.permissions set allowed = false where role_id = 'home_carer' and module_id = 'lana' and action in ('view', 'add', 'edit');
@@ -3756,7 +3756,7 @@ set role authenticated;
 select pg_temp.assert((pg_temp.fw(:lana, :'fw_m3', 'nothing'))->>'ok' = 'true', 'Mido: nothing seen, on a meal 3 hours old');
 reset role;
 select pg_temp.assert(jsonb_array_length(pg_temp.fw_key(:lana)->'active'->:'fw_m3'->'ticks') = 1 and pg_temp.fw_key(:lana)->>'since' is not null
-  and (select (s.settings - 'food_watch') = (f.settings - 'food_watch') from public.care_subjects s, fw7200 f where s.id = :lana),
+  and (select (s.settings - 'food_watch') = (f.settings - 'food_watch') from public.care_subjects s, fw7210 f where s.id = :lana),
   'one tick is kept, the first tick''s time is set, and every other key of her settings is as it was');
 select pg_temp.assert((select count(*) from public.audit_log where target_table = 'care_subjects' and target_id = :lana::text and detail->>'food_watch' = 'nothing' and allowed) = 1, 'one audit row, allowed');
 
@@ -4105,13 +4105,13 @@ reset role;
 
 -- Put back: her settings, the meals of this block, Noor, and who may do what.
 update public.care_entries set deleted_at = coalesce(deleted_at, now()) where subject_id = :lana and type_id = 'lana.meal' and id in (:'fw_m3', :'fw_m3b', :'fw_m3c', :'fw_m1', :'fw_m5', :'fw_m9', :'fw_m990', :'fw_m900', :'fw_p3', :'fw_d4', :'fw_d5', :'fw_g');
-update public.care_subjects s set settings = f.settings from fw7200 f where s.id = :lana;
+update public.care_subjects s set settings = f.settings from fw7210 f where s.id = :lana;
 delete from public.care_entries where subject_id = :'fw_noor';
 delete from public.care_subjects where id = :'fw_noor';
-update public.permissions p set allowed = f.allowed from perm7200 f where p.role_id = f.role_id and p.module_id = f.module_id and p.action = f.action;
-select pg_temp.assert((select s.settings is not distinct from f.settings from public.care_subjects s, fw7200 f where s.id = :lana)
+update public.permissions p set allowed = f.allowed from perm7210 f where p.role_id = f.role_id and p.module_id = f.module_id and p.action = f.action;
+select pg_temp.assert((select s.settings is not distinct from f.settings from public.care_subjects s, fw7210 f where s.id = :lana)
   and not exists (select 1 from public.care_subjects where id = :'fw_noor')
-  and not exists (select 1 from public.permissions p join perm7200 f using (role_id, module_id, action) where p.allowed is distinct from f.allowed),
+  and not exists (select 1 from public.permissions p join perm7210 f using (role_id, module_id, action) where p.allowed is distinct from f.allowed),
   'her row, Noor and the permissions are put back');
 
 -- For you (migration 7080): a member's own short list and today's ticks. Hers alone: no
@@ -6848,5 +6848,23 @@ select pg_temp.assert(not has_function_privilege('anon', 'public.assistant_brief
 rollback;
 select set_config('request.jwt.claims', '', false);
 
-\echo 'All Step 1 to 6 database checks passed (view-as, adoptions, finishing, perf, chat, vaccines, end_if, milk, parity, smart care, coach, skills, week, helper skills, entry checks, memory, sprouty, timers, preview guards, signed out, end once, many homes, definer scope, home ops, homes per account, home on screen, invite links, helper cards, diaper, family words, milk past its time, after the first birthday, the child''s facts, the answer follows the member, the family''s day, the meal plan, before others join, more children, photo privacy, start codes and the password step, the vaccine card, photo capture, past photos, who sees the photos, the note limit, the text limits, a story per child, the day''s list whole, the new-food watch).'
+-- 7200: a parent's own off switch for the stretch notices. On by default; hers alone.
+begin;
+select pg_temp.act_as(:the_pumper);
+set local role authenticated;
+select pg_temp.assert(((public.me())->'member'->>'stretch_notices')::boolean, 'stretch notices are on until she says otherwise');
+select pg_temp.assert((public.me_stretch_notices_set(null))->>'ok' = 'false', 'the switch takes on or off, not nothing');
+select pg_temp.assert((public.me_stretch_notices_set(false))->>'ok' = 'true' and not ((public.me())->'member'->>'stretch_notices')::boolean, 'she turns them off, and her row says so');
+reset role;
+select pg_temp.assert((select count(*) from public.members where stretch_notices = false) = 1, 'only her row changed');
+select pg_temp.preview_as(:an_admin, :the_pumper); select set_config('fam.m.member', '', true), set_config('fam.m.preview', '', true);
+set local role authenticated;
+select pg_temp.assert((public.me_stretch_notices_set(true))->>'ok' = 'false', 'an admin viewing as her cannot turn them back on for her');
+reset role;
+select pg_temp.assert(not (select stretch_notices from public.members where id = :the_pumper), 'and they stay off');
+select pg_temp.assert(not has_function_privilege('anon', 'public.me_stretch_notices_set(boolean)', 'execute'), 'anon cannot call it');
+rollback;
+select set_config('request.jwt.claims', '', false);
+
+\echo 'All Step 1 to 6 database checks passed (view-as, adoptions, finishing, perf, chat, vaccines, end_if, milk, parity, smart care, coach, skills, week, helper skills, entry checks, memory, sprouty, timers, preview guards, signed out, end once, many homes, definer scope, home ops, homes per account, home on screen, invite links, helper cards, diaper, family words, milk past its time, after the first birthday, the child''s facts, the answer follows the member, the family''s day, the meal plan, before others join, more children, photo privacy, start codes and the password step, the vaccine card, photo capture, past photos, who sees the photos, the note limit, the text limits, a story per child, the day''s list whole, the stretch switch, the new-food watch).'
 select count(*) as audit_rows, sum(case when allowed then 0 else 1 end) as denied from public.audit_log;

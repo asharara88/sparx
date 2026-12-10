@@ -254,7 +254,7 @@ Done and live:
   scripts/idea-scenario.mjs` taps it through on a production build against a stand-in on
   127.0.0.1. Not yet run: the speed check.
   Since 10 December, **built and switched off on its own switch**: the **new-food watch**
-  (`FOOD_WATCH=1`, and it needs `MEAL_IDEAS` as well; migration `…7200`; `lib/food/watch.ts`).
+  (`FOOD_WATCH=1`, and it needs `MEAL_IDEAS` as well; migration `…7210`; `lib/food/watch.ts`).
   After each food new to a baby under one, a short checklist for 3 days on Meals (a row in place
   of "New this week", and its sheet) and Home (three Now lines): a parent or a carer ticks
   "Nothing seen" at each check (2 hours after, 18:00 that day, 18:00 on days 2 and 3) or taps the
@@ -281,7 +281,7 @@ Done and live:
   shows the same stretch until it begins (`app/(app)/page.tsx`, behind the day's asks, ahead of
   the offers). The calendar's words as written; the one new line is `TIMING_VARIES`. Off unless
   `STRETCH_HEADS_UP` is set (`platform`, then `all`; `VERCEL_ENV.md`). Not yet: a parent's own
-  off switch (no per-kind notification choices exist), a home's own morning time (the job runs
+  off switch (built 10 December, migration 7200; see below), a home's own morning time (the job runs
   at 02:55 UTC for every home), the push for a second child (the job reads the first, as the
   story does; Home follows the chosen child), and early babies (step 4 of the spec).
 - What to Expect, step 2 (9 December): started and ended. On a stretch's first day Home shows
@@ -323,6 +323,13 @@ Done and live:
   story for every child on its month birthday (key `story:<child>:<month>`). Same switch: off,
   the story is the old one and only the first child has one. No new screen, notification kind
   or database call on an everyday screen; one model call per child per month.
+- What to Expect, her own off switch (10 December, `…7200`): `members.stretch_notices`, on by
+  default. A parent turns it off under Me, Notifications, "Tough stretches" (shown only to a
+  parent, not in "view as", and only where `STRETCH_HEADS_UP` is on). Off: no heads-up push from
+  the morning job and no stretch notice on her Home (heads-up, started, ended, shorter nights).
+  Week by week, its cards and the monthly story stay: she opens those herself. Her own switch:
+  `me_stretch_notices_set(p_on)` takes no member id and refuses "view as". me() carries it, so no
+  new call (`lib/stretch-heads-up.ts` `noticesWanted`).
 - Photos, step 3 (9 December, `…7140`): who sees what. A parent sets, per person, on their page
   under "Photos": every photo, or the days they logged (their own photos and those of any home
   calendar day on which they logged or were named on an entry), and whether the app offers
