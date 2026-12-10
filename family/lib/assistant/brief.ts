@@ -8,6 +8,8 @@ import { leapWeek } from "@/lib/leaps";
 import { storyMonth } from "@/lib/story";
 import { ageWords } from "@/lib/norms";
 import { pronouns } from "@/lib/names";
+import { headsUpOn } from "@/lib/stretch-heads-up";
+import { comingStretches, ownLog, type DayLike } from "@/lib/stretch-outlook";
 import { buildTools, childNowOf, loadContext, outlookOf, toddlerHome, type ToolContext } from "./tools";
 import { stableSystem, volatileSystem } from "./prompt";
 import { assistantConfigured, compose } from "./run";
@@ -52,12 +54,12 @@ async function audit(supabase: SupabaseClient, args: Record<string, unknown>) {
  * (or when refresh is set). Gathering is deterministic and permission-bound (the
  * same tools the chat uses); the model only writes the words.
  */
-export async function getBrief(supabase: SupabaseClient, me: Me, kind: BriefKind, refresh = false, opts: { month?: number } = {}): Promise<{ ok: true; brief: Brief; fresh: boolean } | RpcError> {
+export async function getBrief(supabase: SupabaseClient, me: Me, kind: BriefKind, refresh = false, opts: { month?: number; subject?: string } = {}): Promise<{ ok: true; brief: Brief; fresh: boolean } | RpcError> {
   if (!can(me, "assistant", "view")) return { ok: false, error: "not_allowed", message: "The assistant is not switched on for your role." };
   const tz = me.household.timezone;
   const now = new Date();
   const today = todayYmd(tz, now);
-  if (kind === "story") return getStory(supabase, me, opts.month ?? 0, refresh, today, tz);
+  if (kind === "story") return getStory(supabase, me, opts.month ?? 0, refresh, today, tz, opts.subject);
   // The weekly note is keyed by its week's Sunday, so it is written once a week.
   const day = kind === "week" ? addDays(today, -new Date(`${today}T12:00:00Z`).getUTCDay()) : today;
 
@@ -177,10 +179,21 @@ export function weekAsk(ctx: ToolContext, kids: ToolContext["subjects"]): string
  * What the monthly story asks of the model. A month that ended before the first birthday is
  * written as a baby's month always was; a toddler's month names only the numbers it has.
  */
-export function storyAsk(ctx: ToolContext, kid: ToolContext["subjects"][number], month: number, inProgress: boolean, numbers: { feeds: boolean; sleep: boolean; diapers: boolean } | null): string {
+export function storyAsk(ctx: ToolContext, kid: ToolContext["subjects"][number], month: number, inProgress: boolean, numbers: { feeds: boolean; sleep: boolean; diapers: boolean } | null, outlook = false): string {
   const p = pronouns(kid.sex);
   const counted = numbers ? [numbers.feeds ? "milk feeds" : null, numbers.sleep ? "sleep, the longest stretch" : null, numbers.diapers ? "diapers" : null, "weight if given"].filter(Boolean).join(", ") : "feeds, sleep, the longest stretch, diapers, weight if given";
-  return `Write "${kid.name}'s month ${month}" for ${ctx.me.member.display_name}: a short keepsake page about this month of ${p.their} life${inProgress ? " so far" : ""}, in the second person plural ("you") to the family. Warm, plain, no baby-talk and no exclamation marks. In this order: 1) ${p.their} firsts this month, by name and date, if any; 2) how the days went in a few numbers (${counted}), as a sentence or two, not a list; 3) what you tried together (name two or three of the ideas tried, if any); 4) one or two sentences on what this age usually brings next. Between 120 and 180 words. No diagnoses, no doses, no advice beyond "what comes next". Leave out empty sections without comment.`;
+  const ahead = outlook ? outlookAsk(p) : "4) one or two sentences on what this age usually brings next. Between 120 and 180 words";
+  return `Write "${kid.name}'s month ${month}" for ${ctx.me.member.display_name}: a short keepsake page about this month of ${p.their} life${inProgress ? " so far" : ""}, in the second person plural ("you") to the family. Warm, plain, no baby-talk and no exclamation marks. In this order: 1) ${p.their} firsts this month, by name and date, if any; 2) how the days went in a few numbers (${counted}), as a sentence or two, not a list; 3) what you tried together (name two or three of the ideas tried, if any); ${ahead}. No diagnoses, no doses, no advice beyond "what comes next". Leave out empty sections without comment.`;
+}
+
+/**
+ * What to Expect, step 5 (spec of 9 December 2026): the story's last part becomes a short
+ * "month ahead". It names the stretches in COMING, in the calendar's own words, and ties one
+ * to OWN_LOG only where the log shows it; with no OWN_LOG (a thin log) it says only what the
+ * age brings. It connects, it does not invent.
+ */
+export function outlookAsk(p: ReturnType<typeof pronouns>): string {
+  return `4) a short section that begins with the line "The month ahead": name each stretch in COMING (the one ${p.they} ${p.is} in, and any that begins in the next weeks, with when it begins), and what each usually brings, in the calendar's own words from COMING. Then, only where OWN_LOG shows it, one or two sentences tying ${p.their} last four weeks to a stretch (for example naps or nights getting shorter as a sleep stretch nears, or nights still holding), held against USUAL only when USUAL is given. If OWN_LOG is null, too little was logged: say only what the age usually brings, and nothing about ${p.their} own days. Use only COMING, OWN_LOG and USUAL for this part: no health claim they do not make. Between 160 and 240 words in all`;
 }
 
 /**
@@ -210,19 +223,20 @@ function possessiveOf(name: string): string {
  * Keyed by the monthly birthday that closes the month. A month still running
  * is written as "so far" and rewritten on request.
  */
-async function getStory(supabase: SupabaseClient, me: Me, month: number, refresh: boolean, today: string, tz: string): Promise<{ ok: true; brief: Brief; fresh: boolean } | RpcError> {
+async function getStory(supabase: SupabaseClient, me: Me, month: number, refresh: boolean, today: string, tz: string, subject?: string): Promise<{ ok: true; brief: Brief; fresh: boolean } | RpcError> {
   const ctx = await loadContext(supabase, me, new Date());
-  const kid = ctx.subjects.find((s) => s.kind === "child" && s.birth_date && can(me, s.module_id, "view"));
+  // The child the story is about: the one asked for (step 5: one story per child), else the first.
+  const kid = ctx.subjects.find((s) => s.kind === "child" && s.birth_date && can(me, s.module_id, "view") && (!subject || s.id === subject));
   if (!kid || !kid.birth_date) return { ok: false, error: "no_subject", message: "No child with a birth date to write about." };
   const span = storyMonth(kid.birth_date, month, today);
   if (!span) return { ok: false, error: "bad_month", message: "That month has not started." };
   const day = span.birthday;
   if (!refresh && !span.inProgress) {
-    const { data } = await supabase.rpc("assistant_brief_get", { p_day: day, p_kind: "story" });
+    const { data } = await supabase.rpc("assistant_brief_get", { p_day: day, p_kind: "story", p_subject_id: kid.id });
     const got = data as { ok: boolean; brief: Brief | null } | null;
     if (got?.ok && got.brief) return { ok: true, brief: got.brief, fresh: false };
   } else if (!refresh) {
-    const { data } = await supabase.rpc("assistant_brief_get", { p_day: day, p_kind: "story" });
+    const { data } = await supabase.rpc("assistant_brief_get", { p_day: day, p_kind: "story", p_subject_id: kid.id });
     const got = data as { ok: boolean; brief: Brief | null } | null;
     // A running month is rewritten at most once a day: the home's day, not the server's (UTC)
     // one, or between midnight and 04:00 in the Gulf every view would pay for a new story.
@@ -278,7 +292,19 @@ async function getStory(supabase: SupabaseClient, me: Me, month: number, refresh
     age_now: toddler ? { ageDays: ageAtEnd, age: ageWords(kid.birth_date, span.to), now: ageOutlook(ageAtEnd).now, next: ageOutlook(ageAtEnd).next } : ageOutlook(ageAtEnd),
     week_now: w ? { week: w.week, stretch: w.band.title, expect: w.band.expect, next: w.next?.title ?? null } : null,
   };
-  const ask = storyAsk(ctx, kid, month, span.inProgress, toddler ? { feeds: !!(numbers.breastfeeds || numbers.bottles), sleep: !!numbers.sleep_hours_per_day, diapers: !!numbers.diapers } : null);
+  // What to Expect, step 5: the month ahead, behind the same switch as steps 1 to 4. The calendar
+  // counts from the due date for a baby born early (step 4); so does the usual range.
+  const outlook = headsUpOn(process.env, !!me.platform);
+  const extra: Record<string, unknown> = {};
+  if (outlook) {
+    const from = kid.calendar_from ?? kid.birth_date;
+    const calAge = Math.floor((Date.parse(span.to) - Date.parse(from)) / 86_400_000);
+    extra.COMING = comingStretches(calAge);
+    const log = ownLog(days as unknown as DayLike[], span.to, calAge, toddler);
+    extra.OWN_LOG = log ? log.weeks : null;
+    extra.USUAL = log?.usual ?? null;
+  }
+  const ask = storyAsk(ctx, kid, month, span.inProgress, toddler ? { feeds: !!(numbers.breastfeeds || numbers.bottles), sleep: !!numbers.sleep_hours_per_day, diapers: !!numbers.diapers } : null, outlook);
   const t0 = Date.now();
   const res = await compose(
     "story",
@@ -286,11 +312,11 @@ async function getStory(supabase: SupabaseClient, me: Me, month: number, refresh
       { type: "text", text: stableSystem(ctx), cache_control: { type: "ephemeral", ttl: "1h" } },
       { type: "text", text: `${volatileSystem(ctx)}\nYou are writing a keepsake page, not answering a question. The data below is everything you may use.` },
     ],
-    `${ask}\n\nDATA:\n${JSON.stringify(data)}`,
+    `${ask}\n\nDATA:\n${JSON.stringify(outlook ? { ...data, ...extra } : data)}`,
   );
   const content = res.refusal ? "I could not write this month's story this time." : res.text || "Nothing to tell yet.";
   const usage = { ...res.usage, ms: Date.now() - t0 };
-  const { data: saved } = await supabase.rpc("assistant_brief_save", { p_day: day, p_kind: "story", p_content: content, p_model: usage.model, p_usage: usage, p_refs: {} });
+  const { data: saved } = await supabase.rpc("assistant_brief_save", { p_day: day, p_kind: "story", p_content: content, p_model: usage.model, p_usage: usage, p_refs: {}, p_subject_id: kid.id });
   await audit(supabase, { p_question: `story month ${month}`, p_answer: content, p_usage: usage, p_tools: [{ name: "care_stats", ok: true }, { name: "activity_done_list", ok: true }] });
   const id = ((saved as { id?: string } | null)?.id ?? "") as string;
   return { ok: true, fresh: true, brief: { id, day, kind: "story", content, created_at: new Date().toISOString(), model: usage.model, refs: {} } };

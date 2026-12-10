@@ -6,7 +6,7 @@ import { MAX_FACTS, selectMemories, type ChatRecap, type MemoryFact } from "./me
 import { EVENT_KINDS, can } from "@/lib/types";
 import { addDays, dayRange, fmtDuration, parseHouseholdTime, todayYmd, toLocalInput } from "@/lib/time";
 import { sleepCoach, awakeWindow, ageOutlook, daySchedule, napPattern, type NapPattern } from "@/lib/child-insights";
-import { leapWeek } from "@/lib/leaps";
+import { calendarFrom, leapWeek } from "@/lib/leaps";
 import { ageInDays, isToddler, pumpingActive } from "@/lib/stage";
 import { ageWords } from "@/lib/norms";
 import { kindsLoggedLately, loggedLately } from "@/lib/logged";
@@ -36,6 +36,8 @@ export interface SubjectInfo {
   sex?: string | null;
   /** Pets only, from the profile: "cat", "dog"… or null. */
   species?: string | null;
+  /** The day the weeks calendar counts from: the due date for a baby born early (lib/leaps.ts calendarFrom), else the birth date. */
+  calendar_from?: string | null;
   /** The ambulance number the family gave (profile.emergency_ambulance), or null. */
   ambulance?: string | null;
   /** The name in other languages (profile.names: { ar: "لانا", ru: "Лана" }); set only in a home with two or more children. */
@@ -1654,6 +1656,7 @@ export async function loadContext(supabase: SupabaseClient, me: Me, now = new Da
       sex: typeof profile?.sex === "string" ? profile.sex : null,
       species: typeof profile?.species === "string" ? profile.species : null,
       ambulance: ambulanceOf(profile),
+      calendar_from: calendarFrom(s.birth_date, profile),
       // With two or more children a request is matched to a child by name, in any language the family gave.
       ...(rows.length > 1 ? { names: otherNames(profile) } : {}),
     };
