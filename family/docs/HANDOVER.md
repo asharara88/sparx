@@ -490,9 +490,10 @@ Open:
     notifications through `push_subscribe`) refuse a
     token whose session is gone (`private.session_alive()`, reading `auth.sessions`); reads and
     everyday writes do not (that needs a check in `current_member_id()`, which every request
-    runs: not done, to leave the live home untouched). Check on live once: tokens carry
-    `session_id`, and `select count(*) from auth.sessions` works as postgres (if not, the check
-    lets everything through). After a join that needed the step, an admin glances at the Audit
+    runs: not done, to leave the live home untouched). Checked on live on 10 December:
+    `private.session_alive()` is owned by postgres, which can read `auth.sessions` (14 rows
+    then). That tokens carry `session_id` is not visible from the database; a token without one
+    is let through. After a join that needed the step, an admin glances at the Audit
     screen for that first hour. Read in the auth server's source at the commit Supabase ran on 4 December
     (`same_password`, `weak_password`, `reauthentication_needed`, `current_password_required`,
     the `amr` claim), not tested on the live project.
