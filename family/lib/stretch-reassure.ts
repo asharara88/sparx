@@ -6,8 +6,8 @@
  * push; it reads the week Home already has. Behind STRETCH_HEADS_UP, as steps 1 and 2.
  *
  * A night is counted only when it is fully logged: at least one sleep starting between
- * 18:00 and 06:00, every one of them ended, the last ending after 04:00 (the morning wake is
- * known). Its length is the sum of those sleeps up to 10:00. "Shorter" is under the low end
+ * 18:00 and 06:00, every sleep from 18:00 to 10:00 ended, the last ending after 04:00 (the
+ * morning wake is known). Its length is the sum of those sleeps up to 10:00. "Shorter" is under the low end
  * of the usual night range for her age (lib/norms.ts), the comparison the guide already
  * shows. Three or more such nights, back to back up to this morning, make the run.
  *
@@ -45,8 +45,11 @@ export function nightMinutes(entries: readonly EntryLike[], morning: string, tz:
   const latest = Date.parse(fromLocalInput(`${morning}T${LATEST_START}`, tz));
   const wake = Date.parse(fromLocalInput(`${morning}T${MORNING_WAKE}`, tz));
   const end = Date.parse(fromLocalInput(`${morning}T${NIGHT_ENDS}`, tz));
-  const sleeps = entries.filter((e) => e.type_id === sleepType).map((e) => ({ s: Date.parse(e.occurred_at), e: e.ended_at ? Date.parse(e.ended_at) : NaN })).filter((x) => x.s >= from && x.s < latest);
-  if (!sleeps.length || sleeps.some((x) => !Number.isFinite(x.e))) return null;
+  // Every sleep that starts in the night or the morning after it, up to 10:00: a wake at 05:00
+  // and more sleep from 06:00 is one night, not a short one. It is a night only when one of
+  // them began before 06:00.
+  const sleeps = entries.filter((e) => e.type_id === sleepType).map((e) => ({ s: Date.parse(e.occurred_at), e: e.ended_at ? Date.parse(e.ended_at) : NaN })).filter((x) => x.s >= from && x.s < end);
+  if (!sleeps.some((x) => x.s < latest) || sleeps.some((x) => !Number.isFinite(x.e))) return null;
   if (Math.max(...sleeps.map((x) => x.e)) < wake) return null;
   return Math.round(sleeps.reduce((sum, x) => sum + Math.max(0, Math.min(x.e, end) - x.s), 0) / 60_000);
 }

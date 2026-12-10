@@ -42,6 +42,16 @@ test("a night is counted only when fully logged, and up to 10:00", () => {
   assert.equal(nightMinutes(open, TODAY, TZ), null, "a sleep still running");
   assert.equal(nightMinutes(night(TODAY, "20:00", "02:00"), TODAY, TZ), null, "no morning wake: the night was not finished in the log");
   assert.equal(nightMinutes([{ type_id: "lana.sleep", occurred_at: at(TODAY, "08:00"), ended_at: at(TODAY, "09:00") }], TODAY, TZ), null, "a morning nap is no night");
+  // Up at 05:00 and back to sleep at 06:00 is one night (Codex on #216): 9 h + 2 h.
+  assert.equal(nightMinutes(night(TODAY, "20:00", "08:00", [["05:00", "06:00"]]), TODAY, TZ), 660, "more sleep after 06:00 counts");
+  const later = night(TODAY, "20:00", "08:00", [["05:00", "06:00"]]);
+  later[1].ended_at = null;
+  assert.equal(nightMinutes(later, TODAY, TZ), null, "the sleep after 06:00 still running: not finished");
+});
+
+test("interrupted nights that add up to a usual night earn nothing", () => {
+  // 20:00 to 05:00 and 06:00 to 08:00: 11 hours, above the 9 h low at 4 months.
+  assert.equal(reassureFor(nights(3, "20:00", "08:00", [["05:00", "06:00"]]), IN_SLEEP_CHANGE, TODAY, TZ), null);
 });
 
 test("three shorter nights in a row, inside the sleep change, earn it", () => {
