@@ -251,14 +251,16 @@ export async function runDaily(): Promise<CronReport> {
         const birth = sum?.ok ? sum.subject.birth_date : null;
         const m = birth ? birthdayMonth(birth, today) : null;
         if (m) {
-          const st = await getBrief(client, me, "story", false, { month: m });
+          // Named, so the story and its link stay this child's whichever child the member has on screen.
+          const sid = sum!.ok ? sum!.subject.id : undefined;
+          const st = await getBrief(client, me, "story", false, { month: m, subject: sid });
           if (st.ok) {
             const r = await notifyMember(service, t.member_id, {
               kind: "brief",
               key: `story:${m}`,
               title: birthdayTitle(sum!.ok ? sum!.subject.name : childName(me), birth!, today, m),
               body: plain(st.brief.content, 160),
-              url: `/baby/story/${m}`,
+              url: sid ? `/baby/story/${m}?child=${sid}` : `/baby/story/${m}`,
             });
             log.push(`story ${m} ${r.sent ? "sent" : r.skipped}`);
             r.sent ? (report.sent += 1) : (report.skipped += 1);
