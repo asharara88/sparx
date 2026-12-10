@@ -6,7 +6,8 @@ import { supabaseBrowser } from "@/lib/supabase/client";
 import { Sheet } from "./Sheet";
 import { Icon } from "./Icon";
 import type { SignRow, WatchView } from "@/lib/food/watch";
-import { dropPending, keepPending, pendingKey, pendingSigns, sendOnce, type PendingSign, type SendResult } from "@/lib/food/watch-pending";
+import { dropPending, keepPending, pendingKey, pendingSigns, type PendingSign } from "@/lib/food/watch-pending";
+import { sendPending } from "@/lib/food/watch-send";
 
 /**
  * The new-food watch's sheet (DESIGN.md, Feeding; docs/HEALTH_CLAIMS.md P30 to P34): every line
@@ -26,22 +27,7 @@ type Result = { ok?: boolean; error?: string; message?: string; noted?: boolean 
 
 const time = (iso: string, tz: string) => new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit", timeZone: tz }).format(new Date(iso));
 
-async function sendNow(p: PendingSign): Promise<SendResult> {
-  try {
-    const { data, error } = await supabaseBrowser().rpc("subject_food_watch_mark", { p_subject_id: p.subjectId, p_meal_id: p.mealId, p_what: "sign", p_value: p.value, p_note: p.short, p_at: p.at });
-    if (error) return "offline";
-    return (data as Result)?.ok ? "ok" : "refused";
-  } catch {
-    return "offline";
-  }
-}
 
-/**
- * Send a sign kept on the phone, with the moment it was first tapped, once however many screens
- * ask (lib/food/watch-pending.ts `sendOnce`). `ok`: saved and dropped; `refused`: the database
- * said no (kept until the person closes the notice); `offline`: try again later.
- */
-export const sendPending = (p: PendingSign) => sendOnce(p, sendNow);
 
 export function WatchSheet({ view, onClose, notice, onSigned }: { view: WatchView; onClose: (ticked?: boolean) => void; /** A refusal to show at the top when the sheet opens again after a tick. */ notice?: string | null; /** After a sign is saved: bring the server's after-sign state without losing the sheet. */ onSigned?: () => void }) {
   const router = useRouter();

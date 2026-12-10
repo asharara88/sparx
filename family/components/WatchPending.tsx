@@ -2,7 +2,7 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { dropPending, pendingKey, pendingSigns, type PendingSign } from "@/lib/food/watch-pending";
-import { sendPending } from "./WatchSheet";
+import { sendPending } from "@/lib/food/watch-send";
 
 const time = (iso: string, tz: string) => new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit", timeZone: tz }).format(new Date(iso));
 
