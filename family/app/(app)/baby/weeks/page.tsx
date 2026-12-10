@@ -4,7 +4,11 @@ import { createClient } from "@/lib/supabase/server";
 import type { HomeSummary, Me, RpcError } from "@/lib/types";
 import { can } from "@/lib/types";
 import { ageDays } from "@/lib/norms";
-import { todayYmd } from "@/lib/time";
+import { dayRange, fmtDate, todayYmd } from "@/lib/time";
+import type { EntryRow, Moment } from "@/lib/types";
+import { endDay, headsUpOn, stretchDates } from "@/lib/stretch-heads-up";
+import { Photo } from "@/components/Photo";
+import { Icon } from "@/components/Icon";
 import { BANDS, leapWeek, startsIn, stretchHref, stretchNav } from "@/lib/leaps";
 import { PageHeader } from "@/components/PageHeader";
 import { Pager } from "@/components/DayPager";
@@ -46,6 +50,26 @@ export default async function WeeksPage({ searchParams }: { searchParams: Promis
   const length = band.toWeek - band.fromWeek + 1;
   const years = Math.round(BANDS[BANDS.length - 1].toWeek / 52);
   const place = `Stretch ${nav.index + 1} of ${BANDS.length}`;
+  // What to Expect, step 2: a stretch behind her shows what those weeks held, her firsts and
+  // the family's photos from them (one read, only on such a card, only with the switch on).
+  const tz = me.household.timezone;
+  const behind = s.birth_date && days != null && endDay(band) <= days && headsUpOn(process.env, !!me.platform) ? stretchDates(s.birth_date, band) : null;
+  let firsts: EntryRow[] = [];
+  let pics: string[] = [];
+  if (behind) {
+    const { data } = await supabase.rpc("care_entries_list", { p_subject_id: s.id, p_from: dayRange(behind.from, tz).from, p_to: dayRange(behind.to, tz).from });
+    const got = data as { entries?: EntryRow[]; moments?: Moment[] } | null;
+    const list = (got?.entries ?? []) as EntryRow[];
+    firsts = list.filter((e) => e.type_id === "lana.milestone").sort((a, b) => a.occurred_at.localeCompare(b.occurred_at));
+    // The entries' photos and the photos kept beside the log (past photos, bursts), oldest first.
+    pics = [
+      ...list.filter((e) => e.type_id !== "lana.milestone" && e.photos?.length).map((e) => ({ at: e.occurred_at, p: e.photos![0].thumb ?? e.photos![0].path })),
+      ...(got?.moments ?? []).map((m) => ({ at: m.taken_at, p: m.thumb ?? m.path })),
+    ]
+      .sort((a, b) => a.at.localeCompare(b.at))
+      .map((x) => x.p)
+      .slice(0, 6);
+  }
 
   return (
     <div className="flex flex-col gap-4">
@@ -79,6 +103,44 @@ export default async function WeeksPage({ searchParams }: { searchParams: Promis
         <p>{band.tip}</p>
         <p className="text-[0.85rem] opacity-90">Source: {band.source}</p>
       </section>
+      {behind && (firsts.length > 0 || pics.length > 0) && (
+        <section className="card flex flex-col gap-2" aria-labelledby="those-weeks-h">
+          <h2 id="those-weeks-h" className="section-title p-0">
+            In those weeks
+          </h2>
+          {firsts.length > 0 && (
+            <ul className="flex flex-col">
+              {firsts.map((e) => {
+                const ph = e.photos?.[0];
+                return (
+                  <li key={e.id}>
+                    <Link prefetch={false} href={`/baby/entry/${e.id}`} className="row row-link p-0">
+                      {ph ? (
+                        <Photo path={ph.thumb ?? ph.path} alt="" className="h-12 w-12 shrink-0 rounded-xl object-cover" />
+                      ) : (
+                        <span className="icon-disc tint-sleep" style={{ width: 36, height: 36 }}>
+                          <Icon name="star" size={18} />
+                        </span>
+                      )}
+                      <span className="min-w-0 flex-1">
+                        <span className="block font-semibold">{String(e.payload.what ?? "A first")}</span>
+                        <span className="muted block text-sm">{fmtDate(e.occurred_at, tz, { weekday: "short", day: "numeric", month: "short" })}</span>
+                      </span>
+                    </Link>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+          {pics.length > 0 && (
+            <div className="grid grid-cols-3 gap-2">
+              {pics.map((p) => (
+                <Photo key={p} path={p} alt="" className="aspect-square w-full" />
+              ))}
+            </div>
+          )}
+        </section>
+      )}
       <figure className="stretch-pos" role="img" aria-label={`${place}, from birth to ${years} years${nav.current != null && off !== 0 ? `. ${s.name} is in stretch ${nav.current + 1}` : ""}`}>
         <span className="stretch-path">
           {BANDS.map((b, i) => (

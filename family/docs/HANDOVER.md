@@ -254,6 +254,16 @@ Done and live:
   off switch (no per-kind notification choices exist), a home's own morning time (the job runs
   at 02:55 UTC for every home), the push for a second child (the job reads the first, as the
   story does; Home follows the chosen child), and early babies (step 4 of the spec).
+- What to Expect, step 2 (9 December): started and ended. On a stretch's first day Home shows
+  "Week 16 began today · usually 5 weeks" (and, for the three stretches with a likely first,
+  sitting, crawling, first steps and words, a line to catch it with a photo); on the day after
+  its last, "Behind you now". Every stretch, tough or quiet, but the first week. Home only,
+  never a push; both read only the age Home already has. The Week tab's helper fold shows the
+  stretch that ended this week beside the Sunday note, and a stretch behind her on Week by week
+  gains "In those weeks": the firsts logged then, with their photos, and up to six other
+  photos (one `care_entries_list` read, on that card only). Same switch, parents only on Home
+  (`lib/stretch-heads-up.ts`: `stretchStarted`, `stretchEnded`, `stretchEndedThisWeek`,
+  `catchLine`). New words: the two notice lines and `catchLine`, none of them health text.
 - Photos, step 3 (9 December, `…7140`): who sees what. A parent sets, per person, on their page
   under "Photos": every photo, or the days they logged (their own photos and those of any home
   calendar day on which they logged or were named on an entry), and whether the app offers

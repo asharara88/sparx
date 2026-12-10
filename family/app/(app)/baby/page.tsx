@@ -28,6 +28,7 @@ import { LanaForecast } from "@/components/LanaForecast";
 import { SleepCoach } from "@/components/SleepCoach";
 import { PlanCard } from "@/components/PlanCard";
 import { WeekCard } from "@/components/WeekCard";
+import { headsUpOn, stretchEndedThisWeek } from "@/lib/stretch-heads-up";
 import { BriefCard } from "@/components/BriefCard";
 import { PhaseCard } from "@/components/PhaseCard";
 import { EntryChecks } from "@/components/EntryChecks";
@@ -198,6 +199,8 @@ async function WeekTab({ supabase, me, summary, today, tz, pr }: { supabase: SB;
   const lastWeek = entries.filter((e) => Date.parse(e.occurred_at) >= weekAgo);
   const stage = stageFor(summary.subject.birth_date, Date.now(), tz);
   const feedInterval = feedGapFor(stage, summary.types.find((t) => t.id === "lana.feed")?.due_after_min);
+  // What to Expect, step 2: the stretch that ended this week, beside the Sunday note; it reads nothing new.
+  const behindNow = summary.subject.birth_date && headsUpOn(process.env, !!me.platform) ? stretchEndedThisWeek(ageDays(summary.subject.birth_date, today)) : null;
   const age = summary.subject.birth_date ? ageDays(summary.subject.birth_date, today) : null;
   // A day's average over the days each kind was logged (X8); from 12 months a kind not logged has no row (R8).
   const avg = dayAverages(full, fetched.find((d) => d.day === addDays(today, -8)) ?? null, stage.toddler);
@@ -271,6 +274,16 @@ async function WeekTab({ supabase, me, summary, today, tz, pr }: { supabase: SB;
         <Fold flat title="The helper" icon="sparkles" tint="guide" hint="brief and week">
           <BriefCard hour={Number(new Intl.DateTimeFormat("en-GB", { hour: "numeric", hourCycle: "h23", timeZone: tz }).format(new Date()))} />
           <WeekCard name={summary.subject.name} subjectId={summary.subject.id} />
+          {behindNow && (
+            <Link prefetch={false} href={`/baby/weeks?stretch=${behindNow.fromWeek}`} className="card row-link flex items-center gap-3 no-underline">
+              <Icon name="star" size={20} />
+              <span className="min-w-0 flex-1">
+                <span className="block font-semibold">{behindNow.title}</span>
+                <span className="muted block text-sm">Behind {pr.them} this week · see those weeks</span>
+              </span>
+              <Icon name="forward" size={18} className="muted" />
+            </Link>
+          )}
         </Fold>
       )}
       </div>
