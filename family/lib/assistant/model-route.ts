@@ -35,6 +35,7 @@
  * No "@/" imports: the unit tests run it as it is (question-start.ts is pure too).
  */
 import { QUESTION } from "./question-start.ts";
+import { onlyLogWords } from "./log-words.ts";
 
 export type RouteKind = "question" | "brief" | "digest" | "story" | "week" | "plan" | "milk_photo" | "vaccine_card" | "meal_plan";
 export type Tier = "light" | "standard" | "top";
@@ -48,6 +49,8 @@ export interface RouteInput {
   turns?: number;
   /** The member's language setting ("en", "ar", "ru"); unset is read as English, as the app does. */
   lang?: string | null;
+  /** The home's children's names: a log line may name the child ("Lana drank 120ml"). */
+  names?: readonly string[];
 }
 
 export interface RouteConfig {
@@ -176,29 +179,37 @@ export function holdsTerm(text: string, term: string): boolean {
 const FALL_ASLEEP = /\b(?:fell|falls?|falling|fallen)\s+(?:(?:back|right|fast|sound|straight|finally|quickly)\s+)?(?:asleep|into\s+(?:a\s+)?(?:(?:deep|long|short|quick|little|good)\s+)?(?:nap|sleep|doze))\b/gi;
 const FALL_TERMS = new Set(["fell", "fall"]);
 /**
- * A wet diaper is the usual thing to log; only few, none or dry ones are a worry: a few-word, a
- * "not" or a small count among the three words before it ("hasn't had a wet diaper", "just one
- * wet diaper", "1 wet nappy today").
+ * A wet diaper is the usual thing to log; only few, none or dry ones are a worry. It is a worry
+ * when a few-word stands anywhere in the line, before or after it ("hasn't had a wet diaper",
+ * "wet diapers only twice since morning", "only a total of two wet diapers"), or a count of one
+ * among the three words before it ("1 wet nappy today"). "two wet diapers and a dirty one" is a log.
  */
 const WET_TERMS = new Set(["wet napp", "wet diaper"]);
 const FEW_WORDS = new Set([
-  "no", "few", "fewer", "only", "dry", "just", "any", "zero", "0", "one", "1", "without", "since", "last",
+  "no", "few", "fewer", "only", "dry", "just", "any", "zero", "0", "without", "since", "last", "once", "twice", "total",
   "not", "hasn't", "hasnt", "haven't", "havent", "hadn't", "hadnt", "didn't", "didnt", "isn't", "isnt", "never",
 ]);
+const ONE_WORDS = new Set(["one", "1"]);
 
-/** The term at a word start with one of FEW_WORDS among the three words before it. */
+/** Curly and modifier apostrophes read as straight ones ("hasn’t" is "hasn't"). */
+export function straightApostrophes(text: string): string {
+  return text.replace(/[\u2018\u2019\u02BC\u2032]/g, "'");
+}
+
+/** The term at a word start, with a few-word anywhere in the line or a one just before it. */
 function fewWet(text: string, term: string): boolean {
-  const t = text.toLowerCase();
+  const t = straightApostrophes(text.toLowerCase());
+  const words = (s: string) => s.split(/[^\p{L}\p{N}']+/u).filter(Boolean);
+  const anyFew = words(t).some((w) => FEW_WORDS.has(w));
   for (let i = t.indexOf(term); i >= 0; i = t.indexOf(term, i + 1)) {
     if (i > 0 && LETTER.test(t[i - 1])) continue;
-    const before = t.slice(0, i).replace(/\u2019/g, "'").split(/[^\p{L}\p{N}']+/u).filter(Boolean).slice(-3);
-    if (before.some((w) => FEW_WORDS.has(w))) return true;
+    if (anyFew || words(t.slice(0, i)).slice(-3).some((w) => ONE_WORDS.has(w))) return true;
   }
   return false;
 }
 
 export function redFlag(question: string): string | null {
-  const q = asciiDigits(question);
+  const q = straightApostrophes(asciiDigits(question));
   const noSleepFall = q.replace(FALL_ASLEEP, " ");
   return (
     RED_FLAG_TERMS.find((term) => {
@@ -260,6 +271,16 @@ const SWAHILI_LOG = /(?:^|[^\p{L}])(?:(?:ku|(?:a|ni|u|tu|m|wa)(?:me|li|na|ta)))(
  */
 const NEGATIONS = /(?:^|[^\p{L}'])(?:not|no|nothing|none|never|won't|wont|didn't|didnt|doesn't|doesnt|hasn't|hasnt|haven't|havent|isn't|isnt|can't|cant|cannot|refus\p{L}*|barely|hardly|hindi|ayaw|wala|не|нет|ни|ما|لا|لم|لن|مش|مو|ليس|hapana|hataki)(?![\p{L}'])/iu;
 
+/**
+ * Question words in the other languages a log line may be written in, anywhere in the line
+ * (word order is free there, and a question mark is often left off on a phone): "Когда она
+ * уснула", "متى نامت", "natulog na ba siya", "amelala lini", "መቼ ተኛች". English question words
+ * at the start are QUESTION's. Some of these also mean other things ("что" is also "that",
+ * "ilang" also "a few"); such a line goes on to the old rules, which is the safe side.
+ * Not yet checked by a native speaker (Mido's step).
+ */
+const OTHER_QUESTION = /(?:^|[^\p{L}])(?:когда|сколько|как|какой|какая|что|почему|зачем|где|кто|ли|разве|متى|كم|هل|كيف|ماذا|لماذا|ليش|ليه|وين|أين|اين|فين|شو|ايش|إيش|وش|مين|إمتى|امتى|kailan|ilan|ilang|gaano|paano|bakit|saan|nasaan|sino|ano|ba|lini|ngapi|vipi|wapi|nani|gani|je|nini|መቼ|ስንት|እንዴት|ለምን|የት|ማን|ምን|ወይ)(?!\p{L})/iu;
+
 /** Does the line show it is a log: an amount, a clock time or a log word? */
 export function logSign(question: string): boolean {
   const q = asciiDigits(question);
@@ -269,17 +290,17 @@ export function logSign(question: string): boolean {
 /**
  * A log line: what a carer types to log something, in any language. One short sentence
  * (1 to SHORT_CHARS characters), first in the chat, no question mark of any script anywhere,
- * no question word at its start, a log sign (logSign) and no negation. Rule 2 also needs that
+ * no question word at its start (in any of the log languages, anywhere: OTHER_QUESTION), a log sign (logSign) and no negation. Rule 2 also needs that
  * no red-flag term and neither the illness nor the crying skill matched; those are checked
  * before it. A missing question mark alone is not enough: "she pooped black" or "حرارتها
  * عالية" has none, and must not reach the light model.
  */
-export function isLogLine(question: string, turns = 0): boolean {
-  const q = question.trim();
+export function isLogLine(question: string, turns = 0, names: readonly string[] = []): boolean {
+  const q = straightApostrophes(question.trim());
   if (turns !== 0 || q.length < 1 || q.length > SHORT_CHARS) return false;
-  if (QUESTION_MARK.test(q) || QUESTION.test(q)) return false;
+  if (QUESTION_MARK.test(q) || QUESTION.test(q) || OTHER_QUESTION.test(q)) return false;
   if (q.split(SENTENCE_END).filter((s) => s.trim()).length !== 1) return false;
-  return logSign(q) && !NEGATIONS.test(q);
+  return logSign(q) && !NEGATIONS.test(q) && onlyLogWords(asciiDigits(q), names);
 }
 
 /** What the rules say, whatever the switch says. */
@@ -290,7 +311,7 @@ export function ruleTier(input: RouteInput): { tier: Tier; reason: string } {
   if (top) return { tier: "top", reason: `the ${top} skill matched` };
   const flag = q ? redFlag(q) : null;
   if (flag) return { tier: "top", reason: `red-flag term: ${flag}` };
-  if (input.kind === "question" && isLogLine(q, input.turns ?? 0)) return { tier: "light", reason: LOG_LINE };
+  if (input.kind === "question" && isLogLine(q, input.turns ?? 0, input.names ?? [])) return { tier: "light", reason: LOG_LINE };
   if (input.kind === "milk_photo") return { tier: "light", reason: "a milk photo" };
   if (input.kind === "vaccine_card") return { tier: "top", reason: "a vaccine card page" };
   if (input.kind !== "question") return { tier: "standard", reason: `a ${input.kind === "week" ? "week note" : input.kind === "meal_plan" ? "meal plan change" : input.kind}` };

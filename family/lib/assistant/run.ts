@@ -160,7 +160,7 @@ export async function askAssistant({ supabase, me, turns, question, screen = nul
   ctx.situation = await loadSituation(ctx).catch(() => "");
   if (signal?.aborted) return stopped();
   // One model for the whole question, chosen once the router has matched its skills.
-  route = pickModel({ kind: "question", skills: ctx.selection.routed.map((s) => s.id), question, turns: turns.length, lang: me.member.lang ?? null }, testModel);
+  route = pickModel({ kind: "question", skills: ctx.selection.routed.map((s) => s.id), question, turns: turns.length, lang: me.member.lang ?? null, names: ctx.subjects.filter((s) => s.kind === "child").map((s) => s.name) }, testModel);
   Object.assign(usage, routeUsage(route));
   // Today's allowance for this home and member (and the whole deployment): no model call past it.
   // Checked once the route is known, so a log line the light tier answers is booked in its own

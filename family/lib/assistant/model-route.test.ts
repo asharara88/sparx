@@ -396,3 +396,23 @@ test("the question loop books its call once the route is known, with the lane, b
     for (const m of read(p).matchAll(/checkAllowance\(([^)]*)\)/g)) assert.equal(m[1], "supabase, me", `${p} passes no lane`);
   }
 });
+
+test("review 226: questions in the log languages, curly apostrophes and late wet-diaper qualifiers are not log lines", () => {
+  for (const [q, lang] of [
+    ["Когда она уснула", "ru"], ["сколько она выпила молока", "ru"], ["спит ли она", "ru"],
+    ["متى نامت", "ar"], ["كم شربت حليب", "ar"], ["هل نامت", "ar"],
+    ["natulog na ba siya", "en"], ["kailan siya natulog", "en"], ["ilang ml dumede", "en"],
+    ["amelala lini", "en"], ["መቼ ተኛች", "am"],
+    ["she isn’t drinking milk", "en"], ["she hasn’t peed", "en"], ["she didn’t drink her bottle", "en"],
+    ["wet diapers only twice since morning", "en"], ["only a total of two wet diapers since morning", "en"],
+    ["wet nappy once today", "en"],
+  ] as const) {
+    const r = ruleTier({ kind: "question", question: q, lang, turns: 0, skills: [] });
+    assert.notEqual(r.reason, LOG_LINE, q);
+    assert.equal(r.tier, "top", q);
+  }
+  // Still log lines: the eval's logs and a plain diaper count.
+  for (const q of ["tulog na si baby", "dede 120ml", "شربت ١٢٠ مل حليب", "мокрый подгузник", "amelala", "ህፃኑ ተኝቷል", "two wet diapers and a dirty one", "baby drink 120ml milk"]) {
+    assert.equal(isLogLine(q), true, q);
+  }
+});

@@ -167,12 +167,19 @@ household*); nothing in the code is tied to these people.
   speaker has checked yet, and worries with no illness word: purple, black poo, yellow eyes,
   not peeing, "barely", "all day"; digits of any script read as digits, so "٣٩" is 39;
   "fell asleep" and "fell back asleep" are not a fall, but "fell over asleep" is, and a wet
-  diaper counts only with "no", "few", "only", "dry", "not", "hasn't", "just", "one" and the
-  like among the three words before it): top, whatever else is true; (2) a log line, in any
+  diaper counts with "no", "few", "only", "dry", "not", "hasn't", "twice", "since" and the
+  like anywhere in the line, or "one" just before it; curly apostrophes read as straight): top, whatever else is true; (2) a log line, in any
   language and script, whatever the member's language: light. A log line is one sentence of
   at most 120 characters, first in its chat, with no question mark of any script, no
-  question word at its start, no "not" or "barely" (in English, Tagalog, Arabic, Russian,
-  Swahili), and a sign that it is a log: an amount with its unit, a clock time, or a log
+  English question word at its start, no question word of the other log languages anywhere
+  ("Когда она уснула", "متى نامت", "natulog na ba siya"), no "not" or "barely" (in English,
+  Tagalog, Arabic, Russian, Swahili), made only of log words (`lib/assistant/log-words.ts`:
+  after amounts, times and numbers are taken out, every word must be a log word, a small word
+  of a log, or a child's name; "only", "hot", "tylenol", "enough", "мало", "مافي", "lang",
+  "kidogo" or an emoji send the line on to the rules below; numbers are read too: a bare number,
+  a count, a sleep over 12 hours, a feed under 20 ml or 1 oz, two weights or a run of clock
+  times is not a plain log, nor is something eaten or drunk beside a nappy, poo or bath, nor a
+  word said twice "and"/"nang"/"и" itself), and a sign that it is a log: an amount with its unit, a clock time, or a log
   word (bottle, pampers, sleep, tulog, dede, شرب, подгуз, ተኝ, a-me-lala...) ("baby drink
   120ml milk", "tulog na si baby", "ህፃኑ ተኝቷል", "мокрый подгузник"). A short line with no
   log sign ("she pooped black", "bebe tiene fiebre") is not a log line and goes on to the
