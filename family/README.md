@@ -163,12 +163,18 @@ household*); nothing in the code is tied to these people.
   existed (`model-route.test.ts` holds that over every call site). While on, the rules run in
   this order: (1) the illness or the crying skill matched, or the question holds a red-flag
   word (fever, a temperature, breathing, vomiting, a rash, a fall, a medicine, and so on, in
-  English, Arabic and Russian): top, whatever else is true; (2) a milk photo: light; a morning
-  brief, evening digest, story, week note or week plan: standard; (3) a question not in English
-  (the member's language is not English, or the words are not in Latin letters): top; (4) a
-  short single question about today's log, under 120 characters, first in its chat, with no
-  skill matched: light; (5) a how-to question with exactly one skill matched: standard;
-  (6) anything else: top. The audit row's `usage` records the model that answered (from the
+  English, Arabic and Russian, and a first list in Tagalog, Swahili and Amharic that no native
+  speaker has checked yet; "fell asleep" is not a fall, and a wet diaper counts only with "no",
+  "few", "only" or "dry" just before it): top, whatever else is true; (2) a log line, in any
+  language and script, whatever the member's language: light. A log line is one sentence of
+  at most 120 characters, first in its chat, with no question mark of any script and no
+  question word at its start ("baby drink 120ml milk", "tulog na si baby", "ህፃኑ ተኝቷል",
+  "мокрый подгузник"), and its call is booked in the log lane (see *Spending limit*);
+  (3) a milk photo: light; a morning brief, evening digest, story, week note or week plan:
+  standard; (4) a question not in English (the member's language is not English, or the words
+  are not in Latin letters): top; (5) a short single question about today's log, under 120
+  characters, first in its chat, with no skill matched: light; (6) a how-to question with
+  exactly one skill matched: standard; (7) anything else: top. The audit row's `usage` records the model that answered (from the
   response, so a server-side fallback shows), `asked_model`, `tier`, `reason`, and `rule_tier`:
   what the rules say for that request even while routing is off. The memory suggester is not
   routed: it keeps `ASSISTANT_REMEMBER_MODEL`. `docs/queries/assistant_usage.sql` gives calls
@@ -176,6 +182,10 @@ household*); nothing in the code is tied to these people.
   answers the eval set with one model (`claude-haiku-5-5`, `claude-sonnet-5-5`,
   `claude-fable-5-2`) without touching the settings; the set's health cases must each reach
   the top tier, and the unit tests hold the rules to that without a model call.
+  `--group log_line` runs only the log lines (a nanny's English, Taglish, Amharic, Swahili,
+  Arabic, Russian, and two worried lines with no red-flag word that must still name a doctor):
+  `npm run eval:assistant -- --group log_line --model claude-haiku-5-5`, then the same with
+  `claude-sonnet-5-5`, to see whether the light tier can take them. Each case is a real call.
 - **Spending limit:** before every model call (a question, a brief or story, a chat read, a
   milk photo, a week plan, a change to the meal plan) the server books it with `assistant_reserve()`
   (`lib/assistant/allowance.ts`): the check and the booking are one step under a lock, so
@@ -188,6 +198,17 @@ household*); nothing in the code is tied to these people.
   turns the helper off for every home but the first. Past a limit the member sees a plain
   sentence and no model is called. Set a monthly spend limit on the Anthropic key as the
   hard backstop.
+  The log lane (migration `…7190`): while `ASSISTANT_ROUTING=1`, a log line the light tier
+  answers ("baby drink 120ml milk") is booked apart, so a carer logging all day by typing
+  does not use up the home's questions. It counts against `assistant_daily_log` in
+  `household.settings`, 30 a day by default (JSON null: no limit; the first home has none
+  unless set), with no per-member limit, and never against the 40 and 20 above; questions
+  never count against it. `ASSISTANT_DAILY_TOTAL` counts both lanes. Why 30: the live audit
+  found one home, 23 active days, 56 log-shaped lines, a median of 1 a day, 6 at the 90th
+  percentile and 12 on the busiest day; 30 is 2.5 times that day. Read it again after a week
+  of a carer using it. Past it the member reads "The helper has logged 30 things for this
+  home today. It starts again at midnight. You can still log on the screen." With routing
+  off nothing is booked in the log lane: every call is booked as before.
   A vaccine card page: one call (`/api/vaccines/card`, behind `VACCINE_CARD`: unset is the first
   home only, `all` every home, `off` none). It is booked like a milk photo, after the reading
   is started, and is exactly one request (no retry, no fallback model). On top of the limits

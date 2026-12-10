@@ -12,17 +12,25 @@
  * The rules, in order, used only while the switch is on:
  *   1. the illness or the crying skill matched, or the question holds a red-flag term: top.
  *      Checked first, for every kind, so nothing below can send a worried question down.
- *   2. a milk photo: light. A brief, digest, story, week note, plan or meal plan change:
+ *   2. a log line, in any language or script, whatever the member's language: light. A log
+ *      line is one short sentence (at most SHORT_CHARS), first in the chat, with no question
+ *      mark of any script and no question word at its start ("baby drink 120ml milk",
+ *      "tulog na si baby", "ህፃኑ ተኝቷል"); any skill may have matched but illness and crying,
+ *      which rule 1 has already sent up. Its model call is booked in its own daily lane
+ *      (laneFor, assistant_reserve's p_lane 'log'), so a carer logging all day does not use
+ *      up the home's questions.
+ *   3. a milk photo: light. A brief, digest, story, week note, plan or meal plan change:
  *      standard. A vaccine card
  *      page: top (handwriting and Arabic are the hard part, and a misread date is the risk);
  *      VACCINE_CARD_MODEL, when set, is its model whatever the switch says.
- *   3. a question not in English: top.
- *   4. a short single question about today's log, with no earlier turns and no skill: light.
- *   5. a how-to question with exactly one matched skill: standard.
- *   6. anything else: top.
+ *   4. a question not in English: top.
+ *   5. a short single question about today's log, with no earlier turns and no skill: light.
+ *   6. a how-to question with exactly one matched skill: standard.
+ *   7. anything else: top.
  *
- * No "@/" imports: the unit tests run it as it is.
+ * No "@/" imports: the unit tests run it as it is (question-start.ts is pure too).
  */
+import { QUESTION } from "./question-start.ts";
 
 export type RouteKind = "question" | "brief" | "digest" | "story" | "week" | "plan" | "milk_photo" | "vaccine_card" | "meal_plan";
 export type Tier = "light" | "standard" | "top";
@@ -91,11 +99,21 @@ export const RED_FLAG_TERMS: readonly string[] = [
   "refus", "not feeding", "won't feed", "wont feed", "not eating", "not drinking",
   "seizure", "fit", "convuls", "shaking", "jerking", "fell", "fall", "dropped", "hit her head", "hit his head", "bump", "injur", "hurt", "burn", "swallow", "poison", "medicine", "dose", "overdose",
   "paracetamol", "ibuprofen", "calpol", "nurofen", "panadol", "antibiotic", "antihistamine", "syrup", "drops for",
-  "soft spot", "fontanel", "inconsolable", "won't stop crying", "wont stop crying", "screaming", "pain", "emergency", "urgent", "ambulance", "hospital", "doctor", "998", "999", "911",
+  "soft spot", "fontanel", "inconsolable", "won't stop crying", "wont stop crying", "crying for", "screaming", "pain", "emergency", "urgent", "ambulance", "hospital", "doctor", "998", "999", "911",
   // Arabic
   "حرارة", "حمى", "سخونة", "تنفس", "يتنفس", "تتنفس", "قيء", "تقيؤ", "استفراغ", "إسهال", "دم", "طفح", "حساسية", "تشنج", "وقعت", "سقطت", "دواء", "جرعة", "ألم", "مريضة", "مريض", "طوارئ", "مستشفى", "طبيب", "دكتور",
   // Russian
   "температур", "жар", "дыш", "дыхан", "рвот", "тошн", "понос", "кров", "сыпь", "аллерг", "судорог", "упал", "ударил", "лекарств", "доз", "боль", "болит", "болеет", "скорая", "больниц", "врач",
+  // Tagalog, Swahili and Amharic, the languages a nanny may type in: fever, vomiting, breathing
+  // trouble, a fall, blood, a rash or allergy, a seizure. NOT YET CHECKED BY A NATIVE SPEAKER
+  // (Mido's step): from dictionaries, word starts as everywhere above; Ethiopic letters are
+  // letters (\p{L}), so the word-start rule holds for Amharic too.
+  // Tagalog
+  "lagnat", "sinuka", "suka", "nagsuka", "nagsusuka", "hirap huminga", "hindi makahinga", "nahulog", "dugo", "dumudugo", "pantal", "kombulsyon", "kumbulsyon", "nangisay",
+  // Swahili
+  "homa", "kutapika", "anatapika", "ametapika", "kupumua", "ameanguka", "alianguka", "damu", "upele", "degedege",
+  // Amharic
+  "ትኩሳት", "ማስታወክ", "አስታወከ", "መተንፈስ", "ወደቀ", "ደም", "ሽፍታ", "መንቀጥቀጥ",
 ];
 
 const LETTER = /\p{L}/u;
@@ -117,8 +135,38 @@ export function holdsTerm(text: string, term: string): boolean {
   return false;
 }
 
+/**
+ * Falling asleep is not a fall: "fell asleep", "falling asleep", "fell back asleep", "fell into
+ * a nap", where the sleep word comes right after (one word between at most). Only these words
+ * are taken out before "fell" and "fall" are looked for, so "she fell off the bed and fell
+ * asleep" is still a fall.
+ */
+const FALL_ASLEEP = /\b(?:fell|falls?|falling|fallen)\s+(?:[a-z]+\s+)?(?:asleep|into\s+(?:a\s+)?(?:[a-z]+\s+)?(?:nap|sleep|doze))\b/gi;
+const FALL_TERMS = new Set(["fell", "fall"]);
+/** A wet diaper is the usual thing to log; only few, none or dry ones are a worry. */
+const WET_TERMS = new Set(["wet napp", "wet diaper"]);
+const FEW_WORDS = new Set(["no", "few", "fewer", "only", "dry"]);
+
+/** The term at a word start with one of FEW_WORDS among the three words before it. */
+function fewWet(text: string, term: string): boolean {
+  const t = text.toLowerCase();
+  for (let i = t.indexOf(term); i >= 0; i = t.indexOf(term, i + 1)) {
+    if (i > 0 && LETTER.test(t[i - 1])) continue;
+    const before = t.slice(0, i).split(/[^\p{L}\p{N}']+/u).filter(Boolean).slice(-3);
+    if (before.some((w) => FEW_WORDS.has(w))) return true;
+  }
+  return false;
+}
+
 export function redFlag(question: string): string | null {
-  return RED_FLAG_TERMS.find((term) => holdsTerm(question, term)) ?? null;
+  const noSleepFall = question.replace(FALL_ASLEEP, " ");
+  return (
+    RED_FLAG_TERMS.find((term) => {
+      if (FALL_TERMS.has(term)) return holdsTerm(noSleepFall, term);
+      if (WET_TERMS.has(term)) return fewWet(question, term);
+      return holdsTerm(question, term);
+    }) ?? null
+  );
 }
 
 /** English: the member's language is English (or unset) and the question is written in Latin letters only. */
@@ -131,6 +179,25 @@ const LOG_WORDS = /\b(when|last|how many|how much|how long|how often|today|tonig
 const HOW_TO = /\b(how (do|can|could|should|to)|what (can|could|should) (i|we)|what helps|any (tips?|ideas?|advice)|tips?|ideas? for|help (with|me)|best way|way to)\b/i;
 /** A question this long is not "a short single question". */
 export const SHORT_CHARS = 120;
+/** A question mark in any script: Latin, Arabic, full-width, Ethiopic. */
+const QUESTION_MARK = /[?؟？፧]/;
+/** Sentence ends in any script; a dot between digits ("38.4", "1.5 oz") is not one. */
+const SENTENCE_END = /(?<!\d)\.|\.(?!\d)|[?!؟።？፧]/;
+/** The reason ruleTier gives a log line; laneFor books those in their own lane. */
+export const LOG_LINE = "a log line";
+
+/**
+ * A log line: what a carer types to log something, in any language. One short sentence
+ * (1 to SHORT_CHARS characters), first in the chat, no question mark of any script anywhere,
+ * and no question word at its start. Rule 2 also needs that no red-flag term and neither the
+ * illness nor the crying skill matched; those are checked before it.
+ */
+export function isLogLine(question: string, turns = 0): boolean {
+  const q = question.trim();
+  if (turns !== 0 || q.length < 1 || q.length > SHORT_CHARS) return false;
+  if (QUESTION_MARK.test(q) || QUESTION.test(q)) return false;
+  return q.split(SENTENCE_END).filter((s) => s.trim()).length === 1;
+}
 
 /** What the rules say, whatever the switch says. */
 export function ruleTier(input: RouteInput): { tier: Tier; reason: string } {
@@ -140,6 +207,7 @@ export function ruleTier(input: RouteInput): { tier: Tier; reason: string } {
   if (top) return { tier: "top", reason: `the ${top} skill matched` };
   const flag = q ? redFlag(q) : null;
   if (flag) return { tier: "top", reason: `red-flag term: ${flag}` };
+  if (input.kind === "question" && isLogLine(q, input.turns ?? 0)) return { tier: "light", reason: LOG_LINE };
   if (input.kind === "milk_photo") return { tier: "light", reason: "a milk photo" };
   if (input.kind === "vaccine_card") return { tier: "top", reason: "a vaccine card page" };
   if (input.kind !== "question") return { tier: "standard", reason: `a ${input.kind === "week" ? "week note" : input.kind === "meal_plan" ? "meal plan change" : input.kind}` };
@@ -164,6 +232,16 @@ export function routeModel(input: RouteInput, cfg: RouteConfig, override?: strin
   // Off: the model every request got before routing existed, whatever the tier settings say.
   if (!cfg.routing) return { tier: "top", model: cfg.base, reason: "routing is off" };
   return { tier: rule.tier, model: cfg.models[rule.tier], reason: rule.reason };
+}
+
+/**
+ * The daily lane a request is booked in (assistant_reserve's p_lane): "log" for a log line the
+ * light tier answers, null (the usual lane) for everything else. Only a route routeModel gave
+ * from the rules says "a log line": with routing off the reason is "routing is off", and with
+ * the eval's model under test it starts "model under test", so both book exactly as before.
+ */
+export function laneFor(route: Pick<Route, "tier" | "reason">): "log" | null {
+  return route.tier === "light" && route.reason === LOG_LINE ? "log" : null;
 }
 
 /** A model id the eval may ask for: Claude's own naming, nothing else. */

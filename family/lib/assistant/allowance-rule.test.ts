@@ -31,3 +31,23 @@ test("the deployment switches: other homes off, and a total for all homes", () =
   assert.equal(dailyTotal(" 300 "), 300);
   assert.equal(dailyTotal("12.5"), null, "a whole number only, as the database is given");
 });
+
+test("the log lane: its own limit, never the home's or the member's", () => {
+  const log = { ...base, lane: "log" as const, log_calls: 0, log_limit: 30 };
+  assert.deepEqual(decideAllowance(log, {}), { ok: true });
+  assert.deepEqual(decideAllowance({ ...log, home_calls: 40, member_calls: 20 }, {}), { ok: true }, "a home out of questions can still log");
+  const full = decideAllowance({ ...log, log_calls: 30 }, {});
+  assert.equal(full.ok, false);
+  assert.match((full as { message: string }).message, /^The helper has logged 30 things for this home today\. It starts again at midnight\./);
+  assert.match((decideAllowance({ ...log, log_calls: 1, log_limit: 1 }, {}) as { message: string }).message, /logged 1 thing for/);
+  assert.deepEqual(decideAllowance({ ...log, log_calls: 900, log_limit: null }, {}), { ok: true }, "no log limit is no limit");
+  // The deployment switches hold for the log lane too.
+  assert.equal(decideAllowance(log, { otherHomes: "off" }).ok, false);
+  assert.equal(decideAllowance({ ...log, total_calls: 300 }, { dailyTotal: "300" }).ok, false);
+});
+
+test("the usual lane ignores the log counts", () => {
+  assert.deepEqual(decideAllowance({ ...base, log_calls: 900, log_limit: 30 }, {}), { ok: true });
+  assert.deepEqual(decideAllowance({ ...base, lane: null, log_calls: 30, log_limit: 30 }, {}), { ok: true });
+  assert.equal(decideAllowance({ ...base, lane: null, home_calls: 40, log_calls: 0, log_limit: 30 }, {}).ok, false);
+});

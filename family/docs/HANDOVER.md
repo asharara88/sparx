@@ -569,7 +569,12 @@ Open:
   `delete from private.home_starts where user_id = '<that id>' and made_at > now() - interval '24 hours';`
   and ban the account in Supabase Auth. To open sign-ups to anyone again (the database owner
   only; no API role can): `update private.platform set start_code_needed = false;`. The helper
-  is capped per home and per member each day (README, "Spending limit"); the child's emergency
+  is capped per home and per member each day (README, "Spending limit"), and with
+  `ASSISTANT_ROUTING=1` log lines typed in any language go to the light tier and are capped
+  apart, 30 a home a day (`assistant_daily_log`, migration `…7190`; 2.5 times the busiest day
+  in the live audit, to be read again after a week of a carer using it; the Tagalog, Swahili
+  and Amharic red-flag words in `lib/assistant/model-route.ts` wait for a native speaker's
+  check, Mido's step); the child's emergency
   number is the family's own (new homes get it from the time zone where certain, else they type
   it). Still shared by every home and editable only from the first: roles and permissions, entry
   types, the UAE vaccine schedule and the helper's skills.

@@ -9,7 +9,15 @@
  * on the server cover the whole deployment: ASSISTANT_OTHER_HOMES=off turns the
  * helper off for every other home, ASSISTANT_DAILY_TOTAL caps all homes together
  * (counted per UTC day).
+ *
+ * Two lanes. The usual one holds every call above. The log lane holds the log lines the
+ * light tier answers ("baby drink 120ml milk"), only while ASSISTANT_ROUTING is on: they
+ * count against the home's own log limit (assistant_daily_log, 30 by default, none for the
+ * platform home unless set), never against the home's or the member's usual limits, and a
+ * question never against the log limit. The deployment-wide total counts both lanes.
  */
+
+export type AllowanceLane = "log" | null;
 
 export interface AllowanceCounts {
   home_calls: number;
@@ -19,6 +27,11 @@ export interface AllowanceCounts {
   member_limit: number | null;
   total_calls: number;
   platform: boolean;
+  /** The lane asked for: "log", or null/absent for the usual one. */
+  lane?: AllowanceLane;
+  /** The log lane's calls in the home's day, and its limit (null: none). */
+  log_calls?: number;
+  log_limit?: number | null;
 }
 
 export interface AllowanceSwitches {
@@ -45,6 +58,13 @@ export function decideAllowance(c: AllowanceCounts, s: AllowanceSwitches): Allow
   const total = dailyTotal(s.dailyTotal);
   if (total != null && c.total_calls >= total) {
     return { ok: false, error: "limit", message: "The helper is resting until midnight. Everything else in the app works as usual." };
+  }
+  if (c.lane === "log") {
+    const limit = c.log_limit ?? null;
+    if (limit != null && (c.log_calls ?? 0) >= limit) {
+      return { ok: false, error: "limit", message: `The helper has logged ${limit} ${limit === 1 ? "thing" : "things"} for this home today. It starts again at midnight. You can still log on the screen.` };
+    }
+    return { ok: true };
   }
   if (c.home_limit != null && c.home_calls >= c.home_limit) {
     return { ok: false, error: "limit", message: `The helper has done ${c.home_limit} ${c.home_limit === 1 ? "thing" : "things"} for this home today. It starts again at midnight.` };

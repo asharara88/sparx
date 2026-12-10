@@ -57,7 +57,7 @@ set every request goes to `ASSISTANT_MODEL`, as before.
 | Variable | Default | What it does | To undo |
 |---|---|---|---|
 | `ASSISTANT_ROUTING` | unset (off) | `1` switches routing on. Any other value, or none, is off: every request is top tier and goes to `ASSISTANT_MODEL`, and the three settings below are not read. | Delete it (or set it to `0`) and redeploy. |
-| `ASSISTANT_MODEL_LIGHT` | `ASSISTANT_MODEL` | The model for the light tier: a milk photo, and a short single question about today's log. | Delete it: the tier goes back to `ASSISTANT_MODEL`. |
+| `ASSISTANT_MODEL_LIGHT` | `ASSISTANT_MODEL` | The model for the light tier: a milk photo, a short single question about today's log, and a log line typed in any language ("baby drink 120ml milk", "tulog na si baby"). Log lines are booked in their own daily lane, 30 a home by default (`assistant_daily_log`; README, *Spending limit*). | Delete it: the tier goes back to `ASSISTANT_MODEL`. |
 | `ASSISTANT_MODEL_STANDARD` | `ASSISTANT_MODEL` | The model for the standard tier: the morning brief, the evening digest, the story, the week note, the week plan, and a how-to question on one topic. | Delete it. |
 | `ASSISTANT_MODEL_TOP` | `ASSISTANT_MODEL` | The model for the top tier: anything about illness or crying, any red-flag word, every question not in English, and everything no lighter rule fits. | Delete it. |
 
@@ -65,7 +65,9 @@ Order to switch on, when the time comes: set one tier's model, then `ASSISTANT_R
 redeploy, and read `docs/queries/assistant_usage.sql` in the Supabase SQL editor a day later.
 Before that, the same query already shows (columns `rules_say_light`, `rules_say_standard`) how
 many of each day's calls the rules would have moved, and `npm run eval:assistant -- --model <id>`
-marks a candidate model on the eval set. A variable changed in Vercel takes effect on the
+marks a candidate model on the eval set (`-- --group log_line --model claude-haiku-5-5` marks it
+on the log lines alone). With routing on, log lines use the log lane's own limit
+(`assistant_daily_log` in `household.settings`, 30 by default), not the home's 40 questions. A variable changed in Vercel takes effect on the
 next deploy.
 
 ## 3. Needed for push notifications and the daily cron

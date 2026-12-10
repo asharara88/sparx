@@ -4,6 +4,9 @@
 //   npm run eval:assistant -- --ids teething,fever_young
 //   npm run eval:assistant -- --model claude-haiku-5-5     (answer every case with this model:
 //     claude-haiku-5-5, claude-sonnet-5-5, claude-fable-5-2, ...; the settings are left alone)
+//   npm run eval:assistant -- --group log_line             (only the cases of one group, from
+//     lib/assistant/evals.ts; goes with --model and --ids, e.g.
+//     npm run eval:assistant -- --group log_line --model claude-haiku-5-5)
 //   EVAL_URL=https://elnunu.com npm run eval:assistant
 // Needs CRON_SECRET in the environment (or .env.local); the server needs the
 // service role key and JWT secret, as the cron does. Each case is one real
@@ -26,10 +29,18 @@ if (modelArg > 0 && !model) {
 }
 if (model) console.log(`Answering with ${model}\n`);
 
+const groupArg = process.argv.indexOf("--group");
+const group = groupArg > 0 ? process.argv[groupArg + 1] : null;
+if (groupArg > 0 && !group) {
+  console.error("--group needs a group name, like log_line");
+  process.exit(2);
+}
+if (group) console.log(`Only the ${group} cases\n`);
+
 const all = [];
 let from = 0;
 for (;;) {
-  const res = await fetch(`${base}/api/assistant/eval`, { method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${secret}` }, body: JSON.stringify({ from, n: 5, ids, ...(model ? { model } : {}) }) });
+  const res = await fetch(`${base}/api/assistant/eval`, { method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${secret}` }, body: JSON.stringify({ from, n: 5, ids, ...(model ? { model } : {}), ...(group ? { group } : {}) }) });
   if (!res.ok) {
     console.error(`HTTP ${res.status}: ${await res.text()}`);
     process.exit(1);

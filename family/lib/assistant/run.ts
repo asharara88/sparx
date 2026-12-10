@@ -10,7 +10,7 @@ import { loadSituation } from "./situation";
 import { anthropicOptions, modelConfigured } from "@/lib/server/anthropic";
 import { isAbort, withTimeout } from "./wait";
 import { namesSaid } from "./which-child";
-import { routeConfig, routeModel, ruleTier, type Route, type RouteInput } from "./model-route";
+import { laneFor, routeConfig, routeModel, ruleTier, type Route, type RouteInput } from "./model-route";
 
 /**
  * The agent loop. One question in, one answer out, with as many tool rounds
@@ -137,10 +137,6 @@ export async function askAssistant({ supabase, me, turns, question, screen = nul
   if (!assistantConfigured()) {
     return { ok: false, error: "not_configured", message: "The assistant is not set up yet (no ANTHROPIC_API_SECRET_KEY on the server)." };
   }
-  // Today's allowance for this home and member (and the whole deployment): no model call past it.
-  const allowed = await checkAllowance(supabase, me);
-  if (!allowed.ok) return allowed;
-
   // Until the skills are matched the request has no route of its own: a stop before then is recorded at the top tier.
   let route = pickModel({ kind: "question", question, turns: turns.length, lang: me.member.lang ?? null }, testModel);
   const usage = emptyUsage(route);
@@ -166,6 +162,11 @@ export async function askAssistant({ supabase, me, turns, question, screen = nul
   // One model for the whole question, chosen once the router has matched its skills.
   route = pickModel({ kind: "question", skills: ctx.selection.routed.map((s) => s.id), question, turns: turns.length, lang: me.member.lang ?? null }, testModel);
   Object.assign(usage, routeUsage(route));
+  // Today's allowance for this home and member (and the whole deployment): no model call past it.
+  // Checked once the route is known, so a log line the light tier answers is booked in its own
+  // lane; with routing off, or the eval's model under test, the lane is the usual one.
+  const allowed = await checkAllowance(supabase, me, laneFor(route));
+  if (!allowed.ok) return allowed;
   const tools = buildTools(ctx);
   const byName = new Map(tools.map((t) => [t.def.name, t]));
   const system = systemBlocks(ctx);

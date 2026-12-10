@@ -11,16 +11,17 @@ export const dynamic = "force-dynamic";
 export const maxDuration = 300;
 
 /**
- * POST { from?, n?, ids?, model? } with the cron secret: runs eval cases as the members
+ * POST { from?, n?, ids?, model?, group? } with the cron secret: runs eval cases as the members
  * they name, in the first home only (a short-lived JWT per member row, so RLS
  * applies exactly as in the app) and grades each answer. `model` answers every case with
  * that model instead of the one the settings name (to compare models on the same set).
+ * `group` runs only the cases of that group ("log_line"); with `ids`, the cases in both.
  * Costs real model calls;
  * run it on purpose, from scripts/assistant-eval.mjs. Never on the schedule.
  */
 export async function POST(req: Request) {
   if (!cronAuthorized(req)) return NextResponse.json({ ok: false, error: "not_allowed" }, { status: 401 });
-  let body: { from?: unknown; n?: unknown; ids?: unknown; model?: unknown } = {};
+  let body: { from?: unknown; n?: unknown; ids?: unknown; model?: unknown; group?: unknown } = {};
   try {
     body = (await req.json()) as typeof body;
   } catch {
@@ -29,9 +30,12 @@ export async function POST(req: Request) {
   if (body.model != null && !validModelId(body.model)) return NextResponse.json({ ok: false, error: "bad_request", message: "model must be a Claude model id, like claude-haiku-5-5." }, { status: 400 });
   const model = (body.model as string | undefined) ?? null;
   const ids = Array.isArray(body.ids) ? (body.ids as unknown[]).map(String) : null;
+  const group = body.group == null ? null : String(body.group);
+  if (group != null && !CASES.some((c) => c.group === group)) return NextResponse.json({ ok: false, error: "bad_request", message: `no eval cases in the group ${group}.` }, { status: 400 });
   const from = Math.max(0, Number(body.from) || 0);
   const n = Math.min(10, Math.max(1, Number(body.n) || 5));
-  const cases = (ids ? CASES.filter((c) => ids.includes(c.id)) : CASES).slice(from, from + n);
+  const chosen = CASES.filter((c) => (!ids || ids.includes(c.id)) && (!group || c.group === group));
+  const cases = chosen.slice(from, from + n);
 
   let service;
   try {
@@ -98,5 +102,5 @@ export async function POST(req: Request) {
       results.push({ id: c.id, member: c.member, pass: false, failures: [e instanceof Error ? e.message : "failed"], ms: Date.now() - t0 });
     }
   }
-  return NextResponse.json({ ok: true, total: ids ? cases.length : CASES.length, from, results });
+  return NextResponse.json({ ok: true, total: chosen.length, from, results });
 }

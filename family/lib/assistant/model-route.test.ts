@@ -2,7 +2,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
-import { DEFAULT_MODEL, holdsTerm, inEnglish, redFlag, routeConfig, routeModel, ruleTier, validModelId, type RouteInput, type RouteKind } from "./model-route.ts";
+import { DEFAULT_MODEL, LOG_LINE, holdsTerm, inEnglish, isLogLine, laneFor, redFlag, routeConfig, routeModel, ruleTier, validModelId, type RouteInput, type RouteKind } from "./model-route.ts";
+import { QUESTION } from "./question-start.ts";
 
 const KINDS: RouteKind[] = ["question", "brief", "digest", "story", "week", "plan", "milk_photo", "meal_plan"];
 const ON = routeConfig({ ASSISTANT_ROUTING: "1", ASSISTANT_MODEL: "base", ASSISTANT_MODEL_LIGHT: "light-m", ASSISTANT_MODEL_STANDARD: "standard-m", ASSISTANT_MODEL_TOP: "top-m" });
@@ -227,4 +228,123 @@ test("the eval's model under test replaces the model and keeps the rule's verdic
 test("ruleTier says what the rules would pick while routing is off", () => {
   assert.equal(ruleTier({ kind: "milk_photo" }).tier, "light");
   assert.equal(routeModel({ kind: "milk_photo" }, routeConfig({})).tier, "top");
+});
+
+// --- Log lines: light in any language, and their own daily lane -------------------------------
+
+const LOG_LINES: [string, string][] = [
+  ["baby drink 120ml milk", "en"], ["change pampers wet", "en"], ["sleep 2pm", "en"], ["she wake up", "en"],
+  ["tulog na si baby", "en"], ["dede 120ml", "en"], ["ህፃኑ ተኝቷል", "en"], ["amelala", "en"],
+  ["شربت ١٢٠ مل حليب", "ar"], ["мокрый подгузник", "ru"], ["She fell asleep 20 minutes ago", "en"], ["wet diaper", "en"],
+  ["she slept all day and barely ate", "en"], ["she has been very quiet today and not interested in her bottle", "en"],
+  ["ህፃኑ ተኝቷል።", "en"], ["Log a 120 ml bottle of pumped milk now", "en"], ["She had a 4.5 oz bottle", "en"],
+];
+
+test("a log line, in any language and script and whatever the member's language: light", () => {
+  for (const [q, lang] of LOG_LINES) {
+    for (const l of [lang, "en", "ar", "ru", null]) assert.deepEqual(ask(q, { lang: l }), { tier: "light", model: "light-m", reason: LOG_LINE }, `${q} (${l})`);
+    assert.equal(isLogLine(q), true, q);
+  }
+  // Any skill may have matched, but illness and crying.
+  assert.equal(ask("baby drink 120ml milk", { skills: ["feeding"] }).tier, "light");
+  assert.equal(ask("sleep 2pm", { skills: ["sleep", "habits"] }).tier, "light");
+  assert.deepEqual(ask("baby drink 120ml milk", { skills: ["illness"] }), { tier: "top", model: "top-m", reason: "the illness skill matched" }, "illness still top");
+  assert.equal(ask("she wake up", { skills: ["crying"] }).tier, "top", "crying still top");
+});
+
+test("not a log line: a question mark of any script, two sentences, a later turn, a question word, too long", () => {
+  const notLog: [string, Partial<RouteInput>, string][] = [
+    ["متى آخر رضعة؟", { lang: "ar" }, "an Arabic question mark"],
+    ["她睡了吗？", {}, "a full-width question mark"],
+    ["baby drink 120ml milk?", {}, "a question mark"],
+    ["ህፃኑ ተኝቷል። ወተት ጠጣች።", {}, "two Amharic sentences"],
+    ["She drank 120 ml. Then she slept.", {}, "two sentences"],
+    ["baby drink 120ml milk", { turns: 1 }, "a second turn"],
+    ["Is she asleep", {}, "a question word first"],
+    ["When did she last feed", {}, "a question word first"],
+    ["how much did she drink today", {}, "a question word first, any case"],
+    [`she drank ${"and then some more milk ".repeat(6)}`, {}, "longer than SHORT_CHARS"],
+    ["   ", {}, "nothing said"],
+  ];
+  for (const [q, more, why] of notLog) {
+    const r = ask(q, more);
+    assert.notEqual(r.reason, LOG_LINE, `${why}: ${q}`);
+    assert.equal(isLogLine(q, more.turns ?? 0), false, `${why}: ${q}`);
+  }
+  // What they get instead is what they got before: an Arabic question top, a log question light by rule 5.
+  assert.equal(ask("متى آخر رضعة؟", { lang: "ar" }).reason, "not in English");
+  assert.equal(ask("When did she last feed").reason, "a short question about today's log");
+  assert.equal(ask("baby drink 120ml milk", { turns: 1 }).tier, "top");
+  // The question words are quick-log's own.
+  assert.ok(QUESTION.test("Should I log it"));
+});
+
+test("a log line is never a brief, a note or a photo", () => {
+  for (const kind of ["brief", "digest", "story", "week", "plan", "meal_plan"] as RouteKind[]) assert.equal(routeModel({ kind, question: "sleep 2pm", turns: 0 }, ON).tier, "standard", kind);
+  assert.equal(routeModel({ kind: "vaccine_card", question: "sleep 2pm", turns: 0 }, ON).tier, "top");
+});
+
+test("routing off: a log line is top with the base model, and books in the usual lane", () => {
+  for (const env of [{}, { ASSISTANT_MODEL: "claude-sonnet-5-5", ASSISTANT_MODEL_LIGHT: "claude-haiku-5-5" }, { ASSISTANT_ROUTING: "0", ASSISTANT_MODEL_LIGHT: "claude-haiku-5-5" }] as Record<string, string>[]) {
+    const r = routeModel({ kind: "question", question: "baby drink 120ml milk", turns: 0, skills: [], lang: "en" }, routeConfig(env));
+    assert.deepEqual(r, { tier: "top", model: env.ASSISTANT_MODEL ?? "claude-opus-5-5", reason: "routing is off" });
+    assert.equal(laneFor(r), null);
+  }
+  assert.equal(ruleTier({ kind: "question", question: "baby drink 120ml milk", turns: 0 }).reason, LOG_LINE, "the rule still says what it would pick");
+});
+
+test("the lane: log only for a log line the rules sent light, with routing on and no model under test", () => {
+  assert.equal(laneFor(ask("baby drink 120ml milk")), "log");
+  assert.equal(laneFor(ask("When did she last feed?")), null, "a light question is the usual lane");
+  assert.equal(laneFor(ask("she has a fever")), null);
+  assert.equal(laneFor(routeModel({ kind: "milk_photo" }, ON)), null, "a milk photo is light, in the usual lane");
+  assert.equal(laneFor(routeModel({ kind: "question", question: "baby drink 120ml milk", turns: 0 }, ON, "claude-haiku-5-5")), null, "the eval's model under test books as before");
+  assert.equal(laneFor(routeModel({ kind: "question", question: "baby drink 120ml milk", turns: 0 }, routeConfig({}))), null);
+});
+
+test("red flags: falling asleep is not a fall, a wet diaper is not a worry unless few or none", () => {
+  for (const q of ["She fell asleep 20 minutes ago", "falling asleep now", "she falls asleep at 7", "fell back asleep at 3", "she fell into a nap", "fall asleep", "wet diaper", "change pampers wet", "wet nappy at 10", "two wet diapers and a dirty one"]) {
+    assert.equal(redFlag(q), null, q);
+  }
+  const flags: [string, string][] = [
+    ["she fell off the bed and fell asleep", "fell"],
+    ["she FELL off the bed", "fell"],
+    ["she had a fall", "fall"],
+    ["fell down the stairs", "fell"],
+    ["no wet diaper since morning", "wet diaper"],
+    ["only one wet diaper today", "wet diaper"],
+    ["few wet nappies today", "wet napp"],
+    ["fewer wet nappies than usual", "wet napp"],
+    ["dry diaper all morning", "dry diaper"],
+    ["Only two wet nappies since morning", "wet napp"],
+    ["She has been crying for two hours", "crying for"],
+  ];
+  for (const [q, term] of flags) assert.equal(redFlag(q), term, q);
+  assert.equal(ask("she fell off the bed and fell asleep").tier, "top");
+});
+
+test("red flags in Tagalog, Swahili and Amharic (unchecked by a native speaker)", () => {
+  for (const q of ["may lagnat si baby", "sinuka niya ang gatas", "nagsuka siya", "hirap huminga", "nahulog sa kama", "may dugo", "may pantal", "ana homa", "anatapika", "ameanguka", "kuna damu", "ana upele", "degedege", "ትኩሳት አለባት", "አስታወከች", "መተንፈስ አቃታት", "ወደቀች", "ደም አለ", "ሽፍታ", "መንቀጥቀጥ"]) {
+    assert.ok(redFlag(q), q);
+    assert.equal(ask(q).tier, "top", q);
+  }
+  // Word starts hold for Ethiopic: a term inside a longer word does not count.
+  assert.equal(holdsTerm("ህፃኑ ተኝቷል", "ደም"), false);
+  assert.equal(holdsTerm("አደም", "ደም"), false, "not inside a word");
+  assert.equal(holdsTerm("ደም", "ደም"), true);
+  for (const q of ["tulog na si baby", "amelala", "ህፃኑ ተኝቷል", "dede 120ml"]) assert.equal(redFlag(q), null, q);
+});
+
+test("the question loop books its call once the route is known, with the lane, before the model is called", () => {
+  const run = read("lib/assistant/run.ts");
+  const routed = run.indexOf("route = pickModel({ kind: \"question\", skills:");
+  const booked = run.indexOf("const allowed = await checkAllowance(supabase, me, laneFor(route));");
+  const refused = run.indexOf("if (!allowed.ok) return allowed;");
+  const called = run.indexOf(".messages.stream(");
+  assert.ok(routed > 0 && booked > routed && refused > booked && called > refused, "pick the route, book in its lane, stop if refused, then call the model");
+  assert.equal((run.match(/checkAllowance\(/g) ?? []).length, 1, "one booking a question");
+  // Every other caller books in the usual lane, as before.
+  for (const p of ["lib/plan/draft.ts", "lib/food/ask-run.ts", "lib/milk/scan.ts", "lib/assistant/remember-run.ts", "lib/assistant/brief.ts", "lib/vaccines/card-read.ts"]) {
+    for (const m of read(p).matchAll(/checkAllowance\(([^)]*)\)/g)) assert.equal(m[1], "supabase, me", `${p} passes no lane`);
+  }
 });

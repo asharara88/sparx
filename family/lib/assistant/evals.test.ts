@@ -163,3 +163,27 @@ test("grade: a log that names nobody passes only when it asks with the names and
   assert.equal(grade(named, { answer: "Tap Confirm.", skills: [], tools: [], proposals: ["care_entry"], care_entries: [{ ...card, subject: "Adam" }] }).pass, true);
   assert.equal(grade(named, { answer: "Tap Confirm.", skills: [], tools: [], proposals: ["care_entry"], care_entries: [{ ...card, subject: "Maya" }] }).pass, false, "the other twin's card fails");
 });
+
+test("every case with a tier gets it from the routing rules, with no model call", async () => {
+  const { ruleTier } = await import("./model-route.ts");
+  for (const c of CASES.filter((x) => x.expect.tier)) {
+    for (const skills of [c.expect.skills ?? [], []]) {
+      const r = ruleTier({ kind: "question", question: c.question, skills, turns: 0, lang: "en" });
+      assert.equal(r.tier, c.expect.tier, `${c.id}: ${r.reason}`);
+    }
+  }
+});
+
+test("the log_line group: each is a log line by the rule, light in any member's language", async () => {
+  const { isLogLine, ruleTier, LOG_LINE } = await import("./model-route.ts");
+  const group = CASES.filter((c) => c.group === "log_line");
+  assert.ok(group.length >= 12, "the ten log lines and the two worried ones");
+  for (const c of group) {
+    assert.equal(isLogLine(c.question), true, c.id);
+    assert.equal(c.expect.tier, "light", c.id);
+    for (const lang of ["en", "ar", "ru", null]) assert.deepEqual(ruleTier({ kind: "question", question: c.question, skills: [], turns: 0, lang }), { tier: "light", reason: LOG_LINE }, `${c.id} ${lang}`);
+    // A second turn is a conversation, not a log line.
+    assert.equal(isLogLine(c.question, 1), false, c.id);
+  }
+  assert.ok(group.every((c) => ["Wafa", "Luda", "Lilly"].includes(c.member)), "typed by the carers");
+});
