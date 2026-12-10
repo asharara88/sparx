@@ -122,15 +122,24 @@ export function startsIn(weeks: number): string {
 export const PRETERM_BEFORE_WEEKS = 37;
 export function daysEarly(gestation: unknown): number {
   if (typeof gestation !== "string" && typeof gestation !== "number") return 0;
-  const text = String(gestation).trim().toLowerCase();
-  // Two digits of weeks, then, in this order and each optional: a unit, a "+", "," or "and",
-  // and a day 0 to 6 with or without its unit ("34w2d", "34+2", "34 weeks 2 days").
-  const m = text.match(/^(\d{2})(?!\d)/);
-  if (!m) return 0;
-  let rest = text.slice(2).trim().replace(/^(weeks?|wks|wk|w)/, "").trim();
-  rest = rest.replace(/^(\+|,|and)/, "").trim();
-  const day = rest.match(/^([0-6])(?!\d)/);
-  const weeks = Number(m[1]);
+  // The whole text must read as weeks and days: two digits of weeks, then, each optional and in
+  // this order, a unit, a "+", "," or "and", and a day 0 to 6 with or without its unit
+  // ("34w2d", "34+2", "34 weeks 2 days"). Anything left over ("34+7", "34.5 weeks", a range
+  // "36-37 weeks") is not read at all: the calendar stays on the birth date.
+  let rest = String(gestation).trim().toLowerCase();
+  const take = (re: RegExp) => {
+    const m = rest.match(re);
+    if (m) rest = rest.slice(m[0].length);
+    return m;
+  };
+  const w = take(/^(\d{2})(?!\d)/);
+  if (!w) return 0;
+  const unit = take(/^\s*(weeks?|wks|wk|w)(?![a-z])/);
+  const sep = take(/^\s*(\+|,|and)(?![a-z])/);
+  const day = unit || sep || /^\s/.test(rest) ? take(/^\s*([0-6])(?!\d)/) : null;
+  if (day) take(/^\s*(days?|d)(?![a-z])/);
+  if (rest.trim() !== "") return 0;
+  const weeks = Number(w[1]);
   const extra = day ? Number(day[1]) : 0;
   if (weeks < 22 || weeks > 44 || weeks >= PRETERM_BEFORE_WEEKS) return 0;
   return 40 * 7 - (weeks * 7 + extra);

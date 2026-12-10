@@ -80,6 +80,10 @@ test("born early: the calendar counts from the due date (What to Expect, step 4)
   assert.equal(daysEarly("36+6"), 22);
   assert.equal(daysEarly("28 wks"), 84);
   // Term, and what it cannot read, leave the calendar on the birth date.
+  // What cannot be read whole is not read at all (Codex on #217).
+  for (const g of ["34+7", "34.5 weeks", "36-37 weeks", "36–37 weeks", "34 weeks gestation", "34w9d"]) assert.equal(daysEarly(g), 0, g);
+  assert.equal(daysEarly("34 weeks"), 42);
+  assert.equal(daysEarly(" 34 W "), 42);
   for (const g of ["37 weeks", "39+3", "40", "41 weeks", "Full term", "", "term", "3.2 kg", "340", "8", null, undefined, {}]) assert.equal(daysEarly(g), 0, String(g));
   assert.equal(calendarFrom("2026-01-01", { gestation: "34 weeks" }), "2026-02-12");
   assert.equal(calendarFrom("2026-01-01", { gestation: "39 weeks" }), "2026-01-01");
