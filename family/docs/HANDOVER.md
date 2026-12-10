@@ -312,6 +312,17 @@ Done and live:
   date") come six weeks later. Before the due date she is in no stretch. Term, empty or words
   it cannot read keep the birth date. `lib/leaps.ts` `calendarFrom`; vaccines, the guide, the
   day's plan and the helper still go by the birth date (the spec leaves the helper alone).
+- What to Expect, step 5 (10 December, `…7180`): the monthly outlook, one story per child. On a
+  month birthday the story's last part becomes "The month ahead": the stretch she is in and every
+  one starting within 31 days (her calendar age, so an early baby's too), tied to her own last
+  four weeks of sleep, naps, night wakes and feeds against the usual range for her age where the
+  log shows something (`lib/stretch-outlook.ts`). Fewer than 10 logged days: the general version.
+  No new health text: the calendar's words and `lib/norms.ts` only. Stories are now kept per
+  child (`assistant_briefs.subject_id`, one per member, day, kind and child; old stories belong to
+  the first child); the story page takes `?child=`, and the morning job writes and pushes the
+  story for every child on its month birthday (key `story:<child>:<month>`). Same switch: off,
+  the story is the old one and only the first child has one. No new screen, notification kind
+  or database call on an everyday screen; one model call per child per month.
 - Photos, step 3 (9 December, `…7140`): who sees what. A parent sets, per person, on their page
   under "Photos": every photo, or the days they logged (their own photos and those of any home
   calendar day on which they logged or were named on an entry), and whether the app offers

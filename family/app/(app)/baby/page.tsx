@@ -5,7 +5,7 @@ import { createClient } from "@/lib/supabase/server";
 import { awayParentOn } from "@/lib/handover";
 import type { DailyStats, EntryRow, HomeSummary, HouseholdToday, Me, RpcError, Suggestion, Moment } from "@/lib/types";
 import { can } from "@/lib/types";
-import { child, childPronouns, firstChild, kids, manyChildren, possessive, type Pronouns } from "@/lib/names";
+import { child, childPronouns, kids, manyChildren, possessive, type Pronouns } from "@/lib/names";
 import { ChildSwitch } from "@/components/ChildSwitch";
 import { addDays, dayRange, fmtDuration, todayYmd } from "@/lib/time";
 import { ageDays, ageWords, averagesLine, dayAverages } from "@/lib/norms";
@@ -30,6 +30,7 @@ import { PlanCard } from "@/components/PlanCard";
 import { WeekCard } from "@/components/WeekCard";
 import { headsUpOn, stretchEndedThisWeek } from "@/lib/stretch-heads-up";
 import { calendarFrom } from "@/lib/leaps";
+import { storyChild } from "@/lib/story";
 import { BriefCard } from "@/components/BriefCard";
 import { PhaseCard } from "@/components/PhaseCard";
 import { EntryChecks } from "@/components/EntryChecks";
@@ -323,7 +324,7 @@ function AboutTab({ me, summary, today }: { me: Me; summary: HomeSummary; today:
         { href: "/baby/weeks", icon: "calendar", label: "Week by week" },
         { href: "/baby/activities", icon: "sparkles", label: "Play" },
         // The story is the first child's in this version: another child has no Story row yet.
-        { href: "/baby/story", icon: "note", label: "Story", show: !me.shown || me.shown === firstChild(me)?.id },
+        { href: "/baby/story", icon: "note", label: "Story", show: !!storyChild(me, null, headsUpOn(process.env, !!me.platform)) },
       ],
     },
     {

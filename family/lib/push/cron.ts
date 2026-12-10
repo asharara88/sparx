@@ -22,7 +22,7 @@ import { isToddler } from "@/lib/stage";
 import { readDay } from "@/lib/day";
 import { draftPlan } from "@/lib/plan/draft";
 import { memberClient, serviceClient } from "@/lib/server/member";
-import { childName, childPronouns } from "@/lib/names";
+import { childName, childPronouns, kids } from "@/lib/names";
 import { notifyMember, plain } from "./send";
 import { headsUpFor, headsUpNotice, headsUpOn } from "@/lib/stretch-heads-up";
 import { calendarFrom } from "@/lib/leaps";
@@ -251,14 +251,36 @@ export async function runDaily(): Promise<CronReport> {
         const birth = sum?.ok ? sum.subject.birth_date : null;
         const m = birth ? birthdayMonth(birth, today) : null;
         if (m) {
-          const st = await getBrief(client, me, "story", false, { month: m });
+          // Named, so the story and its link stay this child's whichever child the member has on screen.
+          const sid = sum!.ok ? sum!.subject.id : undefined;
+          const st = await getBrief(client, me, "story", false, { month: m, subject: sid });
           if (st.ok) {
             const r = await notifyMember(service, t.member_id, {
               kind: "brief",
               key: `story:${m}`,
               title: birthdayTitle(sum!.ok ? sum!.subject.name : childName(me), birth!, today, m),
               body: plain(st.brief.content, 160),
-              url: `/baby/story/${m}`,
+              url: sid ? `/baby/story/${m}?child=${sid}` : `/baby/story/${m}`,
+            });
+            log.push(`story ${m} ${r.sent ? "sent" : r.skipped}`);
+            r.sent ? (report.sent += 1) : (report.skipped += 1);
+          } else log.push(`story: ${st.message}`);
+        }
+      }
+      // What to Expect, step 5: one story per child. Every other child with a month birthday
+      // today gets its own story and push, opening on that child (off unless STRETCH_HEADS_UP).
+      if (can(me, "assistant", "view") && can(me, "lana", "view") && headsUpOn(process.env, !!me.platform)) {
+        for (const kid of kids(me).slice(1)) {
+          const m = kid.birth_date ? birthdayMonth(kid.birth_date, today) : null;
+          if (!m || !kid.birth_date) continue;
+          const st = await getBrief(client, me, "story", false, { month: m, subject: kid.id });
+          if (st.ok) {
+            const r = await notifyMember(service, t.member_id, {
+              kind: "brief",
+              key: `story:${kid.id}:${m}`,
+              title: birthdayTitle(kid.name, kid.birth_date, today, m),
+              body: plain(st.brief.content, 160),
+              url: `/baby/story/${m}?child=${kid.id}`,
             });
             log.push(`story ${m} ${r.sent ? "sent" : r.skipped}`);
             r.sent ? (report.sent += 1) : (report.skipped += 1);

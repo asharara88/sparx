@@ -66,7 +66,8 @@ export function EntrySheet({ entry, type, timezone, canEdit, canDelete, onClose 
       p_ended_at: timed ? (endMs != null ? new Date(endMs).toISOString() : null) : entry.ended_at ? new Date(startMs).toISOString() : null,
       // A field its condition now hides (the side of a feed changed to Bottle) is dropped.
       p_payload: Object.fromEntries(Object.entries(payload).filter(([k]) => !(type?.fields ?? []).some((f) => f.key === k && !visible.includes(f)))),
-      p_note: entry.note,
+      // Always sent: a missing key calls a function that does not exist (10 December).
+      p_note: entry.note ?? null,
     });
     setBusy(false);
     const res = data as { ok: boolean; message?: string } | null;

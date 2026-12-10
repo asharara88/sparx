@@ -6746,6 +6746,11 @@ select pg_temp.assert((select count(*) from public.attachments where id = :'r_ow
 select pg_temp.assert(not coalesce((public.care_entries_list(:lana, '2026-04-11 00:00+04', '2026-04-12 00:00+04')) ? 'moments', false), 'the day''s list of 11 April shows her no photo');
 select pg_temp.assert((select jsonb_array_length(e->'photos') = 1 from jsonb_array_elements((public.care_entries_list(:lana, '2026-04-10 00:00+04', '2026-04-11 00:00+04'))->'entries') e where e->>'id' = :'rw_entry'),
   'and the list of 10 April carries Wafa''s photo');
+-- 7190: the list keeps an entry whole; an empty note or a running end is null, never missing
+-- (the edit sheet sends what it read, and a missing note called no function at all).
+select pg_temp.assert((select bool_and(e ? 'note' and e ? 'ended_at' and e ? 'logged_by') and count(*) > 0
+  from jsonb_array_elements((public.care_entries_list(:lana, '2026-04-10 00:00+04', '2026-04-11 00:00+04'))->'entries') e),
+  'every entry in the day''s list keeps its note and end, null or not');
 select pg_temp.assert((select count(*) from storage.objects where name = :'rdir' || 'r-wafa.jpg') = 1
   and (select count(*) from storage.objects where name in (:'rdir' || 'r-11.jpg', :'rdir' || 'r-11.t.jpg')) = 0, 'the file of 11 April, and its small picture, cannot be read: no link can be signed');
 select pg_temp.assert((public.member_photo_rules_save(:lilly, 'all', true))->>'ok' = 'false', 'she cannot widen her own rules');
@@ -6815,8 +6820,33 @@ set local role authenticated;
 select pg_temp.assert((select count(*) from public.attachments where id in (:'rw_photo', :'r10', :'r11', :'r_own')) = 0, 'another home sees none of them');
 select pg_temp.assert((public.member_photo_rules_save(:lilly, 'all', true))->>'error' = 'not_found', 'and cannot set the rules of our people');
 reset role;
+
+-- What to Expect, step 5 (migration 7160): one monthly story per child. Twins share a month
+-- birthday; each keeps a story of their own, and the briefs about the home are as they were.
+\set twin '''00000000-0000-4000-8000-00000000a716'''
+insert into public.care_subjects (id, household_id, module_id, kind, name, birth_date, is_active, sort)
+  select :twin, household_id, 'lana', 'child', 'Twin', birth_date, false, 99 from public.care_subjects where id = :lana;
+select pg_temp.act_as(:dana); select set_config('fam.m.member', '', true);
+set local role authenticated;
+select pg_temp.assert((public.assistant_brief_save(current_date, 'story', 'Lana''s month.', null, null, null, :lana))->>'ok' = 'true'
+  and (public.assistant_brief_save(current_date, 'story', 'Her twin''s month.', null, null, null, :twin))->>'ok' = 'true', 'two children, one birthday: a story for each');
+select pg_temp.assert((public.assistant_brief_get(current_date, 'story', :lana))#>>'{brief,content}' = 'Lana''s month.'
+  and (public.assistant_brief_get(current_date, 'story', :twin))#>>'{brief,content}' = 'Her twin''s month.', 'and each reads back its own');
+select pg_temp.assert((public.assistant_brief_save(current_date, 'story', 'Lana''s month, again.', null, null, null, :lana))->>'ok' = 'true'
+  and (public.assistant_brief_get(current_date, 'story', :lana))#>>'{brief,content}' = 'Lana''s month, again.'
+  and (select count(*) from public.assistant_briefs where kind = 'story' and day = current_date and subject_id in (:lana, :twin)) = 2, 'writing one again replaces it, not the other');
+select pg_temp.assert(coalesce((public.assistant_brief_get(current_date, 'story'))#>>'{brief,content}', '') not in ('Lana''s month, again.', 'Her twin''s month.'), 'a story asked for with no child is never a child''s');
+select pg_temp.assert((public.assistant_brief_save(current_date, 'story', 'x', null, null, null, :zayd))->>'error' = 'not_found'
+  and (public.assistant_brief_get(current_date, 'story', :zayd))->'brief' = 'null'::jsonb, 'a child of another home is refused');
+select pg_temp.assert((public.assistant_brief_save(current_date, 'evening', 'A quiet day.'))->>'ok' = 'true', 'an evening digest is saved with no child, as before');
+select pg_temp.assert((public.assistant_brief_save(current_date, 'evening', 'A quiet day, then a long nap.'))->>'ok' = 'true'
+  and (public.assistant_brief_get(current_date, 'evening'))#>>'{brief,content}' = 'A quiet day, then a long nap.', 'and written again, reads back the new one');
+select pg_temp.assert((select count(*) from public.assistant_briefs where kind = 'evening' and day = current_date) = 1, 'a brief about the home is still one a day');
+reset role;
+select pg_temp.assert(not has_function_privilege('anon', 'public.assistant_brief_save(date, text, text, text, jsonb, jsonb, uuid)', 'execute')
+  and not has_function_privilege('anon', 'public.assistant_brief_get(date, text, uuid)', 'execute'), 'neither is open to anon');
 rollback;
 select set_config('request.jwt.claims', '', false);
 
-\echo 'All Step 1 to 6 database checks passed (view-as, adoptions, finishing, perf, chat, vaccines, end_if, milk, parity, smart care, coach, skills, week, helper skills, entry checks, memory, sprouty, timers, preview guards, signed out, end once, many homes, definer scope, home ops, homes per account, home on screen, invite links, helper cards, diaper, family words, milk past its time, after the first birthday, the child''s facts, the answer follows the member, the family''s day, the meal plan, before others join, more children, photo privacy, start codes and the password step, the vaccine card, photo capture, past photos, who sees the photos, the note limit, the text limits, the new-food watch).'
+\echo 'All Step 1 to 6 database checks passed (view-as, adoptions, finishing, perf, chat, vaccines, end_if, milk, parity, smart care, coach, skills, week, helper skills, entry checks, memory, sprouty, timers, preview guards, signed out, end once, many homes, definer scope, home ops, homes per account, home on screen, invite links, helper cards, diaper, family words, milk past its time, after the first birthday, the child''s facts, the answer follows the member, the family''s day, the meal plan, before others join, more children, photo privacy, start codes and the password step, the vaccine card, photo capture, past photos, who sees the photos, the note limit, the text limits, a story per child, the day''s list whole, the new-food watch).'
 select count(*) as audit_rows, sum(case when allowed then 0 else 1 end) as denied from public.audit_log;

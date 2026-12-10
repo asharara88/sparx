@@ -347,6 +347,13 @@ test("toddler briefs: the name, no night feeds, a kind only when logged lately, 
   // A toddler's month names only the numbers it has.
   const ctx = await contextOf(YUSUF, at(TODAY, "07:30"));
   assert.ok(brief.storyAsk(ctx, ctx.subjects[0], 36, false, { feeds: false, sleep: true, diapers: false }).includes("a few numbers (sleep, the longest stretch, weight if given)"));
+  // What to Expect, step 5: with the outlook on, the last part is "The month ahead", tied to the log only when the log allows.
+  const ahead = brief.storyAsk(ctx, ctx.subjects[0], 36, false, null, true);
+  assert.match(ahead, /begins with the line "The month ahead"/);
+  assert.match(ahead, /If OWN_LOG is null, too little was logged: say only what the age usually brings/);
+  assert.match(ahead, /no health claim they do not make/);
+  assert.match(ahead, /No diagnoses, no doses/);
+  assert.doesNotMatch(ahead, /Between 120 and 180 words/);
 });
 
 test("a baby's briefs ask what they always asked", async () => {
