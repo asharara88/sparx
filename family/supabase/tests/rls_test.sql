@@ -6299,7 +6299,7 @@ select pg_temp.assert((select count(*) from public.attachments where id = :'r_ow
 select pg_temp.assert(not coalesce((public.care_entries_list(:lana, '2026-04-11 00:00+04', '2026-04-12 00:00+04')) ? 'moments', false), 'the day''s list of 11 April shows her no photo');
 select pg_temp.assert((select jsonb_array_length(e->'photos') = 1 from jsonb_array_elements((public.care_entries_list(:lana, '2026-04-10 00:00+04', '2026-04-11 00:00+04'))->'entries') e where e->>'id' = :'rw_entry'),
   'and the list of 10 April carries Wafa''s photo');
--- 7180: the list keeps an entry whole; an empty note or a running end is null, never missing
+-- 7190: the list keeps an entry whole; an empty note or a running end is null, never missing
 -- (the edit sheet sends what it read, and a missing note called no function at all).
 select pg_temp.assert((select bool_and(e ? 'note' and e ? 'ended_at' and e ? 'logged_by') and count(*) > 0
   from jsonb_array_elements((public.care_entries_list(:lana, '2026-04-10 00:00+04', '2026-04-11 00:00+04'))->'entries') e),

@@ -1,6 +1,6 @@
 -- care_entries_list kept the day's entries whole again (10 December).
 --
--- Migration 7135 wrapped the whole answer in jsonb_strip_nulls, which strips recursively: an
+-- (Migration 7190.) Migration 7135 wrapped the whole answer in jsonb_strip_nulls, which strips recursively: an
 -- entry with no note lost its "note" key (and a running one its "ended_at"), so the edit sheet
 -- sent care_entry_update without p_note and PostgREST found no such function ("Could not find
 -- the function public.care_entry_update(p_ended_at, p_id, p_occurred_at, p_payload)"). Nulls

@@ -297,7 +297,7 @@ Done and live:
   date") come six weeks later. Before the due date she is in no stretch. Term, empty or words
   it cannot read keep the birth date. `lib/leaps.ts` `calendarFrom`; vaccines, the guide, the
   day's plan and the helper still go by the birth date (the spec leaves the helper alone).
-- What to Expect, step 5 (10 December, `…7170`): the monthly outlook, one story per child. On a
+- What to Expect, step 5 (10 December, `…7180`): the monthly outlook, one story per child. On a
   month birthday the story's last part becomes "The month ahead": the stretch she is in and every
   one starting within 31 days (her calendar age, so an early baby's too), tied to her own last
   four weeks of sleep, naps, night wakes and feeds against the usual range for her age where the
