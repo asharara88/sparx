@@ -8,6 +8,7 @@
  * caller converts with lib/time), so the unit tests load it on its own.
  */
 import { parseClock, resolveTyped } from "../typed-time.ts";
+import { QUESTION } from "./question-start.ts";
 
 /** When it happened: minutes before now, or a local "YYYY-MM-DDTHH:MM". */
 export type QuickWhen = { agoMin: number } | { local: string };
@@ -37,7 +38,6 @@ const AGO = [
   { re: /\b(\d{1,3})\s?(?:m|min|mins|minutes?)\s?ago\b/, min: (m: RegExpMatchArray) => Number(m[1]) },
 ];
 
-const QUESTION = /^(is|was|are|were|did|does|do|has|have|had|when|how|what|why|who|where|which|should|can|could|will|would|shall)\b/i;
 const COMMON = new Set(["log", "logged", "add", "she", "shes", "he", "hes", "the", "a", "her", "him", "just", "has", "had", "is", "was", "baby", "we", "i"]);
 const BOTTLE = new Set(["bottle", "of", "fed", "feed", "drank", "drunk", "gave", "took", "finished", "ml", "milk", "from"]);
 const DIAPER = new Set(["nappy", "diaper", "changed", "change", "did", "wet", "dirty", "poo", "poop", "poopy", "pooey", "soiled", "both", "and"]);

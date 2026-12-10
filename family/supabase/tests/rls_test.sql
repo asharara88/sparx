@@ -1017,7 +1017,7 @@ reset role;
 select pg_temp.assert((select profile->>'emergency_ambulance' from public.care_subjects where household_id = ((select r from new_home)->>'household_id')::uuid) = '999',
   'a home made in London gets 999 as the child''s emergency number');
 select pg_temp.assert((select count(*) from public.assistant_skills where body ~ '\m998\M') = 0, 'the shared skills name no country''s number');
-select pg_temp.assert(not has_function_privilege('anon', 'public.assistant_reserve(integer)', 'execute'), 'anon cannot book a model call');
+select pg_temp.assert(not has_function_privilege('anon', 'public.assistant_reserve(integer, text)', 'execute'), 'anon cannot book a model call');
 select set_config('request.jwt.claims', '{"sub":"00000000-0000-4000-8000-00000000c001","role":"authenticated"}', false);
 set role authenticated;
 do $$ begin
@@ -1060,6 +1060,69 @@ set role authenticated;
 select pg_temp.assert((select a->>'reserved' = 'true' and a->>'platform' = 'true' and a->'home_limit' = 'null'::jsonb and a->'member_limit' = 'null'::jsonb and (a->>'home_calls')::int = 0
   and (a->>'total_calls')::int >= 2 from (select public.assistant_reserve() as a) x), 'the platform home has no limit by default and counts only its own calls; the total sees every home');
 select pg_temp.assert((select a->>'reserved' = 'false' from (select public.assistant_reserve(1) as a) x), 'the deployment-wide cap the server passes in holds for the platform home too');
+reset role;
+
+-- Migration 7220: the log lane. Log lines (routing on, the light tier) are booked apart from
+-- the usual calls, against assistant_daily_log (30 by default), with no per-member limit.
+select pg_temp.assert(to_regprocedure('public.assistant_reserve(integer)') is null
+  and (select count(*) from pg_proc where proname = 'assistant_reserve') = 1, 'the one-argument booking is gone: one assistant_reserve, with a lane');
+select pg_temp.assert(not has_function_privilege('anon', 'public.assistant_reserve(integer, text)', 'execute')
+  and not has_function_privilege('public', 'public.assistant_reserve(integer, text)', 'execute')
+  and has_function_privilege('authenticated', 'public.assistant_reserve(integer, text)', 'execute'), 'anon cannot book a log line; a signed-in member can');
+select pg_temp.assert(pg_get_userbyid((select proowner from pg_proc where proname = 'assistant_reserve')) = 'app_rls', 'the booking with a lane still runs as app_rls');
+-- The new home: its member c001 has spent 2 usual calls today; their own limit becomes 2, the log lane's 2.
+update public.household set settings = settings || '{"assistant_daily_member": 2, "assistant_daily_log": 2}' where id = ((select r from new_home)->>'household_id')::uuid;
+select set_config('request.jwt.claims', '{"sub":"00000000-0000-4000-8000-00000000c001","role":"authenticated"}', false);
+set role authenticated;
+select pg_temp.assert((select a->>'reserved' = 'false' and (a->>'member_calls')::int = 2 and (a->>'log_calls')::int = 0 and a->'lane' = 'null'::jsonb
+  from (select public.assistant_reserve() as a) x), 'the usual lane is full for this member');
+select pg_temp.assert((select a->>'reserved' = 'true' and a->>'lane' = 'log' and (a->>'log_calls')::int = 0 and (a->>'log_limit')::int = 2 and (a->>'member_calls')::int = 2
+  from (select public.assistant_reserve(null, 'log') as a) x), 'a log line is booked in its own lane while the usual one is full');
+select pg_temp.assert((select a->>'reserved' = 'true' and (a->>'log_calls')::int = 1 and (a->>'home_calls')::int = 2 from (select public.assistant_reserve(null, 'log') as a) x),
+  'the second log line is booked, and the log lane''s calls are not the home''s usual ones');
+select pg_temp.assert((select a->>'reserved' = 'false' and (a->>'log_calls')::int = 2 and (a->>'log_limit')::int = 2 from (select public.assistant_reserve(null, 'log') as a) x),
+  'the third log line is refused at the log limit, with the counts that say why');
+select pg_temp.assert((select a->>'ok' = 'false' and a->>'error' = 'bad_input' from (select public.assistant_reserve(null, 'question') as a) x), 'a lane the database does not know is refused');
+select pg_temp.assert((select a->>'ok' = 'false' and a->>'error' = 'bad_input' from (select public.assistant_reserve(null, '') as a) x), 'so is a blank one');
+reset role;
+select pg_temp.assert((select count(*) filter (where lane = 'log') = 2 and count(*) filter (where lane is null) = 2 from public.agent_calls where household_id = ((select r from new_home)->>'household_id')::uuid),
+  'two log lines and two usual calls are booked: refused and bad requests book nothing');
+-- Log rows never count against the usual limits: with room for one more of their own, the member gets it.
+update public.household set settings = settings || '{"assistant_daily_member": 3}' where id = ((select r from new_home)->>'household_id')::uuid;
+select set_config('request.jwt.claims', '{"sub":"00000000-0000-4000-8000-00000000c001","role":"authenticated"}', false);
+set role authenticated;
+select pg_temp.assert((select a->>'reserved' = 'true' and (a->>'member_calls')::int = 2 and (a->>'home_calls')::int = 2 and (a->>'log_calls')::int = 2
+  from (select public.assistant_reserve() as a) x), 'the usual limits count only usual calls: the two log lines leave the member''s third call free');
+select pg_temp.assert((select a->>'reserved' = 'false' and (a->>'log_calls')::int = 2 from (select public.assistant_reserve(null, 'log') as a) x), 'and a usual call does not free the log lane');
+reset role;
+-- The deployment-wide cap counts both lanes.
+select private.agent_calls_total_today() as calls_total \gset
+select set_config('request.jwt.claims', '{"sub":"00000000-0000-4000-8000-00000000c001","role":"authenticated"}', false);
+set role authenticated;
+select pg_temp.assert((select (a->>'total_calls')::int = :calls_total and (a->>'total_calls')::int >= (a->>'home_calls')::int + (a->>'log_calls')::int and a->>'reserved' = 'false'
+  from (select public.assistant_reserve(:calls_total, null) as a) x), 'the cap the server passes in counts the log lane''s calls too');
+reset role;
+-- The default is 30; JSON null or a value that is not a whole number is no limit.
+update public.household set settings = (settings - 'assistant_daily_log') || '{"assistant_daily_member": 20}' where id = ((select r from new_home)->>'household_id')::uuid;
+select set_config('request.jwt.claims', '{"sub":"00000000-0000-4000-8000-00000000c001","role":"authenticated"}', false);
+set role authenticated;
+select pg_temp.assert((select a->>'reserved' = 'true' and (a->>'log_limit')::int = 30 from (select public.assistant_reserve(null, 'log') as a) x), 'a home starts with 30 log lines a day');
+reset role;
+update public.household set settings = settings || '{"assistant_daily_log": null}' where id = ((select r from new_home)->>'household_id')::uuid;
+select set_config('request.jwt.claims', '{"sub":"00000000-0000-4000-8000-00000000c001","role":"authenticated"}', false);
+set role authenticated;
+select pg_temp.assert((select a->>'reserved' = 'true' and a->'log_limit' = 'null'::jsonb from (select public.assistant_reserve(null, 'log') as a) x), 'JSON null is no log limit');
+reset role;
+update public.household set settings = settings || '{"assistant_daily_log": "lots"}' where id = ((select r from new_home)->>'household_id')::uuid;
+select set_config('request.jwt.claims', '{"sub":"00000000-0000-4000-8000-00000000c001","role":"authenticated"}', false);
+set role authenticated;
+select pg_temp.assert((select a->>'reserved' = 'true' and a->'log_limit' = 'null'::jsonb from (select public.assistant_reserve(null, 'log') as a) x), 'a value that is not a whole number is no log limit either');
+reset role;
+update public.household set settings = settings - 'assistant_daily_log' where id = ((select r from new_home)->>'household_id')::uuid;
+select pg_temp.act_as(:mido);
+set role authenticated;
+select pg_temp.assert((select a->>'reserved' = 'true' and a->>'platform' = 'true' and a->'log_limit' = 'null'::jsonb from (select public.assistant_reserve(null, 'log') as a) x),
+  'the platform home has no log limit unless one is set');
 reset role;
 
 -- Migration 5800: the meal, and the feed gap by age.

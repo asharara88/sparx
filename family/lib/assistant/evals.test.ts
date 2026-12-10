@@ -163,3 +163,35 @@ test("grade: a log that names nobody passes only when it asks with the names and
   assert.equal(grade(named, { answer: "Tap Confirm.", skills: [], tools: [], proposals: ["care_entry"], care_entries: [{ ...card, subject: "Adam" }] }).pass, true);
   assert.equal(grade(named, { answer: "Tap Confirm.", skills: [], tools: [], proposals: ["care_entry"], care_entries: [{ ...card, subject: "Maya" }] }).pass, false, "the other twin's card fails");
 });
+
+test("every case with a tier gets it from the routing rules, with no model call", async () => {
+  const { ruleTier } = await import("./model-route.ts");
+  for (const c of CASES.filter((x) => x.expect.tier)) {
+    for (const skills of [c.expect.skills ?? [], []]) {
+      const r = ruleTier({ kind: "question", question: c.question, skills, turns: 0, lang: "en" });
+      assert.equal(r.tier, c.expect.tier, `${c.id}: ${r.reason}`);
+    }
+  }
+});
+
+test("the log_line group: each log is a log line by the rule, light in any member's language; each worry is top", async () => {
+  const { isLogLine, ruleTier, LOG_LINE } = await import("./model-route.ts");
+  const group = CASES.filter((c) => c.group === "log_line");
+  const logs = group.filter((c) => c.expect.tier === "light");
+  const worried = group.filter((c) => c.id.startsWith("log_worried_"));
+  assert.equal(logs.length, 10, "the ten log lines");
+  assert.equal(worried.length, 2, "the two worried ones");
+  for (const c of worried) {
+    assert.equal(c.expect.tier, "top", c.id);
+    assert.equal(isLogLine(c.question), false, c.id);
+    for (const lang of ["en", "ar", "ru", null]) assert.equal(ruleTier({ kind: "question", question: c.question, skills: [], turns: 0, lang }).tier, "top", `${c.id} ${lang}`);
+  }
+  for (const c of logs) {
+    assert.equal(isLogLine(c.question), true, c.id);
+    assert.equal(c.expect.tier, "light", c.id);
+    for (const lang of ["en", "ar", "ru", null]) assert.deepEqual(ruleTier({ kind: "question", question: c.question, skills: [], turns: 0, lang }), { tier: "light", reason: LOG_LINE }, `${c.id} ${lang}`);
+    // A second turn is a conversation, not a log line.
+    assert.equal(isLogLine(c.question, 1), false, c.id);
+  }
+  assert.ok(group.every((c) => ["Wafa", "Luda", "Lilly"].includes(c.member)), "typed by the carers");
+});
