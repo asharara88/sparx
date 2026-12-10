@@ -106,18 +106,22 @@ export async function backupHome(db: SupabaseClient, home: string, photos: strin
     removed += 1;
   }
   // The folders of this home's runs that failed or were stopped: they have no record.
-  if (!signal?.aborted) removed += await removePartial(db, home);
+  if (!signal?.aborted) removed += await removePartial(db, home, signal);
   return { path: folder, rows, size, tables, photos: photos.length, removed };
 }
 
-/** Remove a home's run folders that have no record (lib/backup/budget.ts, partialRuns). A listing that fails removes nothing. */
-async function removePartial(db: SupabaseClient, home: string): Promise<number> {
+/**
+ * Remove a home's run folders that have no record (lib/backup/budget.ts, partialRuns). A listing
+ * that fails removes nothing; a home whose time runs out stops before its next folder.
+ */
+async function removePartial(db: SupabaseClient, home: string, signal?: AbortSignal): Promise<number> {
   const { data: entries, error } = await db.storage.from("backups").list(`home-${home}`, { limit: 1000 });
   if (error || !entries) return 0;
   const { data: rows, error: rowsErr } = await db.from("backups").select("path").eq("household_id", home);
   if (rowsErr) return 0;
   let removed = 0;
   for (const path of partialRuns(home, entries, ((rows as { path: string }[] | null) ?? []).map((r) => r.path), new Date())) {
+    if (signal?.aborted) break;
     const { data: files } = await db.storage.from("backups").list(path, { limit: 200 });
     if (files?.length) await db.storage.from("backups").remove(files.map((f) => `${path}/${f.name}`));
     removed += 1;
