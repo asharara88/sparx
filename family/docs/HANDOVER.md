@@ -264,6 +264,17 @@ Done and live:
   photos (one `care_entries_list` read, on that card only). Same switch, parents only on Home
   (`lib/stretch-heads-up.ts`: `stretchStarted`, `stretchEnded`, `stretchEndedThisWeek`,
   `catchLine`). New words: the two notice lines and `catchLine`, none of them health text.
+- What to Expect, step 3 (10 December): reassurance, earned by the log. Inside a tough stretch
+  whose own words are about sleep (weeks 13, 16, 31, 37, 49, 57 and 92), three or more nights in
+  a row up to this morning, each fully logged (a sleep starting 18:00 to 06:00, all ended, the
+  last after 04:00) and each under the low end of the usual night for her age (`lib/norms.ts`):
+  Home shows "3 shorter nights · Fits this stretch", opening her stretch's card, where a card
+  says "Three shorter nights in a row. That fits this stretch. It usually passes." (the spec's
+  own words) with "When to call" under it. Fine nights, a gap in the log, or the same nights
+  outside such a stretch say nothing. Hidden while the guide's red or yellow tip is on: urgent
+  stays apart from usual. Home reads nothing new (its week); the card reads the last week once,
+  only on her own sleep stretch. Same switch (`lib/stretch-reassure.ts`). Not yet: feeds (a
+  growth spurt's cluster feeding), and a run that ended before this morning.
 - Photos, step 3 (9 December, `…7140`): who sees what. A parent sets, per person, on their page
   under "Photos": every photo, or the days they logged (their own photos and those of any home
   calendar day on which they logged or were named on an entry), and whether the app offers

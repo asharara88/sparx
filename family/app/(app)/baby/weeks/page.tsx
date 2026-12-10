@@ -7,6 +7,9 @@ import { ageDays } from "@/lib/norms";
 import { dayRange, fmtDate, todayYmd } from "@/lib/time";
 import type { EntryRow, Moment } from "@/lib/types";
 import { endDay, headsUpOn, stretchDates } from "@/lib/stretch-heads-up";
+import { FITS, nightsLine, reassureFor, sleepStretch } from "@/lib/stretch-reassure";
+import { tipsFor } from "@/lib/child-guide";
+import { child } from "@/lib/names";
 import { Photo } from "@/components/Photo";
 import { Icon } from "@/components/Icon";
 import { BANDS, leapWeek, startsIn, stretchHref, stretchNav } from "@/lib/leaps";
@@ -54,6 +57,17 @@ export default async function WeeksPage({ searchParams }: { searchParams: Promis
   // the family's photos from them (one read, only on such a card, only with the switch on).
   const tz = me.household.timezone;
   const behind = s.birth_date && days != null && endDay(band) <= days && headsUpOn(process.env, !!me.platform) ? stretchDates(s.birth_date, band) : null;
+  // Step 3: on her own stretch, when it is about sleep, the reassurance the log earned (the
+  // same rule as Home's notice; one read of the last week, only then).
+  let reassure: ReturnType<typeof reassureFor> = null;
+  // A parent's, as on Home (not a carer's, not while viewing as someone else), and never beside
+  // the guide's red or yellow tip: that tip names the doctor, and usual stays apart from urgent.
+  if (hers && sleepStretch(band) && me.role.id === "admin" && !me.preview && headsUpOn(process.env, !!me.platform)) {
+    const { data: wk } = await supabase.rpc("care_entries_list", { p_subject_id: s.id, p_from: new Date(Date.now() - 7 * 86_400_000).toISOString(), p_to: new Date(Date.now() + 3_600_000).toISOString() });
+    const rows = ((wk as { entries?: EntryRow[] } | null)?.entries ?? []) as EntryRow[];
+    const tip = tipsFor(rows, s.birth_date, Date.now(), { timezone: tz, feedGapMin: summary.types.find((t) => t.id === "lana.feed")?.due_after_min ?? undefined, name: s.name, sex: child(me)?.sex ?? null }).some((t) => t.level !== "info");
+    reassure = tip ? null : reassureFor(rows, days, today, tz);
+  }
   let firsts: EntryRow[] = [];
   let pics: string[] = [];
   if (behind) {
@@ -103,6 +117,18 @@ export default async function WeeksPage({ searchParams }: { searchParams: Promis
         <p>{band.tip}</p>
         <p className="text-[0.85rem] opacity-90">Source: {band.source}</p>
       </section>
+      {reassure && (
+        <section className="card tint-sleep flex flex-col gap-1" aria-labelledby="nights-h">
+          <h2 id="nights-h" className="font-semibold">
+            {nightsLine(reassure.nights)}
+          </h2>
+          <p>{FITS}</p>
+          <Link prefetch={false} href="/baby/when-to-call" className="row-link flex min-h-[44px] items-center gap-2 font-semibold">
+            <span className="flex-1">Something does not look right? When to call</span>
+            <Icon name="forward" size={18} />
+          </Link>
+        </section>
+      )}
       {behind && (firsts.length > 0 || pics.length > 0) && (
         <section className="card flex flex-col gap-2" aria-labelledby="those-weeks-h">
           <h2 id="those-weeks-h" className="section-title p-0">
