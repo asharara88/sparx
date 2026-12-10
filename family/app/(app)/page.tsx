@@ -48,7 +48,7 @@ import type { SwitchRow } from "@/components/ChildSwitch";
 import { defaultMilk } from "@/lib/milk-take";
 import { dayFacts, dayOffer, dayPlan, readDay } from "@/lib/day";
 import { homeSummary } from "@/lib/server/child";
-import { catchLine, headsUpFor, headsUpOn, stretchEnded, stretchStarted, usualLength, whenWords } from "@/lib/stretch-heads-up";
+import { catchLine, headsUpFor, headsUpOn, noticesWanted, stretchEnded, stretchStarted, usualLength, whenWords } from "@/lib/stretch-heads-up";
 import { FITS_SHORT, nightsShort, reassureFor } from "@/lib/stretch-reassure";
 import { calendarFrom } from "@/lib/leaps";
 
@@ -220,7 +220,8 @@ export default async function HomePage() {
   const effortMonths = summary && summary.ok && !me.preview && isFirst ? effortMonth(summary.subject.birth_date, today) : null;
   // What to Expect, step 1: a tough stretch of the weeks calendar begins in the next few days.
   // A parent's, the same words as the morning push; it reads nothing new: the age already here.
-  const expectOn = parent && headsUpOn(process.env, !!me.platform);
+  // Not for a parent who turned stretch notices off for herself (migration 7200).
+  const expectOn = parent && headsUpOn(process.env, !!me.platform) && noticesWanted(me.member);
   // Step 4: the weeks calendar counts from the due date for a baby born early (lib/leaps.ts).
   const calFrom = summary && summary.ok ? calendarFrom(summary.subject.birth_date, summary.subject.profile) : null;
   const calAge = calFrom ? ageDays(calFrom, today) : null;

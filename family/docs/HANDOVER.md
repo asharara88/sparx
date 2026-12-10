@@ -266,7 +266,7 @@ Done and live:
   shows the same stretch until it begins (`app/(app)/page.tsx`, behind the day's asks, ahead of
   the offers). The calendar's words as written; the one new line is `TIMING_VARIES`. Off unless
   `STRETCH_HEADS_UP` is set (`platform`, then `all`; `VERCEL_ENV.md`). Not yet: a parent's own
-  off switch (no per-kind notification choices exist), a home's own morning time (the job runs
+  off switch (built 10 December, migration 7200; see below), a home's own morning time (the job runs
   at 02:55 UTC for every home), the push for a second child (the job reads the first, as the
   story does; Home follows the chosen child), and early babies (step 4 of the spec).
 - What to Expect, step 2 (9 December): started and ended. On a stretch's first day Home shows
@@ -308,6 +308,13 @@ Done and live:
   story for every child on its month birthday (key `story:<child>:<month>`). Same switch: off,
   the story is the old one and only the first child has one. No new screen, notification kind
   or database call on an everyday screen; one model call per child per month.
+- What to Expect, her own off switch (10 December, `…7200`): `members.stretch_notices`, on by
+  default. A parent turns it off under Me, Notifications, "Tough stretches" (shown only to a
+  parent, not in "view as", and only where `STRETCH_HEADS_UP` is on). Off: no heads-up push from
+  the morning job and no stretch notice on her Home (heads-up, started, ended, shorter nights).
+  Week by week, its cards and the monthly story stay: she opens those herself. Her own switch:
+  `me_stretch_notices_set(p_on)` takes no member id and refuses "view as". me() carries it, so no
+  new call (`lib/stretch-heads-up.ts` `noticesWanted`).
 - Photos, step 3 (9 December, `…7140`): who sees what. A parent sets, per person, on their page
   under "Photos": every photo, or the days they logged (their own photos and those of any home
   calendar day on which they logged or were named on an entry), and whether the app offers

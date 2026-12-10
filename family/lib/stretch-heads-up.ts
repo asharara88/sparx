@@ -30,6 +30,11 @@ export function headsUpOn(env: Record<string, string | undefined>, platform: boo
   return platform;
 }
 
+/** Her own switch (migration 7200): off, no heads-up push and no stretch notice on her Home. On unless she turned it off. */
+export function noticesWanted(member: { stretch_notices?: boolean | null }): boolean {
+  return member.stretch_notices !== false;
+}
+
 export interface HeadsUp {
   band: LeapBand;
   /** Days until it begins, 1 to HEADS_UP_DAYS. */
