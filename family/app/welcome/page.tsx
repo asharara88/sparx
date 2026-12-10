@@ -37,7 +37,7 @@ export const viewport: Viewport = { themeColor: "#2f170a" };
 
 const SIGN_UP = "/login?mode=signup";
 
-const FACTS = ["One tap to log", "English, Arabic, Russian", "Any phone, no app store", "Saves without signal", "Invite with a link", "A night screen for 3 am", "No ads"];
+const FACTS = ["One tap to log", "Multiple languages", "Any phone, no app store", "Saves without signal", "Invite with a link", "A night screen for 3 am", "No ads"];
 
 export default function Welcome() {
   return (
@@ -121,7 +121,7 @@ export default function Welcome() {
               <Reveal className="w-card w-card-b w-card-dark" delay={80}>
                 <span className="w-tag">The helper</span>
                 <h3>Just say it.</h3>
-                <p>Type or speak like you would to a person. It saves the everyday things at once, with Undo, and answers questions about her day. In English, Arabic or Russian.</p>
+                <p>Type or speak like you would to a person. It saves the everyday things at once, with Undo, and answers questions about her day. In multiple languages.</p>
                 <Chat />
               </Reveal>
 
