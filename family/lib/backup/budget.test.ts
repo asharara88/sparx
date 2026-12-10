@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { BACKUP_BUDGET_MS, HOME_CAP_MS, type PhotoLister, backupOrder, capError, eachWithinBudget, homePhotos, homeTurn, leftError, withinBudget } from "./budget.ts";
+import { BACKUP_BUDGET_MS, HOME_CAP_MS, type PhotoLister, backupOrder, capError, eachWithinBudget, homePhotos, homeTurn, leftError, partialRuns, runStamp, withinBudget } from "./budget.ts";
 
 /** A clock the test moves: each home's backup takes `each` ms on it. */
 function clock(each: number) {
@@ -287,4 +287,20 @@ test("homeTurn: the first home's backup starts before any other home's folder is
   const n = calls.length;
   await new Promise((resolve) => setTimeout(resolve, 30));
   assert.ok(calls.length <= n + 1, "the stopped home's listing went on");
+});
+
+test("partialRuns: a run folder with no record, 6 hours old, is taken; recorded, recent and other entries are not", () => {
+  const now = new Date("2026-12-10T03:00:00Z");
+  assert.equal(runStamp(now), "2026-12-10-03-00");
+  const entries = [
+    { name: "run-2026-12-08-02-00" }, // recorded: kept
+    { name: "run-2026-12-09-02-00" }, // no record, a day old: a run that failed
+    { name: "run-2026-12-09-21-00" }, // no record, exactly 6 h old: not yet
+    { name: "run-2026-12-09-21-01" }, // no record, just under 6 h: maybe a "Back up now" still under way
+    { name: "run-2026-12-10-02-59" }, // tonight's, before its record: kept
+    { name: "notes.txt" }, // not a run folder
+    { name: "run-old" },
+  ];
+  assert.deepEqual(partialRuns("h1", entries, ["home-h1/run-2026-12-08-02-00"], now), ["home-h1/run-2026-12-09-02-00"]);
+  assert.deepEqual(partialRuns("h1", entries.slice(0, 1), ["home-h1/run-2026-12-08-02-00"], now), []);
 });

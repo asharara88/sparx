@@ -531,7 +531,9 @@ Open:
   table (it is checked between tables), and a home that is last can be left every night
   when the homes before it fill the 150 seconds. A backup that is stopped or fails leaves
   the files it had written in a partial folder (`home-<id>/run-<stamp>/`, no manifest, no
-  row in `backups`) that nothing removes until the home is deleted.
+  row in `backups`); since 10 December the home's next finished backup removes such a folder
+  once it is 6 hours old (`partialRuns` in `lib/backup/budget.ts`; the margin keeps a "Back up
+  now" still under way).
 - **View-as** is read only everywhere since migration `…3600` (the own-row RPCs
   carry `private.read_only_preview()`), a preview token the database stops
   accepting ends the preview instead of looking like a sign-out, and the

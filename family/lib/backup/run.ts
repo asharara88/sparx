@@ -2,7 +2,7 @@ import { gzipSync } from "node:zlib";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { serviceClient } from "@/lib/server/member";
 import { platformHomeId } from "@/lib/server/platform";
-import { BACKUP_BUDGET_MS, HOME_CAP_MS, type PhotoLister, backupOrder, eachWithinBudget, homePhotos, homeTurn } from "./budget";
+import { BACKUP_BUDGET_MS, HOME_CAP_MS, type PhotoLister, backupOrder, eachWithinBudget, homePhotos, homeTurn, partialRuns, runStamp } from "./budget";
 
 /**
  * The nightly backup, one per home: every table the family would mind losing,
@@ -10,7 +10,8 @@ import { BACKUP_BUDGET_MS, HOME_CAP_MS, type PhotoLister, backupOrder, eachWithi
  * plus a list of the home's photos' paths (its home-<id>/ folder; the first
  * home also owns the photos from before many homes). The definitions every home shares (roles,
  * modules, permissions, entry types) go in each home's run too, so a home's
- * folder restores on its own. Keeps the newest 8 runs per home. Photos
+ * folder restores on its own. Keeps the newest 8 runs per home, and removes the folders of runs
+ * that failed or were stopped (no record) once they are 6 hours old. Photos
  * themselves stay in the photos bucket (Supabase keeps that); the manifest says
  * what was there on each night.
  */
@@ -65,7 +66,7 @@ export interface BackupReport {
  * One home's backup. A `signal` that is aborted (the home's time ran out) stops it before its
  * next table, and it is checked once more before the record: a stopped home writes no row in
  * `backups` (unless the insert was already on its way) and prunes nothing. The files it had
- * written stay in its run folder.
+ * written stay in its run folder until the home's next finished backup removes them.
  */
 export async function backupHome(db: SupabaseClient, home: string, photos: string[], stamp: string, signal?: AbortSignal): Promise<BackupReport> {
   const folder = `home-${home}/run-${stamp}`;
@@ -104,12 +105,33 @@ export async function backupHome(db: SupabaseClient, home: string, photos: strin
     await db.from("backups").delete().eq("id", o.id);
     removed += 1;
   }
+  // The folders of this home's runs that failed or were stopped: they have no record.
+  if (!signal?.aborted) removed += await removePartial(db, home, signal);
   return { path: folder, rows, size, tables, photos: photos.length, removed };
+}
+
+/**
+ * Remove a home's run folders that have no record (lib/backup/budget.ts, partialRuns). A listing
+ * that fails removes nothing; a home whose time runs out stops before its next folder.
+ */
+async function removePartial(db: SupabaseClient, home: string, signal?: AbortSignal): Promise<number> {
+  const { data: entries, error } = await db.storage.from("backups").list(`home-${home}`, { limit: 1000 });
+  if (error || !entries) return 0;
+  const { data: rows, error: rowsErr } = await db.from("backups").select("path").eq("household_id", home);
+  if (rowsErr) return 0;
+  let removed = 0;
+  for (const path of partialRuns(home, entries, ((rows as { path: string }[] | null) ?? []).map((r) => r.path), new Date())) {
+    if (signal?.aborted) break;
+    const { data: files } = await db.storage.from("backups").list(path, { limit: 200 });
+    if (files?.length) await db.storage.from("backups").remove(files.map((f) => `${path}/${f.name}`));
+    removed += 1;
+  }
+  return removed;
 }
 
 /** One home's backup now: what "Back up now" on the Audit screen runs, for the caller's home only. */
 export async function runBackupFor(home: string, db: SupabaseClient = serviceClient()): Promise<BackupReport> {
-  const stamp = new Date().toISOString().slice(0, 16).replace(/[:T]/g, "-");
+  const stamp = runStamp(new Date());
   const { data, error } = await db.from("household").select("id").order("created_at");
   if (error) throw new Error(`homes: ${error.message}`);
   const ids = ((data as { id: string }[] | null) ?? []).map((h) => h.id);
@@ -156,7 +178,7 @@ export async function runBackup(
   budgetMs: number = BACKUP_BUDGET_MS,
 ): Promise<BackupReport & { homes: Record<string, BackupReport>; left: string[] }> {
   const t0 = Date.now();
-  const stamp = new Date().toISOString().slice(0, 16).replace(/[:T]/g, "-");
+  const stamp = runStamp(new Date());
   const { data, error } = await db.from("household").select("id, created_at").order("created_at");
   if (error) throw new Error(`homes: ${error.message}`);
   const sum: BackupReport = { path: `run-${stamp}`, rows: 0, size: 0, tables: {}, photos: 0, removed: 0 };
