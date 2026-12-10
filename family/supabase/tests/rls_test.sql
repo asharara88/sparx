@@ -6263,6 +6263,11 @@ select pg_temp.assert((select count(*) from public.attachments where id = :'r_ow
 select pg_temp.assert(not coalesce((public.care_entries_list(:lana, '2026-04-11 00:00+04', '2026-04-12 00:00+04')) ? 'moments', false), 'the day''s list of 11 April shows her no photo');
 select pg_temp.assert((select jsonb_array_length(e->'photos') = 1 from jsonb_array_elements((public.care_entries_list(:lana, '2026-04-10 00:00+04', '2026-04-11 00:00+04'))->'entries') e where e->>'id' = :'rw_entry'),
   'and the list of 10 April carries Wafa''s photo');
+-- 7180: the list keeps an entry whole; an empty note or a running end is null, never missing
+-- (the edit sheet sends what it read, and a missing note called no function at all).
+select pg_temp.assert((select bool_and(e ? 'note' and e ? 'ended_at' and e ? 'logged_by') and count(*) > 0
+  from jsonb_array_elements((public.care_entries_list(:lana, '2026-04-10 00:00+04', '2026-04-11 00:00+04'))->'entries') e),
+  'every entry in the day''s list keeps its note and end, null or not');
 select pg_temp.assert((select count(*) from storage.objects where name = :'rdir' || 'r-wafa.jpg') = 1
   and (select count(*) from storage.objects where name in (:'rdir' || 'r-11.jpg', :'rdir' || 'r-11.t.jpg')) = 0, 'the file of 11 April, and its small picture, cannot be read: no link can be signed');
 select pg_temp.assert((public.member_photo_rules_save(:lilly, 'all', true))->>'ok' = 'false', 'she cannot widen her own rules');
@@ -6360,5 +6365,5 @@ select pg_temp.assert(not has_function_privilege('anon', 'public.assistant_brief
 rollback;
 select set_config('request.jwt.claims', '', false);
 
-\echo 'All Step 1 to 6 database checks passed (view-as, adoptions, finishing, perf, chat, vaccines, end_if, milk, parity, smart care, coach, skills, week, helper skills, entry checks, memory, sprouty, timers, preview guards, signed out, end once, many homes, definer scope, home ops, homes per account, home on screen, invite links, helper cards, diaper, family words, milk past its time, after the first birthday, the child''s facts, the answer follows the member, the family''s day, the meal plan, before others join, more children, photo privacy, start codes and the password step, the vaccine card, photo capture, past photos, who sees the photos, the note limit, the text limits, a story per child).'
+\echo 'All Step 1 to 6 database checks passed (view-as, adoptions, finishing, perf, chat, vaccines, end_if, milk, parity, smart care, coach, skills, week, helper skills, entry checks, memory, sprouty, timers, preview guards, signed out, end once, many homes, definer scope, home ops, homes per account, home on screen, invite links, helper cards, diaper, family words, milk past its time, after the first birthday, the child''s facts, the answer follows the member, the family''s day, the meal plan, before others join, more children, photo privacy, start codes and the password step, the vaccine card, photo capture, past photos, who sees the photos, the note limit, the text limits, a story per child, the day''s list whole).'
 select count(*) as audit_rows, sum(case when allowed then 0 else 1 end) as denied from public.audit_log;
