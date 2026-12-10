@@ -122,10 +122,16 @@ export function startsIn(weeks: number): string {
 export const PRETERM_BEFORE_WEEKS = 37;
 export function daysEarly(gestation: unknown): number {
   if (typeof gestation !== "string" && typeof gestation !== "number") return 0;
-  const m = String(gestation).trim().match(/^(\d{2})(?:\s*(?:weeks?|wks|wk|w))?(?:(?:\s*(?:\+|,|and)\s*|\s+)([0-6])\s*(?:days?|d)?)?(?:\s|$|[^\d])/i);
+  const text = String(gestation).trim().toLowerCase();
+  // Two digits of weeks, then, in this order and each optional: a unit, a "+", "," or "and",
+  // and a day 0 to 6 with or without its unit ("34w2d", "34+2", "34 weeks 2 days").
+  const m = text.match(/^(\d{2})(?!\d)/);
   if (!m) return 0;
+  let rest = text.slice(2).trim().replace(/^(weeks?|wks|wk|w)/, "").trim();
+  rest = rest.replace(/^(\+|,|and)/, "").trim();
+  const day = rest.match(/^([0-6])(?!\d)/);
   const weeks = Number(m[1]);
-  const extra = m[2] ? Number(m[2]) : 0;
+  const extra = day ? Number(day[1]) : 0;
   if (weeks < 22 || weeks > 44 || weeks >= PRETERM_BEFORE_WEEKS) return 0;
   return 40 * 7 - (weeks * 7 + extra);
 }

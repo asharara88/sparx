@@ -72,6 +72,9 @@ test("born early: the calendar counts from the due date (What to Expect, step 4)
   assert.equal(daysEarly("34+2"), 40);
   assert.equal(daysEarly("34 + 2"), 40);
   assert.equal(daysEarly("34w 2d"), 40);
+  assert.equal(daysEarly("34w2d"), 40, "compact, as a clinic writes it");
+  assert.equal(daysEarly("34W2D"), 40);
+  assert.equal(daysEarly("34wk 2d"), 40);
   assert.equal(daysEarly("34 weeks 2 days"), 40);
   assert.equal(daysEarly("34 weeks, 2 days"), 40);
   assert.equal(daysEarly("36+6"), 22);
