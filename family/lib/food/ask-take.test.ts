@@ -6,7 +6,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { answerUse, dayHolds, NEW_DAY, sameMeals, sheetLoadFailed, stillAsAsked } from "./ask-take.ts";
+import { answerUse, dayHolds, NEW_DAY, sameMeals, sheetLoadFailed, stillAsAsked, undoRead } from "./ask-take.ts";
 import type { PlanMeal } from "./plan.ts";
 import { todayYmd } from "../time.ts";
 
@@ -129,4 +129,21 @@ test("the sheet, the plan and the button still call the phone's checks", () => {
   assert.doesNotMatch(button, /\.catch\(\(\) => undefined\)/);
   assert.match(button, /sheetLoadFailed\(/);
   assert.match(button, /role="alert"/);
+});
+
+test("Undo reads the days as it saved them, and never puts back over a change another phone made", () => {
+  const m = (food: string): PlanMeal => ({ food } as PlanMeal);
+  const saved = { "2026-12-11": [m("Lentils")], "2026-12-12": [m("Banana")] };
+  const undo = { saved };
+  // Nothing changed since the save: Undo sends the saved days as what it read.
+  assert.deepEqual(undoRead(undo, { ...saved, "2026-12-13": [m("Pear")] }), saved);
+  // A refresh brought the other parent's change of a saved day: nothing to undo, nothing sent.
+  assert.equal(undoRead(undo, { "2026-12-11": [m("Chicken")], "2026-12-12": [m("Banana")] }), null);
+  // A saved day no longer on screen: the same.
+  assert.equal(undoRead(undo, { "2026-12-12": [m("Banana")] }), null);
+  // The page sends what undoRead gives, never the days on screen.
+  const week = read("components/MealPlanWeek.tsx");
+  const putBack = week.slice(week.indexOf("const putBack"), week.indexOf("const offered"));
+  assert.match(putBack, /const read = undoRead\(undoHere, shownWeek\(\)\);/);
+  assert.match(putBack, /void store\(undoHere\.days, read, WEEK_CHANGED\);/);
 });

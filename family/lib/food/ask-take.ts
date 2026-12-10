@@ -41,6 +41,17 @@ export function dayHolds(asOf: string, dates: string[], today: string): boolean 
 }
 
 /** Whether each day the answer changes is still on screen, holding what the answer read as its "Was". */
+/**
+ * What Undo sends as the days it read: the days as "Use these days" saved them, never the days on
+ * screen now. When a refresh has brought another phone's change of one of those days onto this
+ * screen, there is nothing to undo (null): putting the old days back would erase that change. The
+ * save compares the same days with the stored ones, so a change not yet on this screen is refused there.
+ */
+export function undoRead(undo: { saved: Record<string, PlanMeal[]> }, shown: Record<string, PlanMeal[]>): Record<string, PlanMeal[]> | null {
+  for (const [date, meals] of Object.entries(undo.saved)) if (!shown[date] || !sameMeals(shown[date], meals)) return null;
+  return undo.saved;
+}
+
 export function stillAsAsked(asked: { date: string; was: PlanMeal[] }[], shown: Record<string, PlanMeal[]>): boolean {
   return asked.every((c) => !!shown[c.date] && sameMeals(shown[c.date], c.was));
 }

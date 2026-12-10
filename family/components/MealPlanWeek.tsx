@@ -9,7 +9,7 @@ import { foodKey } from "@/lib/food/log";
 import { applyFill, changedDays, logsRow, mayAdd, PLAN_FOOD_MAX, planDoneDay, planWeek, readOf, readPlan, rowMeals, withMeal, type PlanMeal, type PlanRow, type Prefill, type Proposal } from "@/lib/food/plan";
 import { planNow } from "@/lib/meal-plan-now";
 import type { AskChange, PlanAsk } from "@/lib/food/ask-types";
-import { dayHolds, NEW_DAY, stillAsAsked } from "@/lib/food/ask-take";
+import { dayHolds, NEW_DAY, stillAsAsked, undoRead } from "@/lib/food/ask-take";
 import { supabaseBrowser } from "@/lib/supabase/client";
 import { Icon } from "./Icon";
 import { LanaNow, type PlanLog } from "./LanaNow";
@@ -154,7 +154,7 @@ export function MealPlanWeek({
   // After "Use these days": the days as they were, to put back, until the time is up or another save is made.
   // `subject`: the child they were saved for. The page is keyed by the child, so a refresh that brings another
   // child starts afresh; the Undo is also tied to its child, so it is never drawn nor saved for another one.
-  const [undo, setUndo] = useState<{ subject: string; days: Record<string, PlanMeal[]>; until: number } | null>(null);
+  const [undo, setUndo] = useState<{ subject: string; days: Record<string, PlanMeal[]>; saved: Record<string, PlanMeal[]>; until: number } | null>(null);
   useEffect(() => {
     if (!undo) return;
     const t = setTimeout(() => setUndo(null), Math.max(0, undo.until - Date.now()));
@@ -332,15 +332,24 @@ export function MealPlanWeek({
     const was = Object.fromEntries(asked.map((c) => [c.date, c.was]));
     // The child it was saved for, read from this render (`subject` here is the one the save went to).
     const child = subject.id;
-    if (await store(Object.fromEntries(asked.map((c) => [c.date, c.now])), shown, WEEK_CHANGED, asOf)) setUndo({ subject: child, days: was, until: Date.now() + UNDO_MS });
+    const saved = Object.fromEntries(asked.map((c) => [c.date, c.now]));
+    if (await store(saved, shown, WEEK_CHANGED, asOf)) setUndo({ subject: child, days: was, saved, until: Date.now() + UNDO_MS });
   };
   // An Undo for this child only: never one of another child's days.
   const undoHere = undo && undo.subject === subject.id ? undo : null;
-  // "Undo": the days as they were, saved the same way, against the days as they are on screen now.
+  // "Undo": the days as they were, saved the same way, against the days as "Use these days" saved them (`undoRead`):
+  // a day the other parent changed since, even one a refresh has brought onto this screen, is never put back over.
   const putBack = () => {
     if (!undoHere) return;
-    const shown = shownWeek();
-    void store(undoHere.days, Object.fromEntries(Object.keys(undoHere.days).map((d) => [d, shown[d] ?? []])), WEEK_CHANGED);
+    const read = undoRead(undoHere, shownWeek());
+    if (!read) {
+      setUndo(null);
+      setRefused(WEEK_CHANGED);
+      catching.current = true;
+      startRefresh(() => router.refresh());
+      return;
+    }
+    void store(undoHere.days, read, WEEK_CHANGED);
   };
 
   // A first taste of an allergen (`notOn`) is offered only on a day the three-day gap allows, and only while the week on screen is the one the server worked that out from.

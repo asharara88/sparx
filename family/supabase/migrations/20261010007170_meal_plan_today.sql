@@ -69,9 +69,11 @@ begin
     return private.denied('Ask ' || private.admin_names() || ' to change the plan.');
   end if;
   -- The day it was built on, by its text, against the home's day as the row is locked: never cast.
+  -- Read from the clock now, not now(): that is when the call began, and a save that waited on the
+  -- lock past midnight would still see yesterday.
   if p_today is not null then
     if p_today !~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}$' then return v_bad; end if;
-    if p_today <> v_from then
+    if p_today <> v_from or p_today <> to_char((clock_timestamp() at time zone v_tz)::date, 'YYYY-MM-DD') then
       return jsonb_build_object('ok', false, 'error', 'new_day', 'message', 'A new day has started. Ask again.');
     end if;
   end if;
