@@ -94,7 +94,9 @@ const SCREENS = [
   { name: "Feeds", route: "/baby/feed", db: 6, js: 910 },
   { name: "Sleep", route: "/baby/sleep", db: 5, js: 910 },
   { name: "Milk", route: "/baby/milk", db: 6, js: 870 },
-  { name: "Meals", route: "/baby/meals", must: '.segmented a[href="/baby/meals"][aria-current="page"]', db: 4, js: 900 },
+  // 910 (10 December): main's merges after #214 (the guide's "since 07:00 yesterday" titles, #219,
+  // the most of it) added 97 bytes, 900.4 -> 900.5 kB, which rounds over 900; Meals PR 3 adds none here.
+  { name: "Meals", route: "/baby/meals", must: '.segmented a[href="/baby/meals"][aria-current="page"]', db: 4, js: 910 },
   // The title and the week's rows under it: an address that sent the person on to Meals or Milk has neither.
   // 920 (10 December, Meals PR 3): the "Change the week" button is 3 kB (908 -> 911 with MEAL_IDEAS on); its sheet loads on the first tap.
   { name: "Meals, plan", route: "/baby/meals/plan", must: `main:has(h1:has-text("This week's plan")) ul.card > li.row`, db: 4, js: 920 },
