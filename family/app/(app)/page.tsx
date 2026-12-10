@@ -49,6 +49,7 @@ import { defaultMilk } from "@/lib/milk-take";
 import { dayFacts, dayOffer, dayPlan, readDay } from "@/lib/day";
 import { homeSummary } from "@/lib/server/child";
 import { catchLine, headsUpFor, headsUpOn, stretchEnded, stretchStarted, usualLength, whenWords } from "@/lib/stretch-heads-up";
+import { FITS_SHORT, nightsShort, reassureFor } from "@/lib/stretch-reassure";
 
 export const dynamic = "force-dynamic";
 
@@ -241,6 +242,9 @@ export default async function HomePage() {
   const dayEnd = Date.parse(dayRange(today, tz).to);
   // The guide's most pressing tip (DESIGN.md, rule 3): a red one right after an overdue vaccine, a yellow one after "feed due".
   const tip = summary && summary.ok ? tipsFor(week, summary.subject.birth_date, now.getTime(), { timezone: tz, feedGapMin: summary.types.find((t) => t.id === "lana.feed")?.due_after_min ?? undefined, name: summary.subject.name, sex: child(me)?.sex ?? null }).find((t) => t.level !== "info") ?? null : null;
+  // What to Expect, step 3: a run of shorter nights inside a sleep stretch, from the week Home
+  // already read. Never beside the guide's red or yellow tip: urgent and usual stay apart.
+  const reassure = expectOn && !tip && summary && summary.ok ? reassureFor(week, age, today, tz) : null;
   const tipNotice = tip ? (
     <Link prefetch={false} href={tip.topic === "sleep" ? "/baby/sleep" : tip.topic === "feeds" ? "/baby/feed" : `/baby/when-to-call/${tip.topic}`} className={`notice ${tip.level === "red" ? "notice-danger" : tip.topic === "sleep" ? "tint-sleep" : tip.topic === "feeds" ? "tint-feed" : tip.topic === "nappies" || tip.topic === "poo" ? "tint-diaper" : "notice-warn"} flex items-center gap-2 no-underline`}>
       <span className="flex-1 font-semibold">{tip.title}</span> <Icon name="forward" size={18} />
@@ -332,7 +336,7 @@ export default async function HomePage() {
   // queue is shown and counted, the other is neither (Home A, 6 December). A red tip leads, a
   // yellow one waits behind the due line.
   const gapSaid = feedIsDue && !!tip?.gap;
-  const known = [vaccine?.overdue, !!tip, mamaAway && !!milkOk && plan.milkNotices, feedIsDue, checks > 0, !!offer, vaccine && !vaccine.overdue, fridgeLow, sitter, !!keep, !!morning, !!ask, effortMonths != null, !!otherLine, !!stretch, !!ended, !!began].filter(Boolean).length - (gapSaid ? 1 : 0);
+  const known = [vaccine?.overdue, !!tip, mamaAway && !!milkOk && plan.milkNotices, feedIsDue, checks > 0, !!offer, vaccine && !vaccine.overdue, fridgeLow, sitter, !!keep, !!morning, !!ask, effortMonths != null, !!otherLine, !!stretch, !!ended, !!began, !!reassure].filter(Boolean).length - (gapSaid ? 1 : 0);
 
   // The Now slot's candidates, in rule 3's order. The slot shows the first that renders
   // anything (.now-queue); "More" beside it lists them all in a sheet (NowMore).
@@ -386,6 +390,19 @@ export default async function HomePage() {
       )}
     </div>,
     across?.line && !across.line.overdue ? <div key="other-due">{otherLine}</div> : null,
+    // Reassurance: the log earned it. Its card on Week by week says what is usual and where to look for what is not.
+    reassure ? (
+      <div key="stretch-reassure">
+        <Link prefetch={false} href={`/baby/weeks?stretch=${reassure.band.fromWeek}`} className="notice tint-sleep flex items-center gap-2 no-underline">
+          <Icon name="moon" size={20} />
+          <span className="min-w-0 flex-1">
+            <span className="block truncate font-semibold">{nightsShort(reassure.nights)}</span>
+            <span className="muted block truncate text-sm">{FITS_SHORT}</span>
+          </span>
+          <Icon name="forward" size={18} />
+        </Link>
+      </div>
+    ) : null,
     // A heads-up: it asks for nothing today, so it waits behind what does, and ahead of the offers.
     stretch ? (
       <div key="stretch">
