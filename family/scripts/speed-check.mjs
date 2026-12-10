@@ -25,6 +25,13 @@
 // test's own hand reaching the screen). The server's own answer time is printed but has no
 // budget: in screenshot mode it is mostly psql starting.
 //
+// Serve it without a model key (in a cloud session: env -u ANTHROPIC_API_SECRET_KEY npx next start).
+// The workflow has none; a server that has one calls the model wherever the app would, and the
+// first visit of a fresh database then counts what writing a brief costs, not what the screen does.
+// Until 9 December that was Week, at 36 to 40 database calls where a second run read 9: its two
+// helper cards wrote the day's brief and the week's note on load, from inside a closed row. They
+// now load when that row is opened (lib/use-when-open.ts), so Week reads 5 with a key or without.
+//
 // The demo home has nobody on the simple screen, so the database needs one line after
 // demo_data.sql, or the "Home, simple screen" row would time the full Home a second time
 // (it did until 26 November; the row now fails when the simple screen is not what it got):
@@ -73,12 +80,19 @@ const SCREENS = [
   // Home's 940 kB became 950 on 9 December ("More than one child", PR 3): 933 to 945 kB, the
   // helper's "Whose?" for typed logs, the log sheets' names and Undo-to-another-child, and the
   // small piece that reloads a tab left on the other child (it loads on every screen; 2 kB).
-  { name: "Home", route: "/", db: 10, js: 950 },
-  { name: "Home, simple screen", route: "/", as: SIMPLE, must: '[data-screen="simple"]', db: 7, js: 950 },
+  // 950 became 960, and Feeds' and Sleep's 900 became 910, on 9 December: today's merges after the
+  // last check loaded 954 and 902, and the check was red on main. Bisected (Home / Feeds, kB):
+  // 945 / 894 before them; food names (PR 204) +1 / +1; "Photos, step 2b: past photos from the
+  // phone" (199) +7 / +4; photo access (206) 0 / +2; meals' "How it went" to the "Both" diaper
+  // count (207 to 210) +1 / +1. Sleep loads what Feeds does.
+  { name: "Home", route: "/", db: 10, js: 960 },
+  { name: "Home, simple screen", route: "/", as: SIMPLE, must: '[data-screen="simple"]', db: 7, js: 960 },
   { name: "Child, Today", route: "/baby", db: 6, js: 920 },
-  { name: "Child, Week", route: "/baby?tab=week", db: 11, js: 920 },
-  { name: "Feeds", route: "/baby/feed", db: 6, js: 900 },
-  { name: "Sleep", route: "/baby/sleep", db: 5, js: 900 },
+  // Week's 11 became 6 on 9 December: it made 9, 4 of them its closed helper row's two cards
+  // asking for their brief on load; they now ask when the row is opened, so it makes 5.
+  { name: "Child, Week", route: "/baby?tab=week", db: 6, js: 920 },
+  { name: "Feeds", route: "/baby/feed", db: 6, js: 910 },
+  { name: "Sleep", route: "/baby/sleep", db: 5, js: 910 },
   { name: "Milk", route: "/baby/milk", db: 6, js: 870 },
   { name: "Meals", route: "/baby/meals", must: '.segmented a[href="/baby/meals"][aria-current="page"]', db: 4, js: 900 },
   // The title and the week's rows under it: an address that sent the person on to Meals or Milk has neither.
@@ -90,7 +104,7 @@ const SCREENS = [
   // switch (children_now), one call more than the one-child Home (10 on 9 December, held there);
   // the child's Today is the same screen for the child on screen (6 then, as the one-child Today).
   // `must` is the switch, so a seed without the twins fails here.
-  { name: "Home, twins", route: "/", as: TWINS, must: "details.child-switch", db: 10, js: 950 },
+  { name: "Home, twins", route: "/", as: TWINS, must: "details.child-switch", db: 10, js: 960 },
   { name: "Child, Today, twins", route: "/baby", as: TWINS, must: "details.child-switch", db: 7, js: 920 },
 ];
 // Taps. `shown` runs in the page and is true once what the tap opens is there. A tap that
