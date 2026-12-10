@@ -1,8 +1,10 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
-import { child, childPronouns } from "@/lib/names";
-import type { DailyStats, EntryRow, HomeSummary, Me, RpcError } from "@/lib/types";
+import { child, pronouns } from "@/lib/names";
+import { headsUpOn } from "@/lib/stretch-heads-up";
+import { storyChild } from "@/lib/story";
+import type { DailyStats, EntryRow, Me, RpcError } from "@/lib/types";
 import { can } from "@/lib/types";
 import { dayRange, fmtDate, todayYmd } from "@/lib/time";
 import { ageWords } from "@/lib/norms";
@@ -14,8 +16,6 @@ import { PageHeader } from "@/components/PageHeader";
 import { PrintButton } from "@/components/PrintButton";
 import { Icon } from "@/components/Icon";
 import { meOnce } from "@/lib/server/me";
-import { homeSummary } from "@/lib/server/child";
-import { firstChild } from "@/lib/names";
 
 export const dynamic = "force-dynamic";
 
@@ -23,22 +23,25 @@ export const dynamic = "force-dynamic";
  * One month of the child's life on a page: the firsts with their photos, the numbers,
  * what was tried, and the helper's paragraph. Printable.
  */
-export default async function StoryPage({ params }: { params: Promise<{ month: string }> }) {
+export default async function StoryPage({ params, searchParams }: { params: Promise<{ month: string }>; searchParams: Promise<{ child?: string | string[] }> }) {
   const { month: monthParam } = await params;
+  const asked = (await searchParams).child;
   const month = Number(monthParam);
   const supabase = await createClient();
   const { data: meData } = await meOnce();
   const me = meData as Me;
   if (!can(me, "lana", "view")) redirect("/");
-  // The story is the first child's in this version: another child on screen goes back to About.
-  if (me.shown && me.shown !== firstChild(me)?.id) redirect("/baby?tab=about");
+  // Whose story: `?child=` (the monthly push names the child), else the child on screen. With
+  // What to Expect on (step 5) every child has one; without it, only the first child, as before.
+  const each = headsUpOn(process.env, !!me.platform);
+  const s = storyChild(me, typeof asked === "string" ? asked : null, each);
+  if (!s) redirect("/baby?tab=about");
   const tz = me.household.timezone;
   const today = todayYmd(tz);
-  const { data: sumData } = await homeSummary(supabase, me);
-  const summary = sumData as HomeSummary | RpcError;
-  if (!summary.ok || !summary.subject.birth_date) redirect("/baby");
-  const s = summary.subject;
-  const birth = s.birth_date!;
+  if (!s.birth_date) redirect("/baby");
+  const birth = s.birth_date;
+  // The child is named in the address only when it is not the one on screen.
+  const q = s.id === child(me)?.id ? "" : `?child=${s.id}`;
   const span = Number.isInteger(month) ? storyMonth(birth, month, today) : null;
   if (!span) redirect("/baby/story");
   const latest = currentMonth(birth, today);
@@ -46,7 +49,7 @@ export default async function StoryPage({ params }: { params: Promise<{ month: s
   const [{ data: statsData }, { data: listData }, story] = await Promise.all([
     supabase.rpc("care_daily_stats", { p_subject_id: s.id, p_from: span.from, p_to: span.to }),
     supabase.rpc("care_entries_list", { p_subject_id: s.id, p_from: dayRange(span.from, tz).from, p_to: dayRange(span.to, tz).to }),
-    can(me, "assistant", "view") ? getBrief(supabase, me, "story", false, { month }).catch(() => null) : Promise.resolve(null),
+    can(me, "assistant", "view") ? getBrief(supabase, me, "story", false, { month, subject: s.id }).catch(() => null) : Promise.resolve(null),
   ]);
   const stats = statsData as DailyStats | RpcError | null;
   const days = stats?.ok ? stats.days : [];
@@ -64,7 +67,7 @@ export default async function StoryPage({ params }: { params: Promise<{ month: s
   const w0 = weights[0] ?? null;
   const w1 = weights[weights.length - 1] ?? null;
   // The WHO median is a girl's, to 2 years (X4): nothing for anyone else.
-  const ref = w1 ? reference("weight_kg", Math.floor((Date.parse(w1.day) - Date.parse(birth)) / 86_400_000), child(me)?.sex ?? null) : null;
+  const ref = w1 ? reference("weight_kg", Math.floor((Date.parse(w1.day) - Date.parse(birth)) / 86_400_000), s.sex ?? null) : null;
   // Days with anything logged: the stats come back for every day of the month, empty or not.
   const logged = days.filter((d) => d.sleep_min > 0 || d.breast_count + d.bottle_count > 0 || d.diapers > 0 || d.pump_ml > 0 || d.weight_kg != null || d.length_cm != null || d.head_cm != null || d.milestones.length > 0);
   const slept = days.filter((d) => d.sleep_min > 0);
@@ -95,14 +98,14 @@ export default async function StoryPage({ params }: { params: Promise<{ month: s
       />
       <nav className="no-print flex items-center justify-between text-sm">
         {month > 1 ? (
-          <Link prefetch={false} href={`/baby/story/${month - 1}`} className="btn">
+          <Link prefetch={false} href={`/baby/story/${month - 1}${q}`} className="btn">
             <Icon name="back" size={16} /> Month {month - 1}
           </Link>
         ) : (
           <span />
         )}
         {month < latest ? (
-          <Link prefetch={false} href={`/baby/story/${month + 1}`} className="btn">
+          <Link prefetch={false} href={`/baby/story/${month + 1}${q}`} className="btn">
             Month {month + 1} <Icon name="forward" size={16} />
           </Link>
         ) : (
@@ -189,7 +192,7 @@ export default async function StoryPage({ params }: { params: Promise<{ month: s
       {days.length === 0 && firsts.length === 0 && (
         <p className="card muted">Nothing was logged in this month.</p>
       )}
-      <p className="muted no-print text-xs">A page like this is written for every month on {childPronouns(me).their} monthly birthday. Add a photo to a first from its entry and it appears here.</p>
+      <p className="muted no-print text-xs">A page like this is written for every month on {pronouns(s.sex).their} monthly birthday. Add a photo to a first from its entry and it appears here.</p>
     </div>
   );
 }

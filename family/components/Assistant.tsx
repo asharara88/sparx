@@ -657,7 +657,7 @@ export function Assistant({ suggestions, chats = [], initial = null, autoAsk = n
         const now = row as { occurred_at: string; ended_at: string | null; payload: Record<string, unknown> | null; note: string | null; deleted_at: string | null } | null;
         if (!now || now.deleted_at) throw new Error("That entry has been deleted since.");
         if (c.was && !sameRow(now, c.was)) throw new Error("That entry changed since this card was made. Ask again to see it as it is now.");
-        await rpcOk(supabase.rpc("care_entry_update", { p_id: c.entry_id, p_occurred_at: c.occurred_at, p_ended_at: c.ended_at, p_payload: c.payload, p_note: clampNote(c.note) }));
+        await rpcOk(supabase.rpc("care_entry_update", { p_id: c.entry_id, p_occurred_at: c.occurred_at, p_ended_at: c.ended_at, p_payload: c.payload, p_note: clampNote(c.note ?? null) }));
         saved(`/entry/${c.entry_id}`, t(lang, "changed"));
       } else if (p.kind === "entry_delete" && p.entry_delete) {
         await rpcOk(supabase.rpc("care_entry_delete", { p_id: p.entry_delete.entry_id }));

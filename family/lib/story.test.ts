@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { addMonths, birthdayMonth, currentMonth, storyMonth } from "./story.ts";
+import { addMonths, birthdayMonth, currentMonth, storyChild, storyMonth } from "./story.ts";
 
 test("addMonths keeps the day or clips to a short month", () => {
   assert.equal(addMonths("2026-06-05", 1), "2026-07-05");
@@ -26,4 +26,17 @@ test("currentMonth and birthdayMonth", () => {
   assert.equal(birthdayMonth("2026-06-05", "2026-10-05"), 4);
   assert.equal(birthdayMonth("2026-06-05", "2026-10-15"), null);
   assert.equal(birthdayMonth("2026-06-05", "2026-06-05"), null);
+});
+
+test("whose story: one per child with What to Expect on, the first child's only with it off (step 5)", () => {
+  const kid = (id: string, name: string) => ({ id, name, kind: "child" as const, module_id: "lana", birth_date: "2026-01-01", names: {}, sex: null, night_from: "19:00", night_to: "07:00" });
+  const me = { subjects: [kid("a", "Lana"), kid("b", "Nour")] };
+  assert.equal(storyChild(me, null, true)?.id, "a", "the first child with none on screen");
+  assert.equal(storyChild({ ...me, shown: "b" }, null, true)?.id, "b", "the child on screen");
+  assert.equal(storyChild({ ...me, shown: "a" }, "b", true)?.id, "b", "the child the push names");
+  assert.equal(storyChild(me, "zzz", true)?.id, "a", "an id from no child here is the child on screen");
+  assert.equal(storyChild({ ...me, shown: "b" }, null, false), null, "off: another child has no story, as before");
+  assert.equal(storyChild(me, "b", false), null);
+  assert.equal(storyChild({ ...me, shown: "a" }, null, false)?.id, "a", "off: the first child's, as before");
+  assert.equal(storyChild({ subjects: [] }, null, true), null);
 });

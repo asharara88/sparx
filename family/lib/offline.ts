@@ -270,7 +270,7 @@ function rpcLog(supabase: SupabaseClient, e: QueuedEntry) {
       p_occurred_at: e.occurred_at,
       p_ended_at: e.ended_at,
       p_payload: e.payload,
-      p_note: e.note,
+      p_note: e.note ?? null,
       p_client_id: e.client_id,
     }),
     e.home,
