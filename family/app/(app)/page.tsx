@@ -51,6 +51,9 @@ import { homeSummary } from "@/lib/server/child";
 import { catchLine, headsUpFor, headsUpOn, stretchEnded, stretchStarted, usualLength, whenWords } from "@/lib/stretch-heads-up";
 import { FITS_SHORT, nightsShort, reassureFor } from "@/lib/stretch-reassure";
 import { calendarFrom } from "@/lib/leaps";
+import { readMealLog, watchFor, watchGate, watchMayLive } from "@/lib/server/meals";
+import { ideasLevel } from "@/lib/food/guide";
+import { homeLine, mealsLine, openCheck, pickWatch, readyWatch, seenLine, seenWatch, type Watch } from "@/lib/food/watch";
 
 export const dynamic = "force-dynamic";
 
@@ -119,15 +122,30 @@ export default async function HomePage() {
   let lastMilk: string | null = null;
   // The day and the week in one round trip: each question to the database is a wait.
   let weekRows: EntryRow[] | null = null;
+  // The new-food watch (lib/food/watch.ts): read from her meal log only when a watch could be live.
+  let watches: Watch[] = [];
   if (summary && summary.ok) {
     const since = new Date(new Date(today + "T12:00:00Z").getTime() - 24 * 3600 * 1000).toISOString();
     const until = new Date(Date.now() + 3600 * 1000).toISOString();
-    const [{ data: listData }, { data: weekData }] = await Promise.all([
-      supabase.rpc("care_entries_list", { p_subject_id: summary.subject.id, p_from: since, p_to: until }),
-      me.member.simple_mode ? Promise.resolve({ data: null }) : supabase.rpc("care_entries_list", { p_subject_id: summary.subject.id, p_from: new Date(Date.now() - 7 * 86_400_000).toISOString(), p_to: until }),
-    ]);
-    recent = ((listData as { entries?: EntryRow[] })?.entries ?? []) as EntryRow[];
-    weekRows = ((weekData as { entries?: EntryRow[] } | null)?.entries ?? null) as EntryRow[] | null;
+    if (me.member.simple_mode) {
+      // The simple screen keeps its one short call.
+      const { data: listData } = await supabase.rpc("care_entries_list", { p_subject_id: summary.subject.id, p_from: since, p_to: until });
+      recent = ((listData as { entries?: EntryRow[] })?.entries ?? []) as EntryRow[];
+    } else {
+      // The full screen reads the week once and takes the day from it (same function, same end,
+      // no row limit: "since yesterday noon" is a slice of it). In the call it saves, her meal log,
+      // only when a new-food watch could be live for someone who logs for her (lib/food/watch.ts).
+      const mealType = summary.types.find((t) => t.key === "meal");
+      const watchLive = can(me, "lana", "add") && watchGate(summary, ideasLevel(process.env.MEAL_IDEAS), !!mealType, now.getTime(), tz) && watchMayLive(summary, now.getTime());
+      const [{ data: weekData }, log] = await Promise.all([
+        supabase.rpc("care_entries_list", { p_subject_id: summary.subject.id, p_from: new Date(Date.now() - 7 * 86_400_000).toISOString(), p_to: until }),
+        watchLive ? readMealLog({ supabase, summary, mealType, today, tz, now: now.getTime() }) : Promise.resolve(null),
+      ]);
+      weekRows = ((weekData as { entries?: EntryRow[] } | null)?.entries ?? null) as EntryRow[] | null;
+      const sinceMs = Date.parse(since);
+      recent = (weekRows ?? []).filter((e) => Date.parse(e.occurred_at) >= sinceMs);
+      if (watchLive) watches = watchFor({ summary, today, tz, now: now.getTime(), mealType, watch: true }, log).watches;
+    }
     const lastBottle = recent.find((e) => e.type_id === "lana.feed" && e.payload.method === "Bottle" && typeof e.payload.milk === "string");
     lastMilk = (lastBottle?.payload.milk as string | undefined) ?? null;
   }
@@ -340,7 +358,13 @@ export default async function HomePage() {
   // queue is shown and counted, the other is neither (Home A, 6 December). A red tip leads, a
   // yellow one waits behind the due line.
   const gapSaid = feedIsDue && !!tip?.gap;
-  const known = [vaccine?.overdue, !!tip, mamaAway && !!milkOk && plan.milkNotices, feedIsDue, checks > 0, !!offer, vaccine && !vaccine.overdue, fridgeLow, sitter, !!keep, !!morning, !!ask, effortMonths != null, !!otherLine, !!stretch, !!ended, !!began, !!reassure].filter(Boolean).length - (gapSaid ? 1 : 0);
+  // The new-food watch's three lines (lib/food/watch.ts; DESIGN.md, Home): one watch each, the words made here.
+  const wSeen = seenWatch(watches, today, tz);
+  const wRun = pickWatch(watches, "home", now.getTime());
+  const wReady = parent ? readyWatch(watches) : null;
+  const wHref = (w: Watch) => `/baby/meals?watch=${w.id}&from=home`;
+  const wDue = !!wRun && !!openCheck(wRun, now.getTime());
+  const known = [!!wSeen, !!wRun, !!wReady, vaccine?.overdue, !!tip, mamaAway && !!milkOk && plan.milkNotices, feedIsDue, checks > 0, !!offer, vaccine && !vaccine.overdue, fridgeLow, sitter, !!keep, !!morning, !!ask, effortMonths != null, !!otherLine, !!stretch, !!ended, !!began, !!reassure].filter(Boolean).length - (gapSaid ? 1 : 0);
 
   // The Now slot's candidates, in rule 3's order. The slot shows the first that renders
   // anything (.now-queue); "More" beside it lists them all in a sheet (NowMore).
@@ -354,6 +378,13 @@ export default async function HomePage() {
     </div>,
     across?.line?.overdue ? <div key="other-overdue">{otherLine}</div> : null,
     <div key="n1">{tip?.level === "red" ? tipNotice : null}</div>,
+    wSeen ? (
+      <div key="w-seen">
+        <Link prefetch={false} href={wHref(wSeen)} className="notice notice-warn flex items-center gap-2 no-underline">
+          <span className="min-w-0 flex-1 truncate font-semibold">{seenLine(wSeen, watches, today, tz)}</span> <Icon name="forward" size={18} />
+        </Link>
+      </div>
+    ) : null,
     <div key="n2">{mamaAway ? alerts.countdown : null}</div>,
     <div key="n3">
       {feedDue && !feeding && !(gapSaid && tip?.level === "red") && (
@@ -367,6 +398,14 @@ export default async function HomePage() {
     <div key="n5">{order.includes("plan") ? alerts.plan : null}</div>,
     <div key="n6">{order.includes("handover") ? alerts.handover : null}</div>,
     <div key="n7">{order.includes("thaw") ? alerts.thaw : null}</div>,
+    wRun ? (
+      <div key="w-watch">
+        <Link prefetch={false} href={wHref(wRun)} className={`notice ${wDue ? "notice-warn" : "tint-food"} flex items-center gap-2 no-underline`}>
+          {wDue && <span aria-hidden className="inline-block h-2 w-2 shrink-0 rounded-full bg-[var(--warn)]" />}
+          <span className="min-w-0 flex-1 truncate font-semibold">{homeLine(wRun, now.getTime())}</span> <Icon name="forward" size={18} />
+        </Link>
+      </div>
+    ) : null,
     <div key="n8">
       {checks > 0 && (
         <Link prefetch={false} href="/baby" className="notice notice-warn flex items-center gap-2 no-underline">
@@ -454,6 +493,13 @@ export default async function HomePage() {
         </Link>
       )}
     </div>,
+    wReady ? (
+      <div key="w-ready">
+        <Link prefetch={false} href={wHref(wReady)} className="notice tint-food flex items-center gap-2 no-underline">
+          <span className="min-w-0 flex-1 truncate font-semibold">{mealsLine(wReady, now.getTime())}</span> <Icon name="forward" size={18} />
+        </Link>
+      </div>
+    ) : null,
     <div key="n11">
       {sitter && (
         <Link prefetch={false} href="/baby/handover" className="notice flex items-center gap-2 no-underline">
@@ -505,7 +551,7 @@ export default async function HomePage() {
     <section id="today" aria-label="Today in detail" className="flex scroll-mt-4 flex-col gap-4">
       <SleepDay entries={week} day={today} timezone={tz} nowIso={now.toISOString()} night={nightWindow(summary.subject.settings)} usualNaps={plan.usualNaps ?? stage?.naps ?? null} sums="short" since={false} homeCard={sleepCard.kind} href="/baby/sleep" />
       <FeedDay summary={summary} entries={week} dayStartMs={dayStart} dayEndMs={dayEnd} timezone={tz} nowIso={now.toISOString()} today={today} href="/baby/feed" plan={plan} usual={false} home />
-      {showFood && stage && <FoodDay meals={meals} dayStartMs={dayStart} dayEndMs={dayEnd} stage={stage} timezone={tz} short />}
+      {showFood && stage && <FoodDay meals={meals} dayStartMs={dayStart} dayEndMs={dayEnd} stage={stage} timezone={tz} short noReaction={!!wSeen} now={now.getTime()} />}
       {showPump && <PumpDashboard pumps={pumps} milk={milkOk} target={me.household.milk_target_ml ?? 400} days={pumpDays} today={today} hourOfDay={hour} />}
     </section>
     </div>

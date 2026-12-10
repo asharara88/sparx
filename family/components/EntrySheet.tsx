@@ -7,6 +7,7 @@ import { useMe } from "@/lib/me-context";
 import { supabaseBrowser } from "@/lib/supabase/client";
 import { fmtDuration, fmtTime, fromLocalInput, toLocalInput } from "@/lib/time";
 import { NAP_LENGTHS } from "@/lib/backlog";
+import { reactionTime } from "@/lib/food/log";
 import { CheerButton } from "./CheerButton";
 import { Sheet } from "./Sheet";
 import { TimeBox } from "./TimeBox";
@@ -27,6 +28,9 @@ export function EntrySheet({ entry, type, timezone, canEdit, canDelete, onClose 
   const [end, setEnd] = useState(entry.ended_at ? toLocalInput(entry.ended_at, timezone) : "");
   const [payload, setPayload] = useState<Record<string, unknown>>(entry.payload ?? {});
   const [confirmDelete, setConfirmDelete] = useState(false);
+  // The time a watch's sign was seen, when the meal holds one ("Wed 02:00", the home's time).
+  const seenIso = reactionTime(entry.payload ?? {}, entry.occurred_at, Date.now());
+  const seenAt = seenIso !== entry.occurred_at ? `${new Intl.DateTimeFormat("en-GB", { weekday: "short", timeZone: timezone }).format(new Date(seenIso))} ${fmtTime(seenIso, timezone)}` : null;
   // A typed time still being typed, or refused (later than now): Save waits for a real one.
   const [badStart, setBadStart] = useState(false);
   const [badEnd, setBadEnd] = useState(false);
@@ -142,6 +146,8 @@ export function EntrySheet({ entry, type, timezone, canEdit, canDelete, onClose 
           Save
         </button>
       )}
+      {/* A sign from the new-food watch rides on this meal: a delete as a duplicate would take it too. */}
+      {confirmDelete && seenAt && <p className="text-sm font-semibold">It holds a reaction seen {seenAt}.</p>}
       <div className="flex items-center justify-between gap-2">
         <Link prefetch={false} href={`/baby/entry/${entry.id}`} className="flex min-h-[44px] items-center text-sm font-semibold">
           All details ›

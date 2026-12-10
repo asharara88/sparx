@@ -451,6 +451,18 @@ test("no \"use client\" file loads the rules, the flow or the wiring by value", 
   assert.match(read("components/MealPlanAskSheet.tsx"), /from "@\/lib\/food\/ask-types"/);
 });
 
+test("the new-food watch keeps to the wall: watch.ts takes only log.ts and time.ts, its client parts no rules", () => {
+  const imports = (src: string) => Array.from(src.matchAll(/^\s*import\s+(type\s+)?[^;]*?from\s+["']([^"']+)["']/gm)).map((m) => ({ type: !!m[1], from: m[2] }));
+  const watch = imports(read("lib/food/watch.ts")).filter((i) => !i.type).map((i) => i.from);
+  assert.deepEqual(watch.filter((f) => !/^\.\/log(\.ts)?$|^\.\.\/time(\.ts)?$/.test(f)), [], "watch.ts by value");
+  for (const f of ["components/WatchSheet.tsx", "components/WatchRow.tsx"]) {
+    for (const i of imports(read(f))) {
+      assert.equal(/lib\/food\/(guide|ask|ask-flow|ask-run|recipes|names)(\.ts)?$/.test(i.from), false, `${f}: ${i.from}`);
+      if (/lib\/food\/watch(\.ts)?$/.test(i.from)) assert.ok(i.type, `${f} takes only types from watch.ts`);
+    }
+  }
+});
+
 test("the one call: one request, no retry, nothing else asked for", () => {
   const run = read("lib/food/ask-run.ts");
   assert.equal((run.match(/\.messages\.create\(/g) ?? []).length, 1);
@@ -464,7 +476,7 @@ test("the one call: one request, no retry, nothing else asked for", () => {
 test("the register: row P29 holds the helper's rules, and every chip's words are in it", () => {
   assert.match(REGISTER, /^\| P29 \|/m);
   for (const s of [...Object.values(ASK_CHIPS), ...Object.values(ASK_CHIP_WORDS)]) assert.ok(REGISTER.includes(s), s);
-  assert.match(REGISTER, /P25 to P29/);
+  assert.match(REGISTER, /P25 to P34/);
   assert.match(read("app/(app)/baby/meals/plan/page.tsx"), /reader: GUIDE_READER/);
   assert.equal(GUIDE_READER, "Not yet read by a paediatrician.");
   // The rules' own lifted helpers are Fill's: built once from her log.

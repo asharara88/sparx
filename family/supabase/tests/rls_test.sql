@@ -3667,6 +3667,437 @@ select pg_temp.assert((select (s.birth_date, s.settings) is not distinct from (f
   and not exists (select 1 from public.permissions p join perm7075p f using (role_id, module_id, action) where p.allowed is distinct from f.allowed),
   'her row, the Meal entry and the permissions are put back');
 
+-- The new-food watch (migration 7200): one function writes it, as the signed-in member; a guard
+-- keeps a stale edit from erasing a sign. Meals are logged here with care_entry_log at times
+-- relative to now(), so no check depends on the hour (but one, which says so); ticks a check needs
+-- in the past are written as postgres. A second child, Noor, is added for the checks that read
+-- every meal of a child (Mark as watched), so the meals of the blocks above cannot reach them.
+-- Her row, the permissions and Noor are put back at the end.
+reset role;
+select set_config('request.headers', '', false);
+create temp table fw7200 as select settings from public.care_subjects where id = :lana;
+create temp table perm7200 as select role_id, module_id, action, allowed from public.permissions where module_id = 'lana' and action in ('view', 'add', 'edit');
+update public.permissions set allowed = true  where role_id in ('admin', 'family_carer') and module_id = 'lana' and action in ('view', 'add', 'edit');
+update public.permissions set allowed = true  where role_id = 'sitter' and module_id = 'lana' and action in ('view', 'add');
+update public.permissions set allowed = false where role_id = 'home_carer' and module_id = 'lana' and action in ('view', 'add', 'edit');
+select id as fw_sam from public.members where email = 'sam@test.local' \gset
+select timezone as fw_tz, to_char((now() at time zone timezone)::date, 'YYYY-MM-DD') as fw_today, extract(hour from now() at time zone timezone)::int as fw_hour
+  from public.household where id = :'our_home' \gset
+
+create or replace function pg_temp.fw(p_subject uuid, p_meal uuid, p_what text, p_value text default null, p_note text default null, p_keys text[] default null, p_at timestamptz default null) returns jsonb language sql as $$
+  select public.subject_food_watch_mark(p_subject, p_meal, p_what, p_value, p_note, p_keys, p_at)
+$$;
+create or replace function pg_temp.fw_err(p_sql text) returns text language plpgsql as $$
+begin
+  execute p_sql;
+  return null;
+exception when others then
+  return sqlerrm;
+end $$;
+-- The stored key, read as postgres.
+create or replace function pg_temp.fw_key(p_subject uuid) returns jsonb language sql as $$
+  select settings->'food_watch' from public.care_subjects where id = p_subject
+$$;
+-- A tick at d3's check + 1 hour on this meal, written as postgres (the watch's check of day 3 is long past).
+create or replace function pg_temp.fw_tick_d3(p_subject uuid, p_meal uuid) returns void language plpgsql as $$
+declare v_tz text; v_at timestamptz;
+begin
+  select h.timezone into v_tz from public.household h join public.care_subjects s on s.household_id = h.id where s.id = p_subject;
+  select ((((e.occurred_at at time zone v_tz)::date + 2) + time '18:00') at time zone v_tz) + interval '1 hour' into v_at from public.care_entries e where e.id = p_meal;
+  update public.care_subjects
+     set settings = jsonb_set(coalesce(settings, '{}'::jsonb) || jsonb_build_object('food_watch',
+           coalesce(settings->'food_watch', '{"v": 1, "since": null, "active": {}, "watched": []}'::jsonb)),
+         array['food_watch', 'active', p_meal::text], jsonb_build_object('ticks', jsonb_build_array(v_at), 'signs', '[]'::jsonb))
+   where id = p_subject;
+end $$;
+-- A meal at a time, logged by whoever acts (the signed-in role); its id.
+create or replace function pg_temp.fw_meal(p_subject uuid, p_at timestamptz, p_payload jsonb, p_note text default null) returns uuid language sql as $$
+  select ((public.care_entry_log(p_subject, 'lana.meal', p_at, null, p_payload, p_note))->>'id')::uuid
+$$;
+
+-- 1. What the migration made, and who may call it.
+select pg_temp.assert((select count(*) = 3 from pg_proc p where p.oid in ('public.subject_food_watch_mark(uuid, uuid, text, text, text, text[], timestamptz)'::regprocedure, 'private.food_watch_seen_at(jsonb)'::regprocedure, 'private.food_watch_keep_sign()'::regprocedure)
+    and pg_get_userbyid(p.proowner) = 'app_rls' and p.prosrc !~ 'auth\.'),
+  'the watch''s function, its helper and the edit guard exist, belong to app_rls and name no auth schema');
+select pg_temp.assert((select prosecdef from pg_proc where oid = 'public.subject_food_watch_mark(uuid, uuid, text, text, text, text[], timestamptz)'::regprocedure)
+  and not (select prosecdef from pg_proc where oid = 'private.food_watch_keep_sign()'::regprocedure),
+  'the function is a definer (a carer may not update the child''s row); the guard is not');
+select pg_temp.assert(not has_function_privilege('anon', 'public.subject_food_watch_mark(uuid, uuid, text, text, text, text[], timestamptz)', 'execute')
+  and not has_function_privilege('public', 'public.subject_food_watch_mark(uuid, uuid, text, text, text, text[], timestamptz)', 'execute')
+  and has_function_privilege('authenticated', 'public.subject_food_watch_mark(uuid, uuid, text, text, text, text[], timestamptz)', 'execute')
+  and not has_function_privilege('anon', 'private.food_watch_seen_at(jsonb)', 'execute') and not has_function_privilege('authenticated', 'private.food_watch_seen_at(jsonb)', 'execute')
+  and not has_function_privilege('anon', 'private.food_watch_keep_sign()', 'execute') and not has_function_privilege('authenticated', 'private.food_watch_keep_sign()', 'execute'),
+  'signed-in members may call it, signed-out callers may not; the helper and the guard are no one''s to call');
+select pg_temp.assert(exists (select 1 from pg_trigger where tgname = 'care_entries_food_watch_keep_sign' and tgrelid = 'public.care_entries'::regclass),
+  'the guard is on meal edits');
+
+-- Noor, a second child, for the checks that read every meal of a child.
+select pg_temp.act_as(:mido);
+set role authenticated;
+select (public.subject_add('Noor', current_date - 150, 'Girl'))->>'id' as fw_noor \gset
+reset role;
+select pg_temp.assert(:'fw_noor' is not null, 'Mido adds Noor for these checks');
+
+-- Dana logs the meals the checks act on.
+select pg_temp.act_as(:dana);
+set role authenticated;
+select pg_temp.fw_meal(:lana, now() - interval '3 hours', '{"food": "Zucchini", "reaction": "None", "went": "Ate it", "tummy": "None"}') as fw_m3 \gset
+select pg_temp.fw_meal(:lana, now() - interval '3 hours 5 minutes', '{"food": "Carrot", "reaction": "None"}') as fw_m3b \gset
+select pg_temp.fw_meal(:lana, now() - interval '3 hours 10 minutes', '{"food": "Pear", "reaction": "None", "went": "Ate some", "tummy": "Gas"}', 'Liked it') as fw_m3c \gset
+select pg_temp.fw_meal(:lana, now() - interval '1 hour', '{"food": "Avocado", "reaction": "None"}') as fw_m1 \gset
+select pg_temp.fw_meal(:lana, now() - interval '5 days', '{"food": "Lentils", "reaction": "None"}') as fw_m5 \gset
+select pg_temp.fw_meal(:lana, now() - interval '9 days', '{"food": "Rice", "reaction": "None"}') as fw_m9 \gset
+reset role;
+select pg_temp.assert(:'fw_m3' is not null and :'fw_m1' is not null and :'fw_m5' is not null and :'fw_m9' is not null, 'Dana logs the meals the checks act on');
+
+-- 2. A tick on a meal 3 hours old.
+select pg_temp.act_as(:mido);
+set role authenticated;
+select pg_temp.assert((pg_temp.fw(:lana, :'fw_m3', 'nothing'))->>'ok' = 'true', 'Mido: nothing seen, on a meal 3 hours old');
+reset role;
+select pg_temp.assert(jsonb_array_length(pg_temp.fw_key(:lana)->'active'->:'fw_m3'->'ticks') = 1 and pg_temp.fw_key(:lana)->>'since' is not null
+  and (select (s.settings - 'food_watch') = (f.settings - 'food_watch') from public.care_subjects s, fw7200 f where s.id = :lana),
+  'one tick is kept, the first tick''s time is set, and every other key of her settings is as it was');
+select pg_temp.assert((select count(*) from public.audit_log where target_table = 'care_subjects' and target_id = :lana::text and detail->>'food_watch' = 'nothing' and allowed) = 1, 'one audit row, allowed');
+
+-- 3, 4. Too early, too old.
+select pg_temp.act_as(:mido);
+set role authenticated;
+select pg_temp.assert((pg_temp.fw(:lana, :'fw_m1', 'nothing'))->>'error' = 'too_early', 'a meal 1 hour old: too early to tick');
+select pg_temp.assert((pg_temp.fw(:lana, :'fw_m5', 'nothing'))->>'error' = 'too_old' and (pg_temp.fw(:lana, :'fw_m5', 'sign', 'Rash', 'rash'))->>'error' = 'too_old',
+  'a meal 5 days old: too old to tick, or to sign');
+reset role;
+select pg_temp.assert(not (pg_temp.fw_key(:lana)->'active') ? :'fw_m1' and not (pg_temp.fw_key(:lana)->'active') ? :'fw_m5'
+  and (select payload->>'reaction' = 'None' and note is null from public.care_entries where id = :'fw_m5'), 'and nothing changed');
+
+-- 5. A family carer (Wafa: Luda's row went to Haitham's account above) ticks; she may not mark a food watched.
+select pg_temp.act_as(:wafa);
+set role authenticated;
+select pg_temp.assert((pg_temp.fw(:lana, :'fw_m3b', 'nothing'))->>'ok' = 'true', 'Wafa ticks another meal');
+select pg_temp.assert(r->>'error' = 'not_allowed' and r->>'message' ~ 'Ask (Mido or Dana|Dana or Mido) to mark it\.', 'Wafa may not mark a food watched, and is told who to ask')
+  from (select pg_temp.fw(:lana, :'fw_m3b', 'watched', null, null, array['carrot']) as r) x;
+reset role;
+select pg_temp.assert(jsonb_array_length(pg_temp.fw_key(:lana)->'watched') = 0
+  and exists (select 1 from public.audit_log where actor_member = :wafa and detail->>'food_watch' = 'watched' and not allowed), 'watched is unchanged, and the refusal has its audit row');
+
+-- 6. A sitter saves a sign; a second sign on the same meal is noted.
+select pg_temp.act_as(:'fw_sam');
+set role authenticated;
+select pg_temp.assert(r->>'ok' = 'true' and not r ? 'noted', 'the sitter saves a rash on a meal with no reaction')
+  from (select pg_temp.fw(:lana, :'fw_m3c', 'sign', 'Rash', 'rash') as r) x;
+reset role;
+select pg_temp.assert((select payload->>'reaction' = 'Rash' and abs(extract(epoch from (payload->'reaction_seen'->>'at')::timestamptz - now())) < 60
+    and (payload - 'reaction' - 'reaction_seen') = '{"food": "Pear", "went": "Ate some", "tummy": "Gas"}'::jsonb
+    and note ~ '^Liked it · Seen [A-Z][a-z]{2} [0-9]{2}:[0-9]{2} by Sitter Sam: rash\.$' from public.care_entries where id = :'fw_m3c'),
+  'the meal says Rash, when it was seen, keeps every other answer, and the note gains "Seen ... by Sitter Sam: rash."');
+select pg_temp.assert(pg_temp.fw_key(:lana)->'active'->:'fw_m3c'->'signs'->0->>'by' = :'fw_sam' and pg_temp.fw_key(:lana)->'active'->:'fw_m3c'->'signs'->0->>'value' = 'Rash', 'the record says who saw it');
+select payload->'reaction_seen' as fw_seen6 from public.care_entries where id = :'fw_m3c' \gset
+select pg_temp.act_as(:'fw_sam');
+set role authenticated;
+select pg_temp.assert(r->>'ok' = 'true' and (r->>'noted')::boolean, 'a second sign, being sick, is noted on the meal that has a reaction')
+  from (select pg_temp.fw(:lana, :'fw_m3c', 'sign', 'Vomiting', 'being sick') as r) x;
+reset role;
+select pg_temp.assert((select payload->>'reaction' = 'Rash' and payload->'reaction_seen'->'at' = (:'fw_seen6'::jsonb)->'at' and (payload->'reaction_seen'->>'signs')::int = 2
+    and note ~ ': rash\. · Seen .* by Sitter Sam: being sick\.$' from public.care_entries where id = :'fw_m3c'),
+  'the reaction and its time stay; the note holds both lines');
+
+-- 7. Undo: the signer's last sign, within 5 minutes, while the meal holds what it saved.
+select pg_temp.act_as(:wafa);
+set role authenticated;
+select pg_temp.assert((pg_temp.fw(:lana, :'fw_m3c', 'unsign'))->>'error' = 'changed', 'Wafa cannot undo the sitter''s sign');
+reset role;
+select pg_temp.act_as(:'fw_sam');
+set role authenticated;
+select pg_temp.assert((pg_temp.fw(:lana, :'fw_m3c', 'unsign'))->>'ok' = 'true', 'the sitter undoes the second sign');
+reset role;
+select pg_temp.assert((select payload->>'reaction' = 'Rash' and (payload->'reaction_seen'->>'signs')::int = 1 and note ~ 'by Sitter Sam: rash\.$' from public.care_entries where id = :'fw_m3c'),
+  'only the second line goes');
+select pg_temp.act_as(:'fw_sam');
+set role authenticated;
+select pg_temp.assert((pg_temp.fw(:lana, :'fw_m3c', 'unsign'))->>'ok' = 'true', 'and the first');
+reset role;
+select pg_temp.assert((select payload->>'reaction' = 'None' and not payload ? 'reaction_seen' and note = 'Liked it' from public.care_entries where id = :'fw_m3c')
+  and jsonb_array_length(pg_temp.fw_key(:lana)->'active'->:'fw_m3c'->'signs') = 0, 'the reaction is None again, its time is gone, and the note is as it was');
+-- A sign saved 10 minutes ago, and one whose meal was edited since: changed, nothing undone.
+select pg_temp.act_as(:'fw_sam');
+set role authenticated;
+select pg_temp.assert((pg_temp.fw(:lana, :'fw_m3c', 'sign', 'Rash', 'rash'))->>'ok' = 'true', 'a sign again');
+reset role;
+update public.care_subjects set settings = jsonb_set(settings, array['food_watch', 'active', :'fw_m3c', 'signs', '0', 'saved'], to_jsonb(now() - interval '10 minutes')) where id = :lana;
+select pg_temp.act_as(:'fw_sam');
+set role authenticated;
+select pg_temp.assert((pg_temp.fw(:lana, :'fw_m3c', 'unsign'))->>'error' = 'changed', 'saved 10 minutes ago: it cannot be undone');
+reset role;
+update public.care_subjects set settings = jsonb_set(settings, array['food_watch', 'active', :'fw_m3c', 'signs', '0', 'saved'], to_jsonb(now())) where id = :lana;
+update public.care_entries set payload = payload || '{"reaction": "Swelling"}' where id = :'fw_m3c';
+select pg_temp.act_as(:'fw_sam');
+set role authenticated;
+select pg_temp.assert((pg_temp.fw(:lana, :'fw_m3c', 'unsign'))->>'error' = 'changed', 'the meal''s reaction was edited to Swelling since: changed');
+reset role;
+select pg_temp.assert((select payload->>'reaction' = 'Swelling' and payload ? 'reaction_seen' and note ~ 'rash\.$' from public.care_entries where id = :'fw_m3c'), 'and nothing was undone');
+
+-- 8. The note keeps within the app's 1000 characters.
+select pg_temp.act_as(:dana);
+set role authenticated;
+select pg_temp.fw_meal(:lana, now() - interval '3 hours 20 minutes', '{"food": "Banana", "reaction": "None"}', repeat('a', 990)) as fw_m990 \gset
+select pg_temp.fw_meal(:lana, now() - interval '3 hours 25 minutes', '{"food": "Apple", "reaction": "None"}', repeat('b', 900)) as fw_m900 \gset
+select pg_temp.assert((pg_temp.fw(:lana, :'fw_m990', 'sign', 'Rash', 'rash'))->>'ok' = 'true', 'a sign on a meal whose note is 990 characters is saved');
+reset role;
+select pg_temp.assert((select payload->>'reaction' = 'Rash' and note = repeat('a', 990) from public.care_entries where id = :'fw_m990')
+  and (pg_temp.fw_key(:lana)->'active'->:'fw_m990'->'signs'->0->>'noted_in_note') = 'false', 'the reaction is saved; the note is as it was (with the line it would pass 1000)');
+select pg_temp.act_as(:dana);
+set role authenticated;
+select pg_temp.assert((pg_temp.fw(:lana, :'fw_m990', 'unsign'))->>'ok' = 'true', 'Undo of it');
+select pg_temp.assert((pg_temp.fw(:lana, :'fw_m900', 'sign', 'Other', 'loose stool'))->>'ok' = 'true', 'a sign on a meal whose note is 900 characters');
+reset role;
+select pg_temp.assert((select payload->>'reaction' = 'None' and note = repeat('a', 990) from public.care_entries where id = :'fw_m990')
+  and (select char_length(note) <= 1000 and note ~ 'by Dana: loose stool\.$' from public.care_entries where id = :'fw_m900'),
+  'Undo takes the reaction back and leaves the note; a 900-character note gains the line and stays within 1000');
+
+-- 9. A home carer with no child log: refused, nothing changed.
+create temp table fw_before9 as select settings from public.care_subjects where id = :lana;
+select pg_temp.act_as(:lilly);
+set role authenticated;
+select pg_temp.assert((pg_temp.fw(:lana, :'fw_m3', 'nothing'))->>'error' in ('not_allowed', 'not_found') and (pg_temp.fw(:lana, :'fw_m3', 'sign', 'Rash', 'rash'))->>'error' in ('not_allowed', 'not_found')
+  and (pg_temp.fw(:lana, :'fw_m3', 'watched', null, null, array['zucchini']))->>'error' in ('not_allowed', 'not_found'), 'Lilly: every call refused');
+reset role;
+select pg_temp.assert((select s.settings = b.settings from public.care_subjects s, fw_before9 b where s.id = :lana) and (select payload->>'reaction' = 'None' from public.care_entries where id = :'fw_m3'), 'and nothing changed');
+
+-- 10. Another home's parent; another child's id; a child put away.
+select pg_temp.act_as(:haitham);
+set role authenticated;
+select pg_temp.assert((pg_temp.fw(:lana, :'fw_m3', 'nothing'))->>'error' = 'not_found', 'a parent of another home: not found');
+reset role;
+create temp table fw_noor10 as select settings from public.care_subjects where id = :'fw_noor';
+select pg_temp.act_as(:mido);
+set role authenticated;
+select pg_temp.assert((pg_temp.fw(:'fw_noor', :'fw_m3', 'nothing'))->>'error' = 'not_found', 'Lana''s meal with Noor''s id: not found');
+select pg_temp.assert((pg_temp.fw(:lana, :'fw_m3', 'nothing'))->>'ok' = 'true', 'a tick on Lana''s meal');
+reset role;
+select pg_temp.assert((select s.settings is not distinct from b.settings from public.care_subjects s, fw_noor10 b where s.id = :'fw_noor'), 'leaves Noor''s row untouched');
+
+-- 11. Signed out.
+set role anon;
+select pg_temp.assert(pg_temp.fails(format('select public.subject_food_watch_mark(%L, %L, %L)', :lana, :'fw_m3', 'nothing')), 'signed out: a permission error');
+reset role;
+
+-- 12. Bad input, refused with nothing changed.
+create temp table fw_before12 as select settings from public.care_subjects where id = :lana;
+select id as fw_other_entry from public.care_entries where subject_id = :lana and type_id <> 'lana.meal' and deleted_at is null limit 1 \gset
+select pg_temp.act_as(:dana);
+set role authenticated;
+select pg_temp.fw_meal(:lana, now() - interval '3 hours 30 minutes', '{"food": "Kiwi", "reaction": "None"}') as fw_gone \gset
+reset role;
+update public.care_entries set deleted_at = now() where id = :'fw_gone';
+select pg_temp.act_as(:dana);
+set role authenticated;
+select pg_temp.assert((pg_temp.fw(:lana, :'fw_m3', 'x'))->>'error' = 'bad_input'
+  and (pg_temp.fw(:lana, :'fw_m3', 'sign', 'None', 'rash'))->>'error' = 'bad_input'
+  and (pg_temp.fw(:lana, :'fw_m3', 'sign', 'Hives', 'rash'))->>'error' = 'bad_input'
+  and (pg_temp.fw(:lana, :'fw_m3', 'sign', null, 'rash'))->>'error' = 'bad_input'
+  and (pg_temp.fw(:lana, :'fw_m3', 'sign', 'Rash', null))->>'error' = 'bad_input'
+  and (pg_temp.fw(:lana, :'fw_m3', 'sign', 'Rash', repeat('a', 41)))->>'error' = 'bad_input'
+  and (pg_temp.fw(:lana, :'fw_m3', 'sign', 'Rash', 'Rash!'))->>'error' = 'bad_input',
+  'a sign with no value, None, a value the Meal entry does not offer, no note, a note of 41 characters, or "Rash!": bad input');
+select pg_temp.assert((pg_temp.fw(:lana, :'fw_m3', 'watched'))->>'error' = 'bad_input'
+  and (pg_temp.fw(:lana, :'fw_m3', 'watched', null, null, array['zucchini', 'zucchini', 'zucchini', 'zucchini', 'zucchini']))->>'error' = 'bad_input'
+  and (pg_temp.fw(:lana, :'fw_m3', 'watched', null, null, array['carrot']))->>'error' = 'bad_input',
+  'watched with no key, five, or a key not in the food: bad input');
+select pg_temp.assert((pg_temp.fw(:lana, :'fw_other_entry', 'nothing'))->>'error' = 'not_found' and (pg_temp.fw(:lana, :'fw_gone', 'nothing'))->>'error' = 'not_found',
+  'an entry that is no meal, and a deleted meal: not found');
+reset role;
+select pg_temp.assert((select s.settings = b.settings from public.care_subjects s, fw_before12 b where s.id = :lana), 'nothing changed');
+
+-- 13. View as.
+select pg_temp.preview_as(:mido, :dana);
+set role authenticated;
+select pg_temp.assert((pg_temp.fw(:lana, :'fw_m3', 'nothing'))->>'error' = 'preview', 'viewing the app as someone else: preview');
+reset role;
+
+-- 14, 15, 20. Mark as watched, on Noor, whose meals are only these.
+select pg_temp.act_as(:dana);
+set role authenticated;
+select pg_temp.fw_meal(:'fw_noor', now() - interval '4 days', '{"food": "Zucchini", "reaction": "None"}') as fw_z4 \gset
+select pg_temp.fw_meal(:'fw_noor', now() - interval '4 days 1 minute', '{"food": "Carrot", "reaction": "None"}') as fw_c4 \gset
+select pg_temp.fw_meal(:'fw_noor', now() - interval '1 day', '{"food": "Mango", "reaction": "None"}') as fw_mango1 \gset
+select pg_temp.fw_meal(:'fw_noor', now() - interval '9 days', '{"food": "Melon", "reaction": "None"}') as fw_melon9 \gset
+reset role;
+select pg_temp.fw_tick_d3(:'fw_noor', :'fw_z4');
+select pg_temp.fw_tick_d3(:'fw_noor', :'fw_melon9');
+select pg_temp.act_as(:mido);
+set role authenticated;
+select pg_temp.assert((pg_temp.fw(:'fw_noor', :'fw_c4', 'watched', null, null, array['carrot']))->>'error' = 'not_ready', 'no tick at or after day 3''s check: not ready');
+select pg_temp.assert((pg_temp.fw(:'fw_noor', :'fw_mango1', 'watched', null, null, array['mango']))->>'error' = 'not_ready', 'a meal 1 day old: not ready');
+select pg_temp.assert((pg_temp.fw(:'fw_noor', :'fw_melon9', 'watched', null, null, array['melon']))->>'error' = 'too_old', 'a meal 9 days old: too old');
+-- 15. A reaction on another meal timed inside the window: not ready.
+select pg_temp.fw_meal(:'fw_noor', now() - interval '2 days', '{"food": "Pear", "reaction": "Rash"}') as fw_r2 \gset
+select pg_temp.assert((pg_temp.fw(:'fw_noor', :'fw_z4', 'watched', null, null, array['zucchini']))->>'error' = 'not_ready', 'a reaction on another meal inside the window: not ready');
+reset role;
+update public.care_entries set deleted_at = now() where id = :'fw_r2';
+select pg_temp.act_as(:mido);
+set role authenticated;
+select pg_temp.fw_meal(:'fw_noor', now() - interval '6 days', '{"food": "Zucchini puree", "reaction": "Rash"}') as fw_r6 \gset
+select pg_temp.assert((pg_temp.fw(:'fw_noor', :'fw_z4', 'watched', null, null, array['zucchini']))->>'error' = 'not_ready', 'a reaction outside the window on a meal whose food holds the key: not ready');
+reset role;
+update public.care_entries set deleted_at = now() where id = :'fw_r6';
+select pg_temp.act_as(:mido);
+set role authenticated;
+select pg_temp.fw_meal(:'fw_noor', now() - interval '6 days', '{"food": "Apple", "reaction": "Rash"}') as fw_apple6 \gset
+reset role;
+update public.care_entries set payload = payload || jsonb_build_object('reaction_seen', jsonb_build_object('at', now() - interval '1 day', 'signs', 1)) where id = :'fw_apple6';
+select pg_temp.act_as(:mido);
+set role authenticated;
+select pg_temp.assert((pg_temp.fw(:'fw_noor', :'fw_z4', 'watched', null, null, array['zucchini']))->>'error' = 'not_ready', 'an older meal whose reaction was seen inside the window: not ready');
+reset role;
+update public.care_entries set payload = payload || '{"reaction_seen": {"at": "not a time"}}' where id = :'fw_apple6';
+select pg_temp.act_as(:mido);
+set role authenticated;
+select pg_temp.fw_meal(:'fw_noor', now() - interval '1 day 1 hour', '{"food": "Banana", "reaction": "None", "tummy": "Loose stool"}') as fw_loose \gset
+select pg_temp.assert((pg_temp.fw(:'fw_noor', :'fw_z4', 'watched', null, null, array['zucchini']))->>'ok' = 'true',
+  '{"at": "not a time"} reads as its meal''s time and raises nothing; "Tummy after: Loose stool" is no reaction: Mido marks zucchini watched');
+select pg_temp.assert((pg_temp.fw(:'fw_noor', :'fw_z4', 'watched', null, null, array['zucchini']))->>'ok' = 'true', 'a second time');
+reset role;
+select pg_temp.assert((select count(*) = 1 from jsonb_array_elements_text(pg_temp.fw_key(:'fw_noor')->'watched') k where k.value = 'zucchini'), 'watched holds the key once');
+update public.care_entries set deleted_at = now() where id = :'fw_apple6';
+-- Whole words.
+select pg_temp.act_as(:mido);
+set role authenticated;
+select pg_temp.fw_meal(:'fw_noor', now() - interval '6 days', '{"food": "Peanut butter", "reaction": "Rash"}') as fw_pb6 \gset
+select pg_temp.fw_meal(:'fw_noor', now() - interval '4 days 2 minutes', '{"food": "Peas", "reaction": "None"}') as fw_peas4 \gset
+select pg_temp.fw_meal(:'fw_noor', now() - interval '4 days 3 minutes', '{"food": "كوسا", "reaction": "None"}') as fw_ar4 \gset
+select pg_temp.fw_meal(:'fw_noor', now() - interval '4 days 4 minutes', '{"food": "Crème brûlée", "reaction": "None"}') as fw_cb4 \gset
+select pg_temp.fw_meal(:'fw_noor', now() - interval '4 days 5 minutes', '{"food": "CRÈME BRÛLÉE", "reaction": "None"}') as fw_cbu4 \gset
+reset role;
+select pg_temp.fw_tick_d3(:'fw_noor', :'fw_peas4');
+select pg_temp.fw_tick_d3(:'fw_noor', :'fw_ar4');
+select pg_temp.fw_tick_d3(:'fw_noor', :'fw_cb4');
+select pg_temp.fw_tick_d3(:'fw_noor', :'fw_cbu4');
+select pg_temp.act_as(:mido);
+set role authenticated;
+select pg_temp.assert((pg_temp.fw(:'fw_noor', :'fw_peas4', 'watched', null, null, array['pea']))->>'ok' = 'true', 'a reaction on "Peanut butter" does not hold back "pea" on a "Peas" meal');
+select pg_temp.assert((pg_temp.fw(:'fw_noor', :'fw_pb6', 'watched', null, null, array['nut']))->>'error' = 'bad_input', '"nut" is not a word of "Peanut butter"');
+-- 20. Arabic letters and accents stay inside a word.
+select pg_temp.assert((pg_temp.fw(:'fw_noor', :'fw_ar4', 'watched', null, null, array['كوسا']))->>'ok' = 'true', 'a meal typed in Arabic, marked with its own word');
+select pg_temp.assert((pg_temp.fw(:'fw_noor', :'fw_cb4', 'watched', null, null, array['crème brûlée']))->>'ok' = 'true'
+  and (pg_temp.fw(:'fw_noor', :'fw_cbu4', 'watched', null, null, array['crème brûlée']))->>'ok' = 'true', '"Crème brûlée", typed in capitals too (lower() of this database lowers È)');
+reset role;
+
+-- 16, 17, 18, 19 on Lana.
+select pg_temp.act_as(:dana);
+set role authenticated;
+select pg_temp.assert((pg_temp.fw(:lana, :'fw_m3', 'nothing'))->>'ok' = 'true', 'Dana ticks the meal Mido ticked');
+reset role;
+select pg_temp.assert(jsonb_array_length(pg_temp.fw_key(:lana)->'active'->:'fw_m3'->'ticks') = 3, 'every tick is kept (Mido''s two and Dana''s)');
+select pg_temp.act_as(:mido);
+set role authenticated;
+select pg_temp.assert((public.subject_meal_plan_save(:lana, jsonb_build_object(:'fw_today', '[{"food": "Rice"}]'::jsonb)))->>'ok' = 'true', 'Mido saves a plan after the ticks');
+reset role;
+select pg_temp.assert((select settings ? 'food_watch' and settings ? 'meal_plan' from public.care_subjects where id = :lana), 'the plan''s save keeps food_watch');
+select pg_temp.act_as(:mido);
+set role authenticated;
+select pg_temp.assert((pg_temp.fw(:lana, :'fw_m3b', 'nothing'))->>'ok' = 'true', 'a tick after the plan''s save');
+reset role;
+select pg_temp.assert((select settings->'meal_plan'->'days' ? :'fw_today' from public.care_subjects where id = :lana), 'keeps meal_plan');
+-- 18. Pruned: a deleted meal's entry, and one past its day 7.
+update public.care_entries set deleted_at = now() where id = :'fw_m3';
+update public.care_subjects set settings = jsonb_set(settings, array['food_watch', 'active', :'fw_m9'], '{"ticks": [], "signs": []}') where id = :lana;
+select pg_temp.act_as(:mido);
+set role authenticated;
+select pg_temp.assert((pg_temp.fw(:lana, :'fw_m3b', 'nothing'))->>'ok' = 'true', 'another tick');
+reset role;
+select pg_temp.assert(not (pg_temp.fw_key(:lana)->'active') ? :'fw_m3' and not (pg_temp.fw_key(:lana)->'active') ? :'fw_m9' and (pg_temp.fw_key(:lana)->'active') ? :'fw_m3b',
+  'the deleted meal''s entry and the one past its day 7 are dropped');
+-- 19. A carer still cannot write the child's row herself.
+create temp table fw_before19 as select settings from public.care_subjects where id = :lana;
+select pg_temp.act_as(:wafa);
+set role authenticated;
+select pg_temp.fails(format('update public.care_subjects set settings = settings || %L where id = %L', '{"food_watch": {"v": 1, "watched": ["egg"]}}', :lana));
+reset role;
+select pg_temp.assert((select s.settings = b.settings from public.care_subjects s, fw_before19 b where s.id = :lana), 'Wafa''s own update of the child''s row is still refused by its guard');
+
+-- 21. When a sign was seen (p_at).
+select pg_temp.act_as(:dana);
+set role authenticated;
+select pg_temp.fw_meal(:lana, now() - interval '3 hours 40 minutes', '{"food": "Plum", "reaction": "None"}') as fw_p3 \gset
+select pg_temp.assert((pg_temp.fw(:lana, :'fw_p3', 'sign', 'Rash', 'rash', null, now() - interval '40 minutes'))->>'ok' = 'true', 'a sign seen 40 minutes ago, sent now');
+reset role;
+select pg_temp.assert((select abs(extract(epoch from (payload->'reaction_seen'->>'at')::timestamptz - (now() - interval '40 minutes'))) < 60
+    and note like '%Seen ' || to_char((payload->'reaction_seen'->>'at')::timestamptz at time zone :'fw_tz', 'Dy HH24:MI') || ' by Dana: rash.' from public.care_entries where id = :'fw_p3')
+  and abs(extract(epoch from (pg_temp.fw_key(:lana)->'active'->:'fw_p3'->'signs'->-1->>'saved')::timestamptz - now())) < 60,
+  'its time is the moment it was seen, the note names that minute, and the record says it was saved now');
+select pg_temp.act_as(:dana);
+set role authenticated;
+select pg_temp.assert((pg_temp.fw(:lana, :'fw_p3', 'unsign'))->>'ok' = 'true', 'Undo of a sign seen earlier but saved just now');
+select pg_temp.assert((pg_temp.fw(:lana, :'fw_p3', 'sign', 'Rash', 'rash', null, now() - interval '5 hours'))->>'error' = 'too_early', 'seen before the meal: too early');
+select pg_temp.assert((pg_temp.fw(:lana, :'fw_p3', 'sign', 'Rash', 'rash', null, now() + interval '10 minutes'))->>'error' = 'bad_input', '10 minutes ahead of now: bad input');
+select pg_temp.assert((pg_temp.fw(:lana, :'fw_p3', 'sign', 'Rash', 'rash', null, now() + interval '30 seconds'))->>'ok' = 'true', '30 seconds ahead (a phone''s clock): saved');
+select pg_temp.assert((pg_temp.fw(:lana, :'fw_p3', 'unsign'))->>'ok' = 'true', 'and undone');
+-- After the end of day 3 and before the window's end (18:00 on day 4): only while the home's clock is before 18:00.
+select pg_temp.fw_meal(:lana, (((:'fw_today'::date - 3) + time '10:00') at time zone :'fw_tz'), '{"food": "Fig", "reaction": "None"}') as fw_d4 \gset
+select pg_temp.fw_meal(:lana, (((:'fw_today'::date - 4) + time '10:00') at time zone :'fw_tz'), '{"food": "Date", "reaction": "None"}') as fw_d5 \gset
+select pg_temp.assert(:fw_hour >= 18 or ((pg_temp.fw(:lana, :'fw_d4', 'sign', 'Rash', 'rash'))->>'ok' = 'true' and (pg_temp.fw(:lana, :'fw_d4', 'nothing'))->>'ok' = 'true'),
+  'day 3 is over, the window is not: a sign and a tick are saved (checked only before 18:00 at home)');
+select pg_temp.assert((pg_temp.fw(:lana, :'fw_d5', 'sign', 'Rash', 'rash'))->>'error' = 'too_old' and (pg_temp.fw(:lana, :'fw_d5', 'nothing'))->>'error' = 'too_old',
+  'after the window''s end: too old, both');
+reset role;
+
+-- 22. The guard: a stale edit cannot erase a sign.
+select pg_temp.act_as(:dana);
+set role authenticated;
+select pg_temp.fw_meal(:lana, now() - interval '3 hours 50 minutes', '{"food": "Egg", "reaction": "None", "amount": "A few spoons"}') as fw_g \gset
+select payload as fw_g_stale, occurred_at as fw_g_at from public.care_entries where id = :'fw_g' \gset
+select pg_temp.assert((pg_temp.fw(:lana, :'fw_g', 'sign', 'Rash', 'rash'))->>'ok' = 'true', 'a sign on the egg');
+reset role;
+select payload as fw_g_signed, note as fw_g_note from public.care_entries where id = :'fw_g' \gset
+select pg_temp.act_as(:dana);
+set role authenticated;
+select pg_temp.assert(pg_temp.fw_err(format('select public.care_entry_update(%L, %L, null, %L, %L)', :'fw_g', :'fw_g_at', :'fw_g_stale', 'Ate well')) = 'This meal changed since it was opened. Open it again.',
+  'a form opened before the sign (no reaction_seen) is refused, with words that say why');
+select pg_temp.assert(pg_temp.fw_err(format('select public.care_entry_update(%L, %L, null, %L, %L)', :'fw_g', :'fw_g_at',
+    jsonb_set(:'fw_g_signed'::jsonb, '{reaction_seen,signs}', '0'), :'fw_g_note')) is not null, 'and so is one with an older count of signs');
+reset role;
+select pg_temp.assert((select payload = :'fw_g_signed'::jsonb and note = :'fw_g_note' from public.care_entries where id = :'fw_g'), 'the meal is unchanged: reaction, its time and the note');
+select pg_temp.act_as(:dana);
+set role authenticated;
+select pg_temp.assert((public.care_entry_update(:'fw_g', :'fw_g_at', null, (:'fw_g_signed'::jsonb) || '{"reaction": "None"}', :'fw_g_note'))->>'ok' = 'true', 'a fresh form that sets the reaction to None is saved');
+reset role;
+select pg_temp.assert((select payload->>'reaction' = 'None' and not payload ? 'reaction_seen' from public.care_entries where id = :'fw_g'), 'and the sign''s time goes with it');
+select pg_temp.act_as(:dana);
+set role authenticated;
+select pg_temp.assert((pg_temp.fw(:lana, :'fw_g', 'sign', 'Swelling', 'swollen face'))->>'ok' = 'true', 'a sign again');
+reset role;
+select payload as fw_g_signed2, note as fw_g_note2 from public.care_entries where id = :'fw_g' \gset
+select pg_temp.act_as(:dana);
+set role authenticated;
+select pg_temp.assert((public.care_entry_update(:'fw_g', :'fw_g_at', null, (:'fw_g_signed2'::jsonb) || '{"amount": "A taste"}', :'fw_g_note2'))->>'ok' = 'true', 'a fresh form that changes only the amount is saved');
+reset role;
+select pg_temp.assert((select payload->>'amount' = 'A taste' and payload->'reaction_seen' = (:'fw_g_signed2'::jsonb)->'reaction_seen' from public.care_entries where id = :'fw_g'), 'and keeps the sign');
+select pg_temp.act_as(:dana);
+set role authenticated;
+select pg_temp.assert((public.care_entry_update(:'fw_m3b', null, null, '{"food": "Carrots", "reaction": "None"}', null))->>'ok' = 'true', 'a meal with no sign is edited as before');
+reset role;
+
+-- 10 (end). Noor put away: a call on her meal is not found (subject_module is null for a child who is not active).
+-- Rolled back, so no audit row of a child put away outlives the block (the more-children checks count them).
+begin;
+select pg_temp.act_as(:mido);
+set local role authenticated;
+select pg_temp.assert((public.subject_archive(:'fw_noor', 'Noor'))->>'ok' = 'true', 'Mido puts Noor away');
+select pg_temp.assert((pg_temp.fw(:'fw_noor', :'fw_z4', 'nothing'))->>'error' = 'not_found', 'a call on a put-away child''s meal: not found');
+rollback;
+reset role;
+
+-- Put back: her settings, the meals of this block, Noor, and who may do what.
+update public.care_entries set deleted_at = coalesce(deleted_at, now()) where subject_id = :lana and type_id = 'lana.meal' and id in (:'fw_m3', :'fw_m3b', :'fw_m3c', :'fw_m1', :'fw_m5', :'fw_m9', :'fw_m990', :'fw_m900', :'fw_p3', :'fw_d4', :'fw_d5', :'fw_g');
+update public.care_subjects s set settings = f.settings from fw7200 f where s.id = :lana;
+delete from public.care_entries where subject_id = :'fw_noor';
+delete from public.care_subjects where id = :'fw_noor';
+update public.permissions p set allowed = f.allowed from perm7200 f where p.role_id = f.role_id and p.module_id = f.module_id and p.action = f.action;
+select pg_temp.assert((select s.settings is not distinct from f.settings from public.care_subjects s, fw7200 f where s.id = :lana)
+  and not exists (select 1 from public.care_subjects where id = :'fw_noor')
+  and not exists (select 1 from public.permissions p join perm7200 f using (role_id, module_id, action) where p.allowed is distinct from f.allowed),
+  'her row, Noor and the permissions are put back');
+
 -- For you (migration 7080): a member's own short list and today's ticks. Hers alone: no
 -- function takes a member id, nobody reads the table, "view as" is handed no list at all,
 -- and nothing of it reaches the audit log. By role: the parent who pumps keeps a list; the
@@ -6371,5 +6802,5 @@ reset role;
 rollback;
 select set_config('request.jwt.claims', '', false);
 
-\echo 'All Step 1 to 6 database checks passed (view-as, adoptions, finishing, perf, chat, vaccines, end_if, milk, parity, smart care, coach, skills, week, helper skills, entry checks, memory, sprouty, timers, preview guards, signed out, end once, many homes, definer scope, home ops, homes per account, home on screen, invite links, helper cards, diaper, family words, milk past its time, after the first birthday, the child''s facts, the answer follows the member, the family''s day, the meal plan, before others join, more children, photo privacy, start codes and the password step, the vaccine card, photo capture, past photos, who sees the photos, the note limit, the text limits).'
+\echo 'All Step 1 to 6 database checks passed (view-as, adoptions, finishing, perf, chat, vaccines, end_if, milk, parity, smart care, coach, skills, week, helper skills, entry checks, memory, sprouty, timers, preview guards, signed out, end once, many homes, definer scope, home ops, homes per account, home on screen, invite links, helper cards, diaper, family words, milk past its time, after the first birthday, the child''s facts, the answer follows the member, the family''s day, the meal plan, before others join, more children, photo privacy, start codes and the password step, the vaccine card, photo capture, past photos, who sees the photos, the note limit, the text limits, the new-food watch).'
 select count(*) as audit_rows, sum(case when allowed then 0 else 1 end) as denied from public.audit_log;

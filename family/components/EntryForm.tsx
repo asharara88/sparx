@@ -1,5 +1,6 @@
 "use client";
 import { useMemo, useState } from "react";
+import { keepReactionSeen } from "@/lib/food/log";
 import { useRouter } from "next/navigation";
 import type { EntryType, FieldDef, Subject } from "@/lib/types";
 import { fromLocalInput, toLocalInput } from "@/lib/time";
@@ -91,7 +92,9 @@ export function EntryForm(props: {
 
   async function save(extra: Record<string, unknown> = {}) {
     if (savedAway) return; // Enter in a field after the save must not log it twice
-    const finalPayload = cleanPayload({ ...payload, ...extra }, visible);
+    // A sign from the new-food watch (reaction_seen) is no field: kept while the meal has a reaction, so the edit guard lets the save through.
+    const cleaned = cleanPayload({ ...payload, ...extra }, visible);
+    const finalPayload = mode === "create" ? cleaned : keepReactionSeen(initial.payload ?? {}, cleaned);
     if (mode === "create" && (whenBad || (endApplies && !stillGoing && endBad))) return setMsg("Pick a time from the list, or type one like 21:30.");
     const occurredIso = mode === "create" ? atIso(when) : fromLocalInput(occurred, tz);
     const endedIso = endApplies && !stillGoing ? (mode === "create" ? atIso(endWhen) : ended ? fromLocalInput(ended, tz) : null) : null;

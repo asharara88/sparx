@@ -726,3 +726,16 @@ test("the Calendar, 11: the Calendar reads recipe rows by the plan page's own ru
   const rule = (x: string) => x.trim().replace(/gate\.mode|adviceMode\(\)/g, "MODE");
   assert.equal(rule(calendar), rule(onPage), "plannedForCalendar must read recipe rows as the plan page does");
 });
+
+test("with the new-food watch, \"new\" reads a meal's parts: a mix of foods she ate is not new, one she only refused is", () => {
+  const mix: PlanMeal = { food: "Carrot and zucchini mash", recipe: "carrot-zucchini" };
+  const idea: PlanRecipe = { title: "Carrot and zucchini mash", allergen: null };
+  const both = foodLog([meal(3, "08:00", { food: "Carrot" }), meal(2, "08:00", { food: "Zucchini" })], [], OPTIONS, TODAY, TZ, NOW, { complete: true });
+  assert.equal(plannedNew(mix, both, true), false, "both parts eaten");
+  assert.equal(prefill(mix, both, idea, false, true).isNew, false);
+  const refused = foodLog([meal(3, "08:00", { food: "Carrot" }), meal(2, "08:00", { food: "Zucchini", went: "Refused" })], [], OPTIONS, TODAY, TZ, NOW, { complete: true });
+  assert.equal(plannedNew(mix, refused, true), true, "zucchini only refused");
+  assert.equal(prefill(mix, refused, idea, false, true).isNew, true);
+  // Without the watch the name is read whole, as on main.
+  assert.equal(plannedNew(mix, both), true, "the mix itself was never logged");
+});

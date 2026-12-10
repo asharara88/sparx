@@ -230,8 +230,8 @@ Done and live:
   they open for a first taste, so her log is as it is now); a food the guide's "Not yet" list
   rules out is not brought back; a reaction the app cannot place holds every allergen; a planned
   meal a reaction rules out says "Rash on record"; and the guide and every idea say "Not yet read
-  by a paediatrician." Every line of it is health text in `docs/HEALTH_CLAIMS.md` (29 rows), which
-  is the paper for the reader: the rules in plain sentences, 27 questions for the reader, and each
+  by a paediatrician." Every line of it is health text in `docs/HEALTH_CLAIMS.md` (34 rows since the new-food watch), which
+  is the paper for the reader: the rules in plain sentences, 37 questions for the reader, and each
   row beside the pages another reading opened on 2 December (their addresses and its words, or
   "not opened"). The rows themselves were checked through a search, not against an opened page. On
   9 December Mido said the review of the 24 rows then on main is done; the rules, the questions
@@ -253,6 +253,21 @@ Done and live:
   against a stand-in model (one call, booked first, no retry), and `SCENARIO_IDEAS=ask
   scripts/idea-scenario.mjs` taps it through on a production build against a stand-in on
   127.0.0.1. Not yet run: the speed check.
+  Since 10 December, **built and switched off on its own switch**: the **new-food watch**
+  (`FOOD_WATCH=1`, and it needs `MEAL_IDEAS` as well; migration `…7200`; `lib/food/watch.ts`).
+  After each food new to a baby under one, a short checklist for 3 days on Meals (a row in place
+  of "New this week", and its sheet) and Home (three Now lines): a parent or a carer ticks
+  "Nothing seen" at each check (2 hours after, 18:00 that day, 18:00 on days 2 and 3) or taps the
+  sign seen, which is saved as the meal's reaction, timed when it was seen, with a line in its
+  note (`subject_food_watch_mark`; a trigger keeps that record on an edit that keeps the
+  reaction). A parent marks the food watched once the 3 days are clean ("It is not an allergy
+  test."). With it on, the plan holds the next new food back (one every 3 days; "Reaction
+  logged: ask the doctor." for 3 days after a sign) and Fill and Change the week follow.
+  Carers see it, on purpose (rule 10 of the register): they are often the ones with her.
+  Choices taken: the 6 December spec's defaults (3 days, the check times, the stricter line after
+  an early sign). Rows P30 to P34 of the register, unread; questions 28 to 37 for the reader.
+  Known gap: a check due for a child not on screen shows on Home only when the switch is turned
+  to that child (question 32). A sign saved with no signal is kept on the phone and sent later.
 - Past photos (9 December, `…7135`; first merged as a second 7130, which live skipped, so renumbered): a parent adds photos from the phone's library under the
   Log menu, "From earlier", "Photos from your phone" (`components/PastPhotos.tsx`, up to 20 at
   a time). Each goes on the day it was taken (the file's own time, else one the parent sets).

@@ -24,6 +24,7 @@ import { kids } from "../names.ts";
 import type { FoodLog } from "./log.ts";
 import { readPlan } from "./plan.ts";
 import type { Recipe } from "./recipes.ts";
+import { cardWordsOf, nextNewFood, readWatch, watchesOf, widenHolds } from "./watch.ts";
 import { askState, checkAnswer, cleanWish, readAnswer, type AskCheckCode, type AskInput, type AskState } from "./ask.ts";
 import { ASK_NOT_HERE, type AskReply } from "./ask-types.ts";
 
@@ -47,6 +48,7 @@ export const ASK_NOTES = {
     new: "refused: new",
     running: "refused: running",
     twice: "refused: twice",
+    watch: "refused: watch",
     save: "refused: save",
   } satisfies Record<AskCheckCode, string>,
 } as const;
@@ -80,6 +82,11 @@ export type AskView = {
   ideasList: Recipe[];
   /** `allergenOptions`. */
   allergens: string[];
+  /** The new-food watch runs for this child (lib/server/meals.ts `MealsView.watch`); absent: off. */
+  watch?: boolean;
+  /** When the tap came, ms, and her first birthday (lib/server/meals.ts `firstBirthdayOf`): for the watch. */
+  now?: number;
+  firstBirthday?: string | null;
 };
 
 /** Everything the flow asks of the world. Each is called at most once per tap. */
@@ -143,6 +150,13 @@ export async function runAsk(tap: AskTap, deps: AskDeps): Promise<AskReply> {
   }
   if (!log) return no("not_available", ASK_WORDS.notHere);
   const settings = summary.subject.settings;
+  // With the new-food watch on: its holds widen the log (rule 19), and new foods wait for the next new food's day (rule 30).
+  let newFrom: string | null = null;
+  if (view.watch) {
+    const watches = watchesOf(log, readWatch(settings), summary.subject.id, view.today, view.tz, view.now ?? Date.now(), { cardWords: cardWordsOf(summary.subject.profile?.allergies), firstBirthday: view.firstBirthday ?? null });
+    log = widenHolds(log, watches);
+    newFrom = nextNewFood(watches, view.today, view.tz).day;
+  }
   const input: AskInput = {
     today: view.today,
     tz: view.tz,
@@ -152,6 +166,7 @@ export async function runAsk(tap: AskTap, deps: AskDeps): Promise<AskReply> {
     ideas: view.ideasList,
     allergens: view.allergens,
     cardAllergies: summary.subject.profile?.allergies,
+    newFrom,
   };
   const state = askState(input);
   if (state.off) return no("not_available", ASK_WORDS.notHere);

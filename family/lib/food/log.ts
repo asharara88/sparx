@@ -77,6 +77,14 @@ export interface LoggedReaction {
   also: { food: string; allergen: string | null }[];
 }
 
+/**
+ * One meal read, for the new-food watch (lib/food/watch.ts), oldest first: its id, its time (and
+ * as ms), its food as typed, its allergen, whether she refused it, its reaction ("" for none),
+ * the reaction's time (`reactionTime`, ms) and whether a sign from the watch is on it
+ * (`reaction_seen`).
+ */
+export type MealFact = { id: string; at: string; t: number; food: string; allergen: string | null; refused: boolean; reaction: string; rt: number; signed: boolean };
+
 export interface FoodLog {
   /** Newest first. Only foods among `meals`: past the cap, the counts are of the meals read. */
   foods: LoggedFood[];
@@ -88,6 +96,8 @@ export interface FoodLog {
   meals: number;
   /** Her whole log was read (fewer meals than the cap). */
   complete: boolean;
+  /** The meals read, oldest first, for the new-food watch. Optional: a log built by hand has none, and then no watch starts. */
+  facts?: MealFact[];
 }
 
 /** What the Meal entry stores for "no allergen" and "no reaction". */
@@ -109,6 +119,43 @@ export const CLEAN_AFTER_HOURS = 12;
 const YMD = /^\d{4}-\d{2}-\d{2}$/;
 const text = (v: unknown): string => (typeof v === "string" ? v.trim() : "");
 const isNone = (v: string) => !v || v.toLowerCase() === NONE.toLowerCase();
+
+const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
+
+/**
+ * When a meal's reaction was seen: `reaction_seen.at` (a sign saved from the new-food watch,
+ * migration 7200) when the meal has a reaction and that value is a time at or after the meal's
+ * own and not after `now` (ms); else the meal's time. The one reading of it: her log, the food
+ * card (lib/food-day.ts) and the doctor's printout ask this.
+ */
+export function reactionTime(payload: Record<string, unknown> | null | undefined, mealAt: string, now: number): string {
+  const seen = isObj(payload) && isObj(payload.reaction_seen) ? payload.reaction_seen.at : undefined;
+  const r = isObj(payload) ? text(payload.reaction) : "";
+  if (isNone(r) || typeof seen !== "string") return mealAt;
+  const at = Date.parse(seen);
+  const meal = Date.parse(mealAt);
+  if (!Number.isFinite(at) || !Number.isFinite(meal) || at < meal || (Number.isFinite(now) && at > now)) return mealAt;
+  return seen;
+}
+
+/**
+ * A meal's payload as the full edit form saves it, with the sign's record kept (`reaction_seen`):
+ * the form drops every key it does not show, and the database refuses an edit that would drop a
+ * sign (migration 7200, "This meal changed since it was opened."). Kept whatever the reaction
+ * became: on an edit to None the database lets it go itself.
+ */
+export function keepReactionSeen(before: Record<string, unknown> | null | undefined, after: Record<string, unknown>): Record<string, unknown> {
+  if (!isObj(before) || !("reaction_seen" in before)) return after;
+  // Also on an edit to None: the database's guard (migration 7200) refuses a save whose
+  // reaction_seen differs from the row's, and itself drops it when the reaction is None.
+  return { ...after, reaction_seen: before.reaction_seen };
+}
+
+/** One whole word, give or take its ending: "carrot" and "carrots", "tomato" and "tomatoes", "strawberry" and "strawberries", "egg" and "eggy". Not "pea" and "pear", nor "corn" and "coriander". */
+export function likeWord(a: string, b: string): boolean {
+  const [short, long] = a.length <= b.length ? [a, b] : [b, a];
+  return ["", "s", "es", "y"].some((end) => long === short + end) || (short.endsWith("y") && long === `${short.slice(0, -1)}ies`);
+}
 
 /** What makes two meals the same food: lower case, trimmed, spaces joined. No guessing: "lentil" is not "lentils". */
 export function foodKey(food: string): string {
@@ -208,7 +255,7 @@ export function cleanMeal(meal: MealRow, today: string, tz: string, now: number)
 }
 
 /** One meal, read once: its time as a number, its food and key, what it says. */
-type Read = { id: string; at: string; t: number; food: string; key: string; allergen: string | null; amount: string | null; reaction: string; clean: boolean; refused: boolean; tummy: string };
+type Read = { id: string; at: string; t: number; rt: number; rtAt: string; signed: boolean; food: string; key: string; allergen: string | null; amount: string | null; reaction: string; clean: boolean; refused: boolean; tummy: string };
 
 /** The allergen as the Meal entry spells it ("egg" reads "Egg"); null for none. One it does not list is kept as logged. */
 function allergenReader(options: string[]): (v: unknown) => string | null {
@@ -249,8 +296,11 @@ export function foodLog(meals: LogMeal[], reactionRows: LogMeal[], allergenOptio
       seen.add(m.id);
       const t = Date.parse(m.occurred_at);
       const food = foodOf(m);
+      // The reaction's own time: when a sign from the new-food watch says it was seen, else the meal's.
+      const rtAt = reactionTime(m.payload, m.occurred_at, now);
+      const rt = Date.parse(rtAt);
       // A time that cannot be read sorts as the oldest: a reaction is never dropped for it.
-      out.push({ id: m.id, at: m.occurred_at, t: Number.isFinite(t) ? t : 0, food, key: foodKey(food), allergen: allergenOf(m.payload.allergen), amount: text(m.payload.amount) || null, reaction: reactionOf(m), clean: isClean(m, before), refused: refusedMeal(m), tummy: tummyOf(m) });
+      out.push({ id: m.id, at: m.occurred_at, t: Number.isFinite(t) ? t : 0, rt: Number.isFinite(rt) ? rt : Number.isFinite(t) ? t : 0, rtAt, signed: !!reactionOf(m) && isObj(m.payload.reaction_seen), food, key: foodKey(food), allergen: allergenOf(m.payload.allergen), amount: text(m.payload.amount) || null, reaction: reactionOf(m), clean: isClean(m, before), refused: refusedMeal(m), tummy: tummyOf(m) });
     }
     return out;
   };
@@ -292,7 +342,8 @@ export function foodLog(meals: LogMeal[], reactionRows: LogMeal[], allergenOptio
   // The moment a meal settles, as `cleanBefore` asks it of now: its home day is over, and it is CLEAN_AFTER_HOURS old.
   const settles = (m: Read) => Math.max(Date.parse(dayRange(addDays(ymdInZone(new Date(m.t), tz), CLEAN_AFTER_DAYS), tz).from), m.t + CLEAN_AFTER_HOURS * 3_600_000);
   // The meals a reaction also counts against: at or before its time, not settled when it came, and not refused (she did not eat it). With no home day to hold them against, none.
-  const also = (r: Read) => (YMD.test(today) ? counted.filter((m) => m.id !== r.id && !m.refused && m.t <= r.t && m.t > r.t - SETTLE_MAX_MS && r.t < settles(m)).map((m) => ({ food: m.food, allergen: m.allergen })) : []);
+  // Asked of the reaction's own time (`reactionTime`): a sign seen today counts against the meals not settled today.
+  const also = (r: Read) => (YMD.test(today) ? counted.filter((m) => m.id !== r.id && !m.refused && m.t <= r.rt && m.t > r.rt - SETTLE_MAX_MS && r.rt < settles(m)).map((m) => ({ food: m.food, allergen: m.allergen })) : []);
 
   const newestFirst = <T extends { t: number }>(rows: Map<string, T>): Omit<T, "t">[] => [...rows.values()].sort((x, y) => y.t - x.t).map(({ t: _t, ...row }) => row);
   return {
@@ -300,12 +351,13 @@ export function foodLog(meals: LogMeal[], reactionRows: LogMeal[], allergenOptio
     allergens: newestFirst(allergens),
     reactions: [...counted, ...older]
       .filter((m) => m.reaction)
-      .sort((a, b) => b.t - a.t)
+      .sort((a, b) => b.rt - a.rt)
       // Closed only by a clean meal of the same food, later than the reaction. A meal with no
       // food has no key and so no such meal: it stays open.
-      .map((m) => ({ entryId: m.id, food: m.food, allergen: m.allergen, reaction: m.reaction, at: m.at, open: !((lastClean.get(m.key) ?? -Infinity) > m.t), also: also(m) })),
+      .map((m) => ({ entryId: m.id, food: m.food, allergen: m.allergen, reaction: m.reaction, at: m.rtAt, open: !((lastClean.get(m.key) ?? -Infinity) > m.rt), also: also(m) })),
     meals: counted.length,
     complete: opts.complete,
+    facts: counted.map((m) => ({ id: m.id, at: m.at, t: m.t, food: m.food, allergen: m.allergen, refused: m.refused, reaction: m.reaction, rt: m.rt, signed: m.signed })),
   };
 }
 

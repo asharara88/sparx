@@ -1,6 +1,10 @@
 import type { EntryRow } from "@/lib/types";
 import { addDays, dayRange } from "@/lib/time";
-import { mealsGate, readMealLog } from "@/lib/server/meals";
+import { mealsGate, readMealLog, watchFor, watchMayLive } from "@/lib/server/meals";
+import { WatchRow } from "@/components/WatchRow";
+import { cardWordsOf, mealsLine, openCheck, pickWatch, readWatch } from "@/lib/food/watch";
+import { watchSheet } from "@/lib/food/guide";
+import { ambulanceOf } from "@/lib/emergency";
 import { PageHeader } from "@/components/PageHeader";
 import { FeedingSwitch } from "@/components/FeedingSwitch";
 import { FoodDay } from "@/components/FoodDay";
@@ -19,6 +23,8 @@ export const dynamic = "force-dynamic";
 
 /** Her log when it could not be read: nothing is known, so nothing is one tap. */
 const UNREAD: FoodLog = { foods: [], allergens: [], reactions: [], meals: 0, complete: false };
+
+const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v);
 
 /**
  * Meals, one day at a time: the Meals half of the Feeding tab (DESIGN.md, "Feeding"; Mido,
@@ -42,10 +48,11 @@ const UNREAD: FoodLog = { foods: [], allergens: [], reactions: [], meals: 0, com
  * when a planned meal waits and the viewer may add: Log it must know what is on record before
  * it saves in one tap.
  */
-export default async function MealsPage({ searchParams }: { searchParams: Promise<{ day?: string | string[] }> }) {
+export default async function MealsPage({ searchParams }: { searchParams: Promise<{ day?: string | string[]; watch?: string | string[]; from?: string | string[] }> }) {
   const gate = await mealsGate();
   const { supabase, summary, tz, today, now, stage, mealType, milk, canAdd } = gate;
-  const nav = dayNav((await searchParams).day, today);
+  const sp = await searchParams;
+  const nav = dayNav(sp.day, today);
   // Today and the six days before: the pager's reach, and the week the card's lists are read from.
   const { data: listData } = await supabase.rpc("care_entries_list", { p_subject_id: summary.subject.id, p_from: dayRange(addDays(today, -6), tz).from, p_to: new Date(now + 3_600_000).toISOString() });
   const entries = ((listData as { entries?: EntryRow[] } | null)?.entries ?? []) as EntryRow[];
@@ -59,7 +66,22 @@ export default async function MealsPage({ searchParams }: { searchParams: Promis
   // The first meal planned for today that is not logged yet. "Logged" is read from today's meals, never stored.
   const next = nav.isToday && mealType ? nextPlanned(plan, today, dayMeals) : null;
   // Her whole log, only for Log it: what one tap may write, and whether a reaction is on record for the food.
-  const log = next && canAdd ? await readMealLog(gate) : null;
+  // Also while a new-food watch could be live (lib/server/meals.ts `watchFor`): 4 calls at most, as today's worst case.
+  const watchLive = gate.watch && nav.isToday && watchMayLive(summary, now);
+  const read = (next && canAdd) || watchLive ? await readMealLog(gate) : null;
+  const { watches, log: widened } = watchFor(gate, read);
+  const log = next && canAdd ? widened : null;
+  // The watch's row and its sheet (DESIGN.md, Feeding): one watch on the card; `?watch=` opens that watch's sheet.
+  const rowWatch = pickWatch(watches, "meals", now);
+  const asked = watches.find((w) => w.id === one(sp.watch)) ?? null;
+  const viewOf = (w: NonNullable<typeof rowWatch>) =>
+    watchSheet(w, { canAdd, canMark: gate.parent && !gate.me.preview, now, tz, today, others: watches, stored: readWatch(summary.subject.settings), emergencyTel: ambulanceOf(summary.subject.profile), cardWords: cardWordsOf(summary.subject.profile?.allergies), memberId: gate.me.member.id });
+  const rowLine = rowWatch ? mealsLine(rowWatch, now) : null;
+  const home = one(sp.from) === "home";
+  const rowOpens = !!asked && asked.id === rowWatch?.id;
+  const watchRow = rowWatch && rowLine ? <WatchRow line={rowLine} due={!!openCheck(rowWatch, now)} view={viewOf(rowWatch)} open={rowOpens} home={home} /> : null;
+  // Another watch named by the address (a seen one from Home's line): its sheet alone.
+  const askedSheet = asked && !rowOpens ? <WatchRow line={null} due={false} view={viewOf(asked)} open home={home} /> : null;
   // While the switch is on for anyone, also a reaction that rules out a meal planned before it (lib/food/guide.ts `reactionOn`).
   const strict = gate.ideasFor !== "off";
   const onRecord = next && log ? (strict ? reactionOn(next, log) : reactionFor(log, next.food)) : null;
@@ -88,7 +110,8 @@ export default async function MealsPage({ searchParams }: { searchParams: Promis
         </div>
       )}
       <DayPager base="/baby/meals" nav={nav} today={today} />
-      {nav.isToday && <FoodDay section meals={meals} dayStartMs={dayFrom} dayEndMs={dayTo} stage={stage} timezone={tz} />}
+      {nav.isToday && <FoodDay section meals={meals} dayStartMs={dayFrom} dayEndMs={dayTo} stage={stage} timezone={tz} now={now} watch={watchRow ?? undefined} />}
+      {nav.isToday && askedSheet}
       {dayMeals.length > 0 ? (
         <EntryList mealFirst entries={dayMeals} types={summary.types} timezone={tz} canEdit={gate.canEdit} canDelete={gate.canDelete} />
       ) : (
@@ -99,7 +122,7 @@ export default async function MealsPage({ searchParams }: { searchParams: Promis
       {/* The last thing on the page whatever is planned, so "Carrot saved." and its Undo stay when
           the planned words above change under them: Log it | Something else, or Log a meal. */}
       {nav.isToday && mealType && canAdd && (
-        <LanaNow key="log" section="meal" planned={next ? { ...prefill(next, log ?? UNREAD, recipe, holdIt), other: true } : undefined} subject={summary.subject} types={summary.types} ongoing={summary.ongoing} recent={entries} timezone={tz} clockIso={new Date(now).toISOString()} defaultMilk={null} lastFeedMethod={null} />
+        <LanaNow key="log" section="meal" planned={next ? { ...prefill(next, log ?? UNREAD, recipe, holdIt, gate.watch), other: true } : undefined} subject={summary.subject} types={summary.types} ongoing={summary.ongoing} recent={entries} timezone={tz} clockIso={new Date(now).toISOString()} defaultMilk={null} lastFeedMethod={null} />
       )}
     </div>
   );

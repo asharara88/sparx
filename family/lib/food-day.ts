@@ -19,9 +19,12 @@ export interface FoodDay {
   reaction: { food: string; reaction: string; at: string } | null;
 }
 
+import { reactionTime } from "./food/log.ts";
+
 const clean = (v: unknown) => (typeof v === "string" ? v.trim() : "");
 
-export function foodDay(meals: MealRow[], dayStartMs: number, dayEndMs: number): FoodDay {
+/** `now` (ms) bounds a sign's time (lib/food/log.ts `reactionTime`): the reaction is the newest by when it was seen, and `at` is that time. */
+export function foodDay(meals: MealRow[], dayStartMs: number, dayEndMs: number, now: number = Date.now()): FoodDay {
   const asc = [...meals].sort((a, b) => Date.parse(a.occurred_at) - Date.parse(b.occurred_at));
   const today = asc.filter((m) => {
     const t = Date.parse(m.occurred_at);
@@ -40,12 +43,19 @@ export function foodDay(meals: MealRow[], dayStartMs: number, dayEndMs: number):
     const a = clean(m.payload.allergen);
     if (a && a !== "None" && !allergens.includes(a.toLowerCase())) allergens.push(a.toLowerCase());
   }
-  const r = [...asc].reverse().find((m) => clean(m.payload.reaction) && m.payload.reaction !== "None");
+  // The newest reaction by its own time: a sign seen today on Tuesday's meal is today's.
+  let r: { m: MealRow; at: string; t: number } | null = null;
+  for (const m of asc) {
+    if (!clean(m.payload.reaction) || m.payload.reaction === "None") continue;
+    const at = reactionTime(m.payload, m.occurred_at, now);
+    const t = Date.parse(at);
+    if (!r || t >= r.t) r = { m, at, t };
+  }
   return {
     today,
     newThisWeek,
     allergens,
-    reaction: r ? { food: clean(r.payload.food).toLowerCase() || "a meal", reaction: clean(r.payload.reaction).toLowerCase(), at: r.occurred_at } : null,
+    reaction: r ? { food: clean(r.m.payload.food).toLowerCase() || "a meal", reaction: clean(r.m.payload.reaction).toLowerCase(), at: r.at } : null,
   };
 }
 
