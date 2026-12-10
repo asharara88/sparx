@@ -23,6 +23,14 @@ short: the date, what was vulnerable, what it became, and how it was checked.
 
 ## Log
 
+### 2026-12-07
+
+- **family: cross-spawn 7.0.6 → 7.1.2** (critical: command and argument injection on
+  Windows when spawning batch files, GHSA-ghv9-86vm-4v8m, GHSA-m6qr-m48x-3xhh,
+  GHSA-w3gc-668g-rf8f; nothing here runs on Windows, so no exposure in practice).
+  `npm audit` is clean. Typecheck, the 525 unit tests, the database checks and the
+  production build pass.
+
 ### 2026-11-17
 
 - **family and web: next 16.4.2 → 16.4.6** (moderate: a `'use cache'` function called
