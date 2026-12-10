@@ -116,6 +116,18 @@ test("seen: a rash in the window; the next new food waits 3 days after it", () =
   assert.ok(next.afterReaction);
 });
 
+test("seen: a second sign on the same meal moves the latest seen time and the wait after it", () => {
+  const b = meal(-2, "07:40", { food: "Banana", reaction: "Rash", reaction_seen: { at: at(-2, "10:00"), signs: 1 } });
+  const now = Date.parse(at(0, "10:00"));
+  const sign = (when: string, short: string, value: string) => ({ at: when, saved: when, by: "m", short, value, line: "" });
+  const stored: StoredWatch = { ...EMPTY, active: { [b.id]: { ticks: [], signs: [sign(at(-2, "10:00"), "rash", "Rash"), sign(at(0, "09:00"), "being sick", "Vomiting")] } } };
+  const ws = watchesOf(logAt([b], now), stored, "kid", TODAY, TZ, now);
+  const w = ws.find((x) => x.id === b.id)!;
+  assert.equal(w.seen?.at, at(0, "09:00"), "the later sign");
+  assert.equal(w.seen?.reaction, "Vomiting");
+  assert.equal(nextNewFood(ws, TODAY, TZ).day, addDays(TODAY, 3), "3 days after the latest sign, not the first");
+});
+
 test("the overlapping carrot: a sign seen today lands on the newest running watch; both are seen; both are held", () => {
   const z = meal(-2, "07:40", { food: "Zucchini" });
   const c = meal(-1, "12:00", { food: "Carrot" });

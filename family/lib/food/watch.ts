@@ -354,6 +354,12 @@ export function watchesOf(log: FoodLog, stored: StoredWatch, subjectId: string, 
   const facts = log.facts;
   const reactions = facts.filter((m) => m.reaction);
   const built = buildWatches(log, stored, tz, opts);
+  // Signs kept in the row's settings, on meals that still carry a reaction.
+  const withReaction = new Map(reactions.map((m) => [m.id, m]));
+  const signsSaved = Object.entries(stored.active).flatMap(([mealId, a]) => {
+    const m = withReaction.get(mealId);
+    return m ? a.signs.map((x) => ({ t: Date.parse(x.at), reaction: x.value ?? m.reaction, food: m.food })).filter((x) => Number.isFinite(x.t)) : [];
+  });
   const keep = built.filter((b) => b.d1 >= addDays(today, -(WATCH_KEEP_DAYS - 1)));
   const out: Watch[] = keep.map((b) => {
     const entry = stored.active[b.meal.id] ?? { ticks: [], signs: [] };
@@ -365,8 +371,14 @@ export function watchesOf(log: FoodLog, stored: StoredWatch, subjectId: string, 
       const missed = !covered && since !== null && opens >= since && now >= opens + TICK_COVERS_HOURS * H;
       return { id: c.id, opensAt: c.opensAt, covered, missed };
     });
-    const inWindow = reactions.filter((r) => r.rt >= b.t0 && r.rt < b.wEnd && r.rt <= now).sort((x, y) => y.rt - x.rt);
-    const seen = inWindow.length > 0 ? { reaction: inWindow[0].reaction, food: inWindow[0].food, at: new Date(inWindow[0].rt).toISOString() } : null;
+    // The latest thing seen in the window: a reaction's own time, or a later sign saved on a meal
+    // that already had one (the database keeps the first `reaction_seen.at` and the later sign only
+    // in the stored signs), so the wait after it (`nextNewFood`) runs from the latest.
+    const inWindow = [
+      ...reactions.map((r) => ({ t: r.rt, reaction: r.reaction, food: r.food })),
+      ...signsSaved.map((x) => ({ t: x.t, reaction: x.reaction, food: x.food })),
+    ].filter((r) => r.t >= b.t0 && r.t < b.wEnd && r.t <= now).sort((x, y) => y.t - x.t);
+    const seen = inWindow.length > 0 ? { reaction: inWindow[0].reaction, food: inWindow[0].food, at: new Date(inWindow[0].t).toISOString() } : null;
     const allWatched = b.parts.every((p) => partWatched(p, stored, log, tz));
     const allCovered = checks.every((c) => c.covered);
     const noneMet = !b.parts.some((p) => reactionMeets(log, p));
