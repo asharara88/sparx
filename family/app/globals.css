@@ -1122,6 +1122,11 @@ body:has(.helper-fab) main { padding-bottom: calc(var(--tabbar-h) + env(safe-are
    button and a badge's line step aside. */
 html.sheet-open, html.sheet-open body { overflow: hidden; }
 html.sheet-open .helper-fab, html.sheet-open .celebrate-peek { display: none; }
+/* A screen that carries its own way to the helper (data-own-helper: "Change the week" on This
+   week's plan) has no round button: one helper door on the screen. The round button's room at
+   the bottom of the page goes with it (`body:has(.helper-fab) main` above keeps 88 px). */
+body:has([data-own-helper]) .helper-fab { display: none; }
+body:has([data-own-helper]) main { padding-bottom: calc(var(--tabbar-h) + env(safe-area-inset-bottom) + 24px); }
 /* Typing (components/ViewportVars): the keyboard takes the bottom of the screen, so the tab
    bar, the helper's button and a badge's line step aside, a sheet needs no room for the home
    bar, and the helper's box sits on the keyboard. */

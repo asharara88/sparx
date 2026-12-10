@@ -96,18 +96,32 @@ export async function mealsGate(opts: { /** A screen behind one of Meals' doors,
   const summary = sumData as HomeSummary | RpcError;
   if (!summary.ok) redirect("/");
   const now = Date.now();
-  const stage = stageFor(summary.subject.birth_date, now, tz);
-  const { mealType, milk, meals, plan } = mealsPlace(summary, stage, today);
+  const view = mealsView(me, summary, today, tz, now);
+  const { stage, mealType, milk, meals, plan, parent, band, ideas, ideaRows, ideasFor } = view;
   if (!meals) redirect("/baby/milk");
   // Past the line above Meals opens, so `!plan` is a home with no Meal type: the doors have nothing to show.
   if (opts.sub && !plan) redirect("/baby/meals");
+  return { supabase, me, summary, tz, today, now, stage, mealType, milk, canAdd: can(me, "lana", "add"), canEdit: can(me, "lana", "edit"), canDelete: can(me, "lana", "delete"), parent, band, ideas, ideaRows, ideasFor };
+}
+
+/** What `mealsGate` decides of a child for a viewer, as values: `meals` and `plan` are where it would redirect (`mealsPlace`). */
+export type MealsView = Pick<MealsGate, "stage" | "mealType" | "milk" | "parent" | "band" | "ideas" | "ideaRows" | "ideasFor"> & { meals: boolean; plan: boolean };
+
+/**
+ * The gate's own reading, with no redirect: Meals' screens and "Change the week"
+ * (app/api/meals/plan/ask) ask the same function, so the button and the route cannot drift
+ * on who is shown the ideas.
+ */
+export function mealsView(me: Me, summary: HomeSummary, today: string, tz: string, now: number): MealsView {
+  const stage = stageFor(summary.subject.birth_date, now, tz);
+  const { mealType, milk, meals, plan } = mealsPlace(summary, stage, today);
   const parent = me.role.id === "admin";
   // Her age as her stage counts it (stageFor), so the guide's band and the plan's rows turn on the same day.
   const band = guideBand(ageInDays(summary.subject.birth_date, now, tz));
   const ideasFor = ideasLevel(process.env.MEAL_IDEAS);
   const ideas = !!mealType && seesIdeas(ideasFor, parent, band);
   const ideaRows = ideaRowsFor(mealType, parent);
-  return { supabase, me, summary, tz, today, now, stage, mealType, milk, canAdd: can(me, "lana", "add"), canEdit: can(me, "lana", "edit"), canDelete: can(me, "lana", "delete"), parent, band, ideas, ideaRows, ideasFor };
+  return { stage, mealType, milk, meals, plan, parent, band, ideas, ideaRows, ideasFor };
 }
 
 /**
