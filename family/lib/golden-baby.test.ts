@@ -22,6 +22,11 @@
  * feeds, and on the "mistakes" log, with its bottles a minute apart) were stored again from
  * the new logic; every other line of the fixture is as it was written.
  *
+ * Named exception, 10 December 2026 (the guide says from when): the guide's 24-hour counts
+ * ("3 wet diapers", feeds, sleep) end "since 07:30 yesterday" instead of "in 24 h", at Mido's
+ * ask, so a count is not read as the day's since midnight. Only those titles were changed, in
+ * tipsFor and redFlagCheck (355 cases); every other value is as it was.
+ *
  * The clock is fixed (17 November 2026 in Asia/Dubai) and the logs are built by plain
  * arithmetic below. While the cases are built, reading the wall clock or a random number
  * throws.

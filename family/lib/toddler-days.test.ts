@@ -179,7 +179,7 @@ test("Lana's own log at 365 days: a baby's Home, as on main", () => {
     "13:00 Next nap 14:50 – 15:20, up since 12:50. In 1 h 50 min. | 06:10 woke · 2 of 2 naps · 3 feeds · 2 diapers | Next feed about 14:05 120 ml in 1 bottle · 2 breastfeeds",
     "16:00 Next nap 17:35 – 18:05, up since 15:35. In 1 h 35 min. | 06:10 woke · 3 of 2 naps · 5 feeds · 3 diapers | Next feed about 20:00 370 ml in 3 bottles · 2 breastfeeds",
   ]);
-  assert.deepEqual(homeAt(lana(365), lanaLog, at(0, "07:00")).tips.map((t) => t.title), ["4 wet diapers in 24 h", "No diaper for 11 h 30 min"]);
+  assert.deepEqual(homeAt(lana(365), lanaLog, at(0, "07:00")).tips.map((t) => t.title), ["4 wet diapers since 07:00 yesterday", "No diaper for 11 h 30 min"]);
 });
 
 test("Lana's own log at 366 days: what changes on 6 June 2027", () => {

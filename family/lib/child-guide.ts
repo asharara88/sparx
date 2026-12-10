@@ -4,6 +4,7 @@ import { feedStarts } from "./feeds.ts";
 import { nextFeedAt } from "./forecast.ts";
 import { ageOutlook, growthSpurt } from "./child-insights.ts";
 import { cap, possessive, pronouns } from "./names.ts";
+import { hhmmIn } from "./night.ts";
 import { ageInDays, feedGapFor, feedLateMin, isToddler, stageOf } from "./stage.ts";
 
 /**
@@ -53,13 +54,16 @@ export function tipsFor(entries: EntryRow[], birthDate: string | null, now = Dat
   if (!day.length) return [{ level: "yellow", title: "Nothing logged in 24 hours", body: "Was anything missed? Log feeds, diapers and sleep so the guide can help.", topic: "feeds" }];
   const tips: Tip[] = [];
   const covered = (now - Math.min(...day.map(t))) / H >= 18;
+  // The counts are the last 24 hours, not the day since midnight: the title says from when, so a
+  // count that looks low ("3 wet") is not read as today's (10 December 2026).
+  const since = `since ${hhmmIn(now - 24 * H, opts.timezone ?? "UTC")} yesterday`;
 
   // Diapers
   const nappies = day.filter((e) => e.type_id === "lana.diaper");
   const wet = nappies.filter((e) => e.payload.kind !== "Dirty").length;
   const lastNappy = sorted.find((e) => e.type_id === "lana.diaper");
-  if (covered && wet <= Math.max(1, n.wet.low - 3)) tips.push({ level: "red", title: `Only ${wet} wet diaper${wet === 1 ? "" : "s"} in 24 h`, body: `Were any changes missed? Babies this age usually have ${n.wet.low} or more wet diapers a day. If that is right, offer more milk. Call the doctor if ${name} seems drowsy, has a dry mouth or dark wee.`, topic: "nappies" });
-  else if (covered && wet < n.wet.low) tips.push({ level: "yellow", title: `${wet} wet diapers in 24 h`, body: `A bit under the usual ${n.wet.low} or more. Check whether any were missed, and offer feeds a little more often today.`, topic: "nappies" });
+  if (covered && wet <= Math.max(1, n.wet.low - 3)) tips.push({ level: "red", title: `Only ${wet} wet diaper${wet === 1 ? "" : "s"} ${since}`, body: `Were any changes missed? Babies this age usually have ${n.wet.low} or more wet diapers a day. If that is right, offer more milk. Call the doctor if ${name} seems drowsy, has a dry mouth or dark wee.`, topic: "nappies" });
+  else if (covered && wet < n.wet.low) tips.push({ level: "yellow", title: `${wet} wet diapers ${since}`, body: `A bit under the usual ${n.wet.low} or more. Check whether any were missed, and offer feeds a little more often today.`, topic: "nappies" });
   if (lastNappy && now - t(lastNappy) > 5 * H) tips.push({ level: "yellow", title: `No diaper for ${hm(mins(now - t(lastNappy)))}`, body: `Time to check ${pr.their} diaper. Was a change missed?`, topic: "nappies" });
   const lastDirty = sorted.find((e) => e.type_id === "lana.diaper" && (e.payload.kind === "Dirty" || e.payload.kind === "Both"));
   if (lastDirty && now - t(lastDirty) > 4 * 24 * H) tips.push({ level: "yellow", title: "No dirty diaper for 4 or more days", body: `Can be normal for a breastfed baby over 6 weeks who feeds well and is comfortable. Call the doctor if ${possessive(name)} tummy is hard or swollen, or there is pain or vomiting.`, topic: "poo" });
@@ -69,7 +73,7 @@ export function tipsFor(entries: EntryRow[], birthDate: string | null, now = Dat
   const feedStart = feedStarts(entries.filter((e) => e.type_id === "lana.feed"));
   const feeds = day.filter((e) => feedStart.has(e));
   const lastFeed = sorted.find((e) => e.type_id === "lana.feed");
-  if (covered && feeds.length < n.feeds.low) tips.push({ level: feeds.length <= n.feeds.low - 2 ? "red" : "yellow", title: `${feeds.length} feeds in 24 h`, body: `Usual at this age: ${n.feeds.low} to ${n.feeds.high} feeds. Were any feeds missed in the log?`, topic: "feeds" });
+  if (covered && feeds.length < n.feeds.low) tips.push({ level: feeds.length <= n.feeds.low - 2 ? "red" : "yellow", title: `${feeds.length} feed${feeds.length === 1 ? "" : "s"} ${since}`, body: `Usual at this age: ${n.feeds.low} to ${n.feeds.high} feeds. Were any feeds missed in the log?`, topic: "feeds" });
   if (lastFeed && now - t(lastFeed) > lateYellow * 60_000) tips.push({ level: now - t(lastFeed) > lateRed * 60_000 ? "red" : "yellow", title: `Last feed ${hm(mins(now - t(lastFeed)))} ago`, body: "Longer than usual between feeds. Offer a feed, or log one if it was missed.", topic: "feeds", gap: true });
   else {
     // Likely hungry soon: from how much the child took last time, not a fixed clock.
@@ -110,7 +114,7 @@ export function tipsFor(entries: EntryRow[], birthDate: string | null, now = Dat
     }, 0);
     const h = sleptMin / 60;
     const lo = n.sleepMin.low / 60;
-    if (h < lo - 1) tips.push({ level: h < lo - 3 ? "red" : "yellow", title: `${h.toFixed(1)} h sleep in 24 h`, body: `Usual at this age: ${lo} to ${n.sleepMin.high / 60} h including naps. Was any sleep not logged? If not, aim for earlier naps and bedtime.`, topic: "sleep" });
+    if (h < lo - 1) tips.push({ level: h < lo - 3 ? "red" : "yellow", title: `${h.toFixed(1)} h sleep ${since}`, body: `Usual at this age: ${lo} to ${n.sleepMin.high / 60} h including naps. Was any sleep not logged? If not, aim for earlier naps and bedtime.`, topic: "sleep" });
   }
   const order = { red: 0, yellow: 1, info: 2 };
   return tips.sort((a, b) => order[a.level] - order[b.level]);
