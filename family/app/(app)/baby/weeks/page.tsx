@@ -9,10 +9,10 @@ import type { EntryRow, Moment } from "@/lib/types";
 import { endDay, headsUpOn, stretchDates } from "@/lib/stretch-heads-up";
 import { FITS, nightsLine, reassureFor, sleepStretch } from "@/lib/stretch-reassure";
 import { tipsFor } from "@/lib/child-guide";
-import { child } from "@/lib/names";
+import { child, childPronouns } from "@/lib/names";
 import { Photo } from "@/components/Photo";
 import { Icon } from "@/components/Icon";
-import { BANDS, leapWeek, startsIn, stretchHref, stretchNav } from "@/lib/leaps";
+import { BANDS, calendarFrom, leapWeek, startsIn, stretchHref, stretchNav } from "@/lib/leaps";
 import { PageHeader } from "@/components/PageHeader";
 import { Pager } from "@/components/DayPager";
 import { Fold } from "@/components/Fold";
@@ -41,7 +41,10 @@ export default async function WeeksPage({ searchParams }: { searchParams: Promis
   if (!summary.ok) redirect("/baby");
   const s = summary.subject;
   const today = todayYmd(me.household.timezone);
-  const days = s.birth_date ? ageDays(s.birth_date, today) : null;
+  // Counted from the due date for a baby born early (What to Expect, step 4; lib/leaps.ts).
+  const from = calendarFrom(s.birth_date, s.profile);
+  const early = !!from && from !== s.birth_date;
+  const days = from ? ageDays(from, today) : null;
   const now = days != null ? leapWeek(days) : null;
   const nav = stretchNav((await searchParams).stretch, days);
   const band = BANDS[nav.index];
@@ -56,7 +59,7 @@ export default async function WeeksPage({ searchParams }: { searchParams: Promis
   // What to Expect, step 2: a stretch behind her shows what those weeks held, her firsts and
   // the family's photos from them (one read, only on such a card, only with the switch on).
   const tz = me.household.timezone;
-  const behind = s.birth_date && days != null && endDay(band) <= days && headsUpOn(process.env, !!me.platform) ? stretchDates(s.birth_date, band) : null;
+  const behind = from && days != null && endDay(band) <= days && headsUpOn(process.env, !!me.platform) ? stretchDates(from!, band) : null;
   // Step 3: on her own stretch, when it is about sleep, the reassurance the log earned (the
   // same rule as Home's notice; one read of the last week, only then).
   let reassure: ReturnType<typeof reassureFor> = null;
@@ -99,7 +102,7 @@ export default async function WeeksPage({ searchParams }: { searchParams: Promis
       />
       <section className="card tint-guide flex flex-col gap-2" aria-labelledby="stretch-h">
         <p className="flex items-baseline justify-between gap-2 text-[0.85rem]">
-          <b>{hers ? `Week ${hers.week}` : cap(weeks(band))}</b>
+          <b>{hers ? `Week ${hers.week}${early ? ` from ${childPronouns(me).their} due date` : ""}` : cap(weeks(band))}</b>
           {hers ? <span className="opacity-90">week {hers.weekInBand} of {length}</span> : now && off != null && off > 0 ? <span className="opacity-90">{startsIn(band.fromWeek - now.week)}</span> : null}
         </p>
         {hers && (

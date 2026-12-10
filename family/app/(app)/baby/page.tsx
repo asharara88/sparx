@@ -29,6 +29,7 @@ import { SleepCoach } from "@/components/SleepCoach";
 import { PlanCard } from "@/components/PlanCard";
 import { WeekCard } from "@/components/WeekCard";
 import { headsUpOn, stretchEndedThisWeek } from "@/lib/stretch-heads-up";
+import { calendarFrom } from "@/lib/leaps";
 import { BriefCard } from "@/components/BriefCard";
 import { PhaseCard } from "@/components/PhaseCard";
 import { EntryChecks } from "@/components/EntryChecks";
@@ -200,7 +201,7 @@ async function WeekTab({ supabase, me, summary, today, tz, pr }: { supabase: SB;
   const stage = stageFor(summary.subject.birth_date, Date.now(), tz);
   const feedInterval = feedGapFor(stage, summary.types.find((t) => t.id === "lana.feed")?.due_after_min);
   // What to Expect, step 2: the stretch that ended this week, beside the Sunday note; it reads nothing new.
-  const behindNow = summary.subject.birth_date && headsUpOn(process.env, !!me.platform) ? stretchEndedThisWeek(ageDays(summary.subject.birth_date, today)) : null;
+  const behindNow = summary.subject.birth_date && headsUpOn(process.env, !!me.platform) ? stretchEndedThisWeek(ageDays(calendarFrom(summary.subject.birth_date, summary.subject.profile)!, today)) : null;
   const age = summary.subject.birth_date ? ageDays(summary.subject.birth_date, today) : null;
   // A day's average over the days each kind was logged (X8); from 12 months a kind not logged has no row (R8).
   const avg = dayAverages(full, fetched.find((d) => d.day === addDays(today, -8)) ?? null, stage.toddler);
@@ -294,7 +295,7 @@ async function WeekTab({ supabase, me, summary, today, tz, pr }: { supabase: SB;
 function AboutTab({ me, summary, today }: { me: Me; summary: HomeSummary; today: string }) {
   const s = summary.subject;
   // From 12 months the card is one link to the stretch in Week by week; none after week 156 (R10).
-  const phase = s.birth_date ? phaseCard(s.birth_date, today, s.name) : null;
+  const phase = s.birth_date ? phaseCard(s.birth_date, today, s.name, calendarFrom(s.birth_date, s.profile) ?? s.birth_date) : null;
   // "{Name}'s day" is a parent's, from 12 months, and not while viewing as someone else: its
   // screen sends anyone else back here. While Home offers it (lib/day.ts dayOffer) the row says
   // "look" and opens the same offer.

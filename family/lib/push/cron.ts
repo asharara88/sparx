@@ -25,6 +25,7 @@ import { memberClient, serviceClient } from "@/lib/server/member";
 import { childName, childPronouns } from "@/lib/names";
 import { notifyMember, plain } from "./send";
 import { headsUpFor, headsUpNotice, headsUpOn } from "@/lib/stretch-heads-up";
+import { calendarFrom } from "@/lib/leaps";
 
 /**
  * The scheduled jobs. Each member with a phone switched on is visited with a
@@ -270,7 +271,9 @@ export async function runDaily(): Promise<CronReport> {
       if (me.member.role_id === "admin" && can(me, "lana", "view") && headsUpOn(process.env, !!me.platform)) {
         const sum = await summaryOnce();
         const birth = sum?.ok ? sum.subject.birth_date : null;
-        const h = sum?.ok && birth ? headsUpFor(ageDaysOf(birth, today)) : null;
+        // Counted from the due date for a baby born early (step 4).
+        const from = sum?.ok ? calendarFrom(birth, sum.subject.profile) : null;
+        const h = from ? headsUpFor(ageDaysOf(from, today)) : null;
         if (h && sum?.ok) {
           const r = await notifyMember(service, t.member_id, headsUpNotice(h, sum.subject.id, sum.subject.name));
           log.push(`stretch ${h.band.fromWeek} ${r.sent ? "sent" : r.skipped}`);
