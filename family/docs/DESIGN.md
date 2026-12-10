@@ -1762,7 +1762,7 @@ Use these; extend one before adding a new one, and add any new one here.
 - **One feed** (9 December, Mido): a feed logged within 30 minutes of another is the same
   feed: the left side and then the right, a breastfeed and its top-up, a bottle given in two
   goes. Every count of feeds goes by it (Home's strip, the day's cards, the week, Trends, the
-  story, the export, the handover, the guide's "feeds in 24 h", the helper, the effort
+  story, the export, the handover, the guide's "feeds since 07:30 yesterday", the helper, the effort
   totals). The 30 minutes run from the end of the one before (a bottle, a feed still running
   and a timer the app stopped end where they start); a feed belongs to the day, and is the
   kind, of its first entry. The entries stay as saved, each in the day's list and each a tick
