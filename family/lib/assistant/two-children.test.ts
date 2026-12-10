@@ -294,3 +294,37 @@ test("an old card without the new fields still renders", () => {
   assert.equal(cards.cardSpoken(oldDel, words(2)), "Delete, Diaper, Wet, 13:30");
   for (const p of Object.values(P)) for (const k of [0, 1, 2, 3]) assert.ok(!/undefined|null/.test(cards.cardTitle(p, words(k)) + cards.cardSpoken(p, words(k))), p.kind);
 });
+
+test("two children: a card is only for a child the member named, whatever the model passes", async () => {
+  // "She woke up" with Maya the only one asleep: the model may pass Maya, the tool still asks.
+  for (const [name, input] of WRITES) {
+    const { ctx, calls } = await contextOf([MAYA, ADAM]);
+    ctx.said = ["She woke up"];
+    const out = await run(ctx, name, { ...input, subject: "Maya" });
+    assert.equal(out.error, "which_child", name);
+    assert.deepEqual(out.which_child, ["Maya", "Adam"], name);
+    assert.deepEqual(ctx.choice?.options, ["Maya", "Adam"], `${name}: the names on buttons`);
+    assert.equal(ctx.proposals.length, 0, `${name}: nothing prepared`);
+    assert.equal(calls.length, 0, `${name}: nothing read`);
+  }
+  // Named now, or earlier in the chat (a tap on the name), the card is made.
+  for (const said of [["Maya woke up"], ["Maya", "She woke up"], ["مايا صحيت"]]) {
+    const { ctx } = await contextOf([MAYA, ADAM]);
+    ctx.said = said;
+    const out = await run(ctx, "propose_end_timer", { subject: "Maya" });
+    assert.equal(out.ok, true, JSON.stringify(said));
+    assert.equal(ctx.proposals[0].end_timer?.subject_id, MAYA.id);
+  }
+  // Reading is not preparing: a question about Maya the model works out is still answered.
+  const { ctx } = await contextOf([MAYA, ADAM]);
+  ctx.said = ["Is she asleep?"];
+  const read = await run(ctx, "care_now", { subject: "Maya" });
+  assert.notEqual(read.error, "which_child");
+});
+
+test("one child: what the member wrote changes nothing", async () => {
+  const { ctx } = await contextOf([LANA]);
+  ctx.said = ["She woke up"];
+  const out = await run(ctx, "propose_end_timer", {});
+  assert.equal(out.ok, true);
+});

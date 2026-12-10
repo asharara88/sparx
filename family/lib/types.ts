@@ -574,6 +574,8 @@ export interface AssistantRef {
 export interface AssistantTurn {
   role: "user" | "assistant";
   text: string;
+  /** An assistant turn's tap-to-answer options, so the next reply ("Both") is read against them. */
+  choice?: string[];
 }
 
 export interface AssistantUsage {

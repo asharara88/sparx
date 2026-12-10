@@ -16,7 +16,7 @@ import { tipsFor } from "@/lib/child-guide";
 import type { EntryRow } from "@/lib/types";
 import { ambulanceOf } from "@/lib/emergency";
 import { bottleAction, matchBottle, matchMedicine, matchMember, matchVaccines, mergeEntry, type Bottle, type VaccineItem } from "./write-match";
-import { whichChild, whichChildQuestion } from "./which-child";
+import { childrenNamed, whichChild, whichChildQuestion } from "./which-child";
 
 /**
  * The assistant's tools are thin wrappers over the RPCs the screens already use,
@@ -110,6 +110,12 @@ export interface ToolContext {
   routines: { name: string; routine: string }[];
   /** Every active member the asker may see: id (to hand the child over), first name, role label and relationship ("Mido's mother"). */
   people: { id: string; name: string; role: string; relationship: string | null }[];
+  /**
+   * What the member wrote in this chat: the question, then their earlier messages. With two or
+   * more children a card is prepared only for a child named there (findSubject); unset outside
+   * a chat (the briefs), where nothing is prepared.
+   */
+  said?: string[];
   /** What the family told the assistant to remember (and what it noticed itself), the ones that matter for this question. */
   memories: MemoryFact[];
   /** All live facts with ids (for forget_memory). */
@@ -199,11 +205,14 @@ function findSubject(ctx: ToolContext, name: unknown, write = false): SubjectInf
     return ctx.subjects.find((s) => s.name.toLowerCase() === q || s.module_id === q) ?? ctx.subjects.find((s) => s.name.toLowerCase().startsWith(q)) ?? null;
   }
   const m = whichChild(ctx.subjects, name);
-  if (m.ok) return m.child;
+  // A card is only for a child the member named in this chat. "She woke up" with one twin asleep,
+  // or "gave the drops" with one child on them, is still a question: the model must not pick.
+  const unsaid = m.ok && write && ctx.said !== undefined && !childrenNamed(ctx.subjects, ctx.said).some((s) => s.id === m.child.id);
+  if (m.ok && !unsaid) return m.child;
   const names = ctx.subjects.map((s) => s.name);
   const said = String(name ?? "").trim();
   if (write && !ctx.choice) ctx.choice = { question: whichChildQuestion(ctx.me.member.lang), options: names };
-  const why = m.why === "none" ? "No child was named." : m.why === "unclear" ? `"${said}" fits more than one child.` : `No child here is called "${said}".`;
+  const why = unsaid ? `The member did not name ${said} in this chat.` : !m.ok && m.why === "none" ? "No child was named." : !m.ok && m.why === "unclear" ? `"${said}" fits more than one child.` : `No child here is called "${said}".`;
   return {
     error: "which_child",
     which_child: names,
@@ -1672,6 +1681,7 @@ export async function loadContext(supabase: SupabaseClient, me: Me, now = new Da
     recaps,
     loaded: [],
     screen: opts.screen ?? null,
+    ...(opts.question !== undefined ? { said: [opts.question, ...(opts.history ?? [])] } : {}),
     situation: "",
     supabase,
     me,

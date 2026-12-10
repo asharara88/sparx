@@ -142,7 +142,7 @@ export function memoriesBlock(facts: MemoryFact[], asker: { id: string; name: st
  * The messages sent back to the model carry what happened to each proposal
  * card, so a follow-up knows the bottle was logged and the memory kept, or not.
  */
-export function withOutcomes(msgs: { role: "user" | "assistant"; text: string; proposals?: AssistantProposal[]; error?: boolean; streaming?: boolean }[], states: Record<string, { status: string; note?: string }>): AssistantTurn[] {
+export function withOutcomes(msgs: { role: "user" | "assistant"; text: string; proposals?: AssistantProposal[]; choice?: { options: string[] } | null; error?: boolean; streaming?: boolean }[], states: Record<string, { status: string; note?: string }>): AssistantTurn[] {
   return msgs
     .filter((m) => !m.error && !m.streaming)
     .map((m) => {
@@ -150,7 +150,8 @@ export function withOutcomes(msgs: { role: "user" | "assistant"; text: string; p
         const s = states[p.id]?.status;
         return `[${s === "saved" ? "Confirmed and saved" : s === "replaced" ? "Replaced by a corrected card" : s === "dropped" || s === "error" ? "Not saved" : "Not confirmed yet"}: ${p.summary}]`;
       });
-      return { role: m.role, text: lines.length ? `${m.text}\n${lines.join("\n")}`.trim() : m.text };
+      const choice = m.role === "assistant" && m.choice?.options?.length ? { choice: m.choice.options } : {};
+      return { role: m.role, text: lines.length ? `${m.text}\n${lines.join("\n")}`.trim() : m.text, ...choice };
     });
 }
 
