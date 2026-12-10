@@ -1,15 +1,16 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useRef, useState } from "react";
 import type { Brief, RpcError } from "@/lib/types";
 import { useMe } from "@/lib/me-context";
 import { childFor, pronouns } from "@/lib/names";
 import { Cited } from "./Cited";
 import { apiFetch } from "@/lib/supabase/client";
+import { useWhenOpen } from "@/lib/use-when-open";
 
 /**
  * "This week for <child>": what the age usually brings this week, how last week
  * went, what is due. Written once a week per member (the Sunday push writes it
- * early); "Write it again" refreshes.
+ * early); "Write it again" refreshes. Read when it is first shown (its row opened), not before.
  */
 export function WeekCard({ name, subjectId }: { name: string; /** The child the page was drawn for. */ subjectId?: string }) {
   const me = useMe();
@@ -36,13 +37,12 @@ export function WeekCard({ name, subjectId }: { name: string; /** The child the 
       setMsg("No connection.");
     }
   }
-  useEffect(() => {
-    void load();
-  }, []);
+  const box = useRef<HTMLElement>(null);
+  useWhenOpen(box, () => void load());
 
   if (state === "off") return me.role.id === "admin" ? <p className="muted px-1 text-sm">The weekly note is off. {msg}</p> : null;
   return (
-    <section className="card" aria-labelledby="week-h">
+    <section ref={box} className="card" aria-labelledby="week-h">
       <div className="flex items-baseline justify-between gap-2">
         <h2 id="week-h" className="text-xl font-semibold">
           This week for {name}
