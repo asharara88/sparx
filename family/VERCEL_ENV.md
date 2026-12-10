@@ -18,7 +18,7 @@ Check what is set: Vercel → Project → Settings → Environment Variables, or
 
 ## 2. Needed for the assistant (Ask, morning brief, receipts, cart report, weekly plan)
 
-Pick **one** of the two ways.
+Pick **one** of the three ways.
 
 **A. An API key** (simplest)
 
@@ -40,6 +40,21 @@ Pick **one** of the two ways.
 Also switch on *Secure backend access with OIDC federation* in the Vercel project
 (Settings → Security). Vercel then provides `VERCEL_OIDC_TOKEN` on its own; the app
 hands it to the SDK as `ANTHROPIC_IDENTITY_TOKEN`. Leave the key variables unset.
+
+**C. Through Vercel AI Gateway** (built, off until the key is set)
+
+| Variable | Sensitive | Where to get it | To undo |
+|---|---|---|---|
+| `AI_GATEWAY_API_KEY` | yes | Vercel dashboard → AI Gateway → API Keys → Create key. | Delete it and redeploy: calls go straight to Anthropic again with A or B. |
+
+Set, every model call (helper, briefs, story, milk photo, vaccine card, meal plan, memory
+suggestions) goes to `https://ai-gateway.vercel.sh` with the same Anthropic SDK and requests;
+A and B are not read (keep them for the undo). The code (`lib/server/anthropic.ts`) adds the
+gateway's `anthropic/` prefix to the model ids, so `ASSISTANT_MODEL` and the tier settings keep
+their plain ids. Anthropic's server-side model fallback is dropped on the gateway (it has no
+such feature; it fails over between providers itself). The audit rows then name the model as
+`anthropic/claude-…`. Who pays: the gateway's own credits, unless the Anthropic key is added
+under AI Gateway → Bring Your Own Key in the Vercel dashboard, which bills Anthropic as now.
 
 **Optional tuning**
 
