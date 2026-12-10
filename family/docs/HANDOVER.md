@@ -571,7 +571,7 @@ Open:
   only; no API role can): `update private.platform set start_code_needed = false;`. The helper
   is capped per home and per member each day (README, "Spending limit"), and with
   `ASSISTANT_ROUTING=1` log lines typed in any language go to the light tier and are capped
-  apart, 30 a home a day (`assistant_daily_log`, migration `…7190`; 2.5 times the busiest day
+  apart, 30 a home a day (`assistant_daily_log`, migration `…7220`; 2.5 times the busiest day
   in the live audit, to be read again after a week of a carer using it; a line counts as a log
   only with a log sign, an amount, a clock time or a log word, so a worry with no question mark
   stays at the top tier; the Tagalog, Swahili and Amharic red-flag and log words in

@@ -1062,7 +1062,7 @@ select pg_temp.assert((select a->>'reserved' = 'true' and a->>'platform' = 'true
 select pg_temp.assert((select a->>'reserved' = 'false' from (select public.assistant_reserve(1) as a) x), 'the deployment-wide cap the server passes in holds for the platform home too');
 reset role;
 
--- Migration 7190: the log lane. Log lines (routing on, the light tier) are booked apart from
+-- Migration 7220: the log lane. Log lines (routing on, the light tier) are booked apart from
 -- the usual calls, against assistant_daily_log (30 by default), with no per-member limit.
 select pg_temp.assert(to_regprocedure('public.assistant_reserve(integer)') is null
   and (select count(*) from pg_proc where proname = 'assistant_reserve') = 1, 'the one-argument booking is gone: one assistant_reserve, with a lane');

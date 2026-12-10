@@ -206,7 +206,7 @@ household*); nothing in the code is tied to these people.
   turns the helper off for every home but the first. Past a limit the member sees a plain
   sentence and no model is called. Set a monthly spend limit on the Anthropic key as the
   hard backstop.
-  The log lane (migration `…7190`): while `ASSISTANT_ROUTING=1`, a log line the light tier
+  The log lane (migration `…7220`): while `ASSISTANT_ROUTING=1`, a log line the light tier
   answers ("baby drink 120ml milk") is booked apart, so a carer logging all day by typing
   does not use up the home's questions. It counts against `assistant_daily_log` in
   `household.settings`, 30 a day by default (JSON null: no limit; the first home has none
