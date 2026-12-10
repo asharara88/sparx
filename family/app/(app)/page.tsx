@@ -49,7 +49,7 @@ import { defaultMilk } from "@/lib/milk-take";
 import { dayFacts, dayOffer, dayPlan, readDay } from "@/lib/day";
 import { homeSummary } from "@/lib/server/child";
 import { catchLine, headsUpFor, headsUpOn, noticesWanted, stretchEnded, stretchStarted, usualLength, whenWords } from "@/lib/stretch-heads-up";
-import { FITS_SHORT, nightsShort, reassureFor } from "@/lib/stretch-reassure";
+import { FITS_SHORT, nightsShort, reassureFor, reassureOn } from "@/lib/stretch-reassure";
 import { calendarFrom } from "@/lib/leaps";
 import { readMealLog, watchFor, watchGate, watchMayLive } from "@/lib/server/meals";
 import { ideasLevel } from "@/lib/food/guide";
@@ -271,7 +271,8 @@ export default async function HomePage() {
   const tip = summary && summary.ok ? tipsFor(week, summary.subject.birth_date, now.getTime(), { timezone: tz, feedGapMin: summary.types.find((t) => t.id === "lana.feed")?.due_after_min ?? undefined, name: summary.subject.name, sex: child(me)?.sex ?? null }).find((t) => t.level !== "info") ?? null : null;
   // What to Expect, step 3: a run of shorter nights inside a sleep stretch, from the week Home
   // already read. Never beside the guide's red or yellow tip: urgent and usual stay apart.
-  const reassure = expectOn && !tip && summary && summary.ok ? reassureFor(week, calAge, today, tz) : null;
+  // Its own switch, STRETCH_REASSURE, on top of the stretch notices' (lib/stretch-reassure.ts).
+  const reassure = expectOn && reassureOn(process.env, !!me.platform) && !tip && summary && summary.ok ? reassureFor(week, calAge, today, tz) : null;
   const tipNotice = tip ? (
     <Link prefetch={false} href={tip.topic === "sleep" ? "/baby/sleep" : tip.topic === "feeds" ? "/baby/feed" : `/baby/when-to-call/${tip.topic}`} className={`notice ${tip.level === "red" ? "notice-danger" : tip.topic === "sleep" ? "tint-sleep" : tip.topic === "feeds" ? "tint-feed" : tip.topic === "nappies" || tip.topic === "poo" ? "tint-diaper" : "notice-warn"} flex items-center gap-2 no-underline`}>
       <span className="flex-1 font-semibold">{tip.title}</span> <Icon name="forward" size={18} />
