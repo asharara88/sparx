@@ -50,6 +50,7 @@ import { dayFacts, dayOffer, dayPlan, readDay } from "@/lib/day";
 import { homeSummary } from "@/lib/server/child";
 import { catchLine, headsUpFor, headsUpOn, stretchEnded, stretchStarted, usualLength, whenWords } from "@/lib/stretch-heads-up";
 import { FITS_SHORT, nightsShort, reassureFor } from "@/lib/stretch-reassure";
+import { calendarFrom } from "@/lib/leaps";
 
 export const dynamic = "force-dynamic";
 
@@ -220,10 +221,13 @@ export default async function HomePage() {
   // What to Expect, step 1: a tough stretch of the weeks calendar begins in the next few days.
   // A parent's, the same words as the morning push; it reads nothing new: the age already here.
   const expectOn = parent && headsUpOn(process.env, !!me.platform);
-  const stretch = expectOn ? headsUpFor(age) : null;
+  // Step 4: the weeks calendar counts from the due date for a baby born early (lib/leaps.ts).
+  const calFrom = summary && summary.ok ? calendarFrom(summary.subject.birth_date, summary.subject.profile) : null;
+  const calAge = calFrom ? ageDays(calFrom, today) : null;
+  const stretch = expectOn ? headsUpFor(calAge) : null;
   // Step 2: the first day of a stretch, and the day after its last (Home only, never a push).
-  const began = expectOn ? stretchStarted(age) : null;
-  const ended = expectOn ? stretchEnded(age) : null;
+  const began = expectOn ? stretchStarted(calAge) : null;
+  const ended = expectOn ? stretchEnded(calAge) : null;
   // The question, on her own Home, until she answers it: only where there is another parent to
   // tell, in the daytime, and only once a real night of hers would give a line to show her.
   // Her answer comes back null again when a new parent joins: a yes was to the names she saw.
@@ -244,7 +248,7 @@ export default async function HomePage() {
   const tip = summary && summary.ok ? tipsFor(week, summary.subject.birth_date, now.getTime(), { timezone: tz, feedGapMin: summary.types.find((t) => t.id === "lana.feed")?.due_after_min ?? undefined, name: summary.subject.name, sex: child(me)?.sex ?? null }).find((t) => t.level !== "info") ?? null : null;
   // What to Expect, step 3: a run of shorter nights inside a sleep stretch, from the week Home
   // already read. Never beside the guide's red or yellow tip: urgent and usual stay apart.
-  const reassure = expectOn && !tip && summary && summary.ok ? reassureFor(week, age, today, tz) : null;
+  const reassure = expectOn && !tip && summary && summary.ok ? reassureFor(week, calAge, today, tz) : null;
   const tipNotice = tip ? (
     <Link prefetch={false} href={tip.topic === "sleep" ? "/baby/sleep" : tip.topic === "feeds" ? "/baby/feed" : `/baby/when-to-call/${tip.topic}`} className={`notice ${tip.level === "red" ? "notice-danger" : tip.topic === "sleep" ? "tint-sleep" : tip.topic === "feeds" ? "tint-feed" : tip.topic === "nappies" || tip.topic === "poo" ? "tint-diaper" : "notice-warn"} flex items-center gap-2 no-underline`}>
       <span className="flex-1 font-semibold">{tip.title}</span> <Icon name="forward" size={18} />

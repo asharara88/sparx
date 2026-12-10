@@ -8,6 +8,8 @@
  * never a diagnosis; sources are named on screen.
  */
 
+import { addDays } from "./time.ts";
+
 export interface LeapBand {
   fromWeek: number;
   toWeek: number;
@@ -52,7 +54,10 @@ export interface LeapWeek {
 
 /** Which week she is in and what that stretch brings. Null past the calendar. */
 export function leapWeek(ageDays: number): LeapWeek | null {
-  const week = Math.floor(Math.max(0, ageDays) / 7);
+  // Before the day the calendar counts from (a baby born early, before her due date) she is in
+  // none of its stretches yet.
+  if (ageDays < 0) return null;
+  const week = Math.floor(ageDays / 7);
   const i = BANDS.findIndex((b) => week >= b.fromWeek && week <= b.toWeek);
   if (i < 0) return null;
   const band = BANDS[i];
@@ -104,4 +109,45 @@ export function startsIn(weeks: number): string {
   if (months < 24) return `in about ${months} months`;
   const halves = Math.round(months / 6);
   return `in about ${halves % 2 ? `${(halves - 1) / 2} and a half` : halves / 2} years`;
+}
+
+/**
+ * What to Expect, step 4: a baby born early goes through these stretches by her due date, not
+ * her birth date, so the calendar counts from the due date. "Born at" on the child's card
+ * (profile.gestation) is free text: "34 weeks", "34+2", "34w 2d", "34 weeks 2 days". Born
+ * before 37 weeks, it gives the days between then and 40 weeks; anything else (term, empty,
+ * words it cannot read, a number outside 22 to 44) gives 0, and the calendar stays on the
+ * birth date as before.
+ */
+export const PRETERM_BEFORE_WEEKS = 37;
+export function daysEarly(gestation: unknown): number {
+  if (typeof gestation !== "string" && typeof gestation !== "number") return 0;
+  // The whole text must read as weeks and days: two digits of weeks, then, each optional and in
+  // this order, a unit, a "+", "," or "and", and a day 0 to 6 with or without its unit
+  // ("34w2d", "34+2", "34 weeks 2 days"). Anything left over ("34+7", "34.5 weeks", a range
+  // "36-37 weeks") is not read at all: the calendar stays on the birth date.
+  let rest = String(gestation).trim().toLowerCase();
+  const take = (re: RegExp) => {
+    const m = rest.match(re);
+    if (m) rest = rest.slice(m[0].length);
+    return m;
+  };
+  const w = take(/^(\d{2})(?!\d)/);
+  if (!w) return 0;
+  const unit = take(/^\s*(weeks?|wks|wk|w)(?![a-z])/);
+  const sep = take(/^\s*(\+|,|and)(?![a-z])/);
+  const day = unit || sep || /^\s/.test(rest) ? take(/^\s*([0-6])(?!\d)/) : null;
+  if (day) take(/^\s*(days?|d)(?![a-z])/);
+  if (rest.trim() !== "") return 0;
+  const weeks = Number(w[1]);
+  const extra = day ? Number(day[1]) : 0;
+  if (weeks < 22 || weeks > 44 || weeks >= PRETERM_BEFORE_WEEKS) return 0;
+  return 40 * 7 - (weeks * 7 + extra);
+}
+
+/** The day the weeks calendar counts from: the due date for a baby born early, else the birth date. */
+export function calendarFrom(birthDate: string | null, profile: Record<string, unknown> | null | undefined): string | null {
+  if (!birthDate) return null;
+  const early = daysEarly(profile?.gestation);
+  return early > 0 ? addDays(birthDate, early) : birthDate;
 }

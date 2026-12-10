@@ -93,3 +93,23 @@ test("step 2: how long it runs, the likely first, and the dates", () => {
   }
   assert.deepEqual(stretchDates("2026-01-01", sleep), { from: "2026-04-23", to: "2026-05-28" });
 });
+
+test("a baby born six weeks early gets each heads-up six weeks later (step 4)", async () => {
+  const { calendarFrom } = await import("./leaps.ts");
+  const { ageDays } = await import("./norms.ts");
+  const { addDays } = await import("./time.ts");
+  const born = "2026-01-01";
+  const at = (birth: string, day: string) => headsUpFor(ageDays(birth, day))?.band.fromWeek ?? null;
+  const term = calendarFrom(born, { gestation: "40 weeks" })!;
+  const early = calendarFrom(born, { gestation: "34 weeks" })!;
+  let heard = 0;
+  for (let d = 0; d < 700; d++) {
+    const day = addDays(born, d);
+    const t = at(term, day);
+    assert.equal(at(early, addDays(day, 42)), t, `day ${d}`);
+    if (t != null) heard += 1;
+  }
+  assert.ok(heard > 20, "the term baby hears of several stretches");
+  // Before the due date she is ahead of nothing.
+  assert.equal(at(early, addDays(born, 30)), null);
+});

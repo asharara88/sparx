@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { BANDS, leapWeek, startsIn, stretchHref, stretchNav } from "./leaps.ts";
+import { BANDS, leapWeek, startsIn, stretchHref, stretchNav, calendarFrom, daysEarly } from "./leaps.ts";
 
 test("the bands cover weeks 0 to 156 with no gaps or overlaps", () => {
   let expectFrom = 0;
@@ -62,4 +62,35 @@ test("a stretch's address, and how far off it is", () => {
   assert.deepEqual([128, 129, 130, 131].map(startsIn), ["in about 2 and a half years", "in about 2 and a half years", "in about 2 and a half years", "in about 2 and a half years"]);
   // Every pair the screen can show: a child in any week, any later stretch. None says a whole number of years it is not near.
   for (let week = 0; week <= 156; week++) for (const b of BANDS) if (b.fromWeek > week) assert.match(startsIn(b.fromWeek - week), /^(starts next week|starts in \d+ weeks|in about \d+ months|in about 2 years|in about 2 and a half years)$/, `${week} to ${b.fromWeek}`);
+});
+
+test("born early: the calendar counts from the due date (What to Expect, step 4)", () => {
+  // Six weeks early is 34 weeks: 42 days.
+  assert.equal(daysEarly("34 weeks"), 42);
+  assert.equal(daysEarly("34"), 42);
+  assert.equal(daysEarly(34), 42);
+  assert.equal(daysEarly("34+2"), 40);
+  assert.equal(daysEarly("34 + 2"), 40);
+  assert.equal(daysEarly("34w 2d"), 40);
+  assert.equal(daysEarly("34w2d"), 40, "compact, as a clinic writes it");
+  assert.equal(daysEarly("34W2D"), 40);
+  assert.equal(daysEarly("34wk 2d"), 40);
+  assert.equal(daysEarly("34 weeks 2 days"), 40);
+  assert.equal(daysEarly("34 weeks, 2 days"), 40);
+  assert.equal(daysEarly("36+6"), 22);
+  assert.equal(daysEarly("28 wks"), 84);
+  // Term, and what it cannot read, leave the calendar on the birth date.
+  // What cannot be read whole is not read at all (Codex on #217).
+  for (const g of ["34+7", "34.5 weeks", "36-37 weeks", "36–37 weeks", "34 weeks gestation", "34w9d"]) assert.equal(daysEarly(g), 0, g);
+  assert.equal(daysEarly("34 weeks"), 42);
+  assert.equal(daysEarly(" 34 W "), 42);
+  for (const g of ["37 weeks", "39+3", "40", "41 weeks", "Full term", "", "term", "3.2 kg", "340", "8", null, undefined, {}]) assert.equal(daysEarly(g), 0, String(g));
+  assert.equal(calendarFrom("2026-01-01", { gestation: "34 weeks" }), "2026-02-12");
+  assert.equal(calendarFrom("2026-01-01", { gestation: "39 weeks" }), "2026-01-01");
+  assert.equal(calendarFrom("2026-01-01", {}), "2026-01-01");
+  assert.equal(calendarFrom("2026-01-01", null), "2026-01-01");
+  assert.equal(calendarFrom(null, { gestation: "34" }), null);
+  // Before the due date she is in no stretch; on it, the first week.
+  assert.equal(leapWeek(-1), null);
+  assert.equal(leapWeek(0)?.band.fromWeek, 0);
 });

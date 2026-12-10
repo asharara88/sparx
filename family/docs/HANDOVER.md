@@ -275,6 +275,13 @@ Done and live:
   stays apart from usual. Home reads nothing new (its week); the card reads the last week once,
   only on her own sleep stretch. Same switch (`lib/stretch-reassure.ts`). Not yet: feeds (a
   growth spurt's cluster feeding), and a run that ended before this morning.
+- What to Expect, step 4 (10 December): a baby born early. "Born at" on the child's card
+  (`profile.gestation`, free text: "34 weeks", "34+2", "34w 2d") under 37 weeks moves the weeks
+  calendar to the due date (40 weeks): six weeks early, every heads-up, started and ended notice,
+  the reassurance's stretch and usual night, and Week by week's week ("Week 10 from her due
+  date") come six weeks later. Before the due date she is in no stretch. Term, empty or words
+  it cannot read keep the birth date. `lib/leaps.ts` `calendarFrom`; vaccines, the guide, the
+  day's plan and the helper still go by the birth date (the spec leaves the helper alone).
 - Photos, step 3 (9 December, `…7140`): who sees what. A parent sets, per person, on their page
   under "Photos": every photo, or the days they logged (their own photos and those of any home
   calendar day on which they logged or were named on an entry), and whether the app offers

@@ -369,9 +369,10 @@ export interface PhaseCardText {
  * differs; {name} sets the pace."; null past the last stretch (week 156), and the card is
  * not drawn.
  */
-export function phaseCard(birthDate: string, today: string, name: string): PhaseCardText | null {
+export function phaseCard(birthDate: string, today: string, name: string, calendarFrom: string = birthDate): PhaseCardText | null {
   const ageDays = daysOld(birthDate, today);
-  const w = leapWeek(ageDays);
+  // The Week by week link counts from the due date for a baby born early (lib/leaps.ts calendarFrom).
+  const w = leapWeek(daysOld(calendarFrom, today));
   if (isToddler(ageDays)) {
     if (!w) return null;
     return { heading: `What to expect at ${ageWords(birthDate, today)}`, now: [], quiet: null, coming: null, foot: `Every child differs; ${name} sets the pace.`, link: `${w.band.title} ›` };
