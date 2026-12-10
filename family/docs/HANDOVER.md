@@ -536,7 +536,11 @@ Open:
   signed-in person's edit that makes them longer than that (a trigger, so the system's own
   additions to an entry, such as the timer cap's line, never fail),
   and the app stops a note at 1000 (`NOTE_MAX` in `lib/offline.ts`: the inputs stop there;
-  dictation and the helper are cut before sending). Other tables' free text is not limited by it. What else holds: that home may use at most
+  dictation and the helper are cut before sending). Since migration 7160 (10 December) the other
+  free text is held too: calendar titles and notes, the notes board, the home's notes, routines,
+  memories, vaccine and medicine fields, bag labels, photo captions, text read from a photo
+  (50,000, cut on the phone first) and saved chats (512 KB), each far above anything on live.
+  What else holds: that home may use at most
   45 seconds of the night, fails alone and, once two days old with no finished backup,
   goes last (`lib/backup/budget.ts`). The cap cannot stop work in the middle of one large
   table (it is checked between tables), and a home that is last can be left every night
