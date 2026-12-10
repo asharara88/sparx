@@ -26,7 +26,10 @@ function loadTesseract(): Promise<TesseractGlobal> {
   return loading;
 }
 
-/** Text found on the photo, roughly in reading order. Empty string when none. */
+/** The most text kept from one photo: the database allows no more (migration 7160). */
+export const OCR_MAX = 50000;
+
+/** Text found on the photo, roughly in reading order, cut at OCR_MAX. Empty string when none. */
 export async function readText(file: File, onProgress?: (p: number) => void): Promise<string> {
   const t = await loadTesseract();
   const { data } = await t.recognize(file, "eng", {
@@ -34,7 +37,7 @@ export async function readText(file: File, onProgress?: (p: number) => void): Pr
       if (m.status === "recognizing text" && typeof m.progress === "number") onProgress?.(m.progress);
     },
   });
-  return (data.text ?? "").replace(/[ \t]+/g, " ").replace(/\n{2,}/g, "\n").trim();
+  return (data.text ?? "").replace(/[ \t]+/g, " ").replace(/\n{2,}/g, "\n").trim().slice(0, OCR_MAX);
 }
 
 /** Pull the usual fields off an appliance label. Best effort; the person confirms. */

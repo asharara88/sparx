@@ -1118,6 +1118,24 @@ end $f$;
 select pg_temp.assert(pg_temp.update_refused('aaaaaaaa-0000-4000-8000-000000007150', repeat('n', 1300)), 'but not make it longer');
 reset role;
 delete from public.care_entries where client_id = 'aaaaaaaa-0000-4000-8000-000000007150';
+-- Migration 7160: the other free text a person types has a length limit too.
+select pg_temp.assert((select count(*) from pg_constraint where contype = 'c' and convalidated and conname in (
+    'calendar_events_title_length', 'calendar_events_note_length', 'notes_body_length', 'household_notes_length', 'household_name_length',
+    'presence_note_length', 'care_custody_note_length', 'milk_bottles_note_length', 'vaccinations_note_length', 'vaccinations_place_length',
+    'vaccinations_batch_length', 'medicines_name_length', 'bag_items_label_length', 'attachments_caption_length', 'attachments_ocr_length',
+    'assistant_memories_body_length', 'members_routine_length', 'members_display_name_length', 'ask_chats_messages_size')) = 19,
+  'migration 7160: all 19 length checks are there and validated');
+select pg_temp.act_as(:mido);
+set role authenticated;
+select pg_temp.assert(pg_temp.sql_refused(format('select public.calendar_save(null, %L, ''guest'', now() + interval ''3 days'', null, false, ''household'', null, null, ''none'', null)', repeat('t', 201)))
+  and pg_temp.sql_refused(format('select public.calendar_save(null, ''Dinner'', ''guest'', now() + interval ''3 days'', null, false, ''household'', null, %L, ''none'', null)', repeat('n', 2001))),
+  'a calendar title past 200 characters or a note past 2000 is refused');
+select pg_temp.assert((public.ask_chat_save(null, 'Long', jsonb_build_array(jsonb_build_object('role', 'user', 'text', repeat('c', 530000))), null))->>'error' = 'bad_messages',
+  'a saved chat past 400 KB is refused by ask_chat_save itself, before the 512 KB check');
+select pg_temp.assert((public.ask_chat_save(null, 'Long but fine', jsonb_build_array(jsonb_build_object('role', 'user', 'text', repeat('c', 100000))), null))->>'ok' = 'true',
+  'a long chat of 100 KB is kept');
+reset role;
+delete from public.ask_chats where title = 'Long but fine';
 select pg_temp.assert(private.feed_every_min(current_date - 100) = 180 and private.feed_every_min(current_date - 250) = 240
   and private.feed_every_min(current_date - 500) = 300 and private.feed_every_min(null) = 180, 'the feed gap grows with age: 3 h, then 4 h, then 5 h');
 select pg_temp.assert(not has_function_privilege('anon', 'private.feed_every_min(date)', 'execute'), 'anon cannot call the feed gap');
@@ -6317,5 +6335,5 @@ reset role;
 rollback;
 select set_config('request.jwt.claims', '', false);
 
-\echo 'All Step 1 to 6 database checks passed (view-as, adoptions, finishing, perf, chat, vaccines, end_if, milk, parity, smart care, coach, skills, week, helper skills, entry checks, memory, sprouty, timers, preview guards, signed out, end once, many homes, definer scope, home ops, homes per account, home on screen, invite links, helper cards, diaper, family words, milk past its time, after the first birthday, the child''s facts, the answer follows the member, the family''s day, the meal plan, before others join, more children, photo privacy, start codes and the password step, the vaccine card, photo capture, past photos, who sees the photos, the note limit).'
+\echo 'All Step 1 to 6 database checks passed (view-as, adoptions, finishing, perf, chat, vaccines, end_if, milk, parity, smart care, coach, skills, week, helper skills, entry checks, memory, sprouty, timers, preview guards, signed out, end once, many homes, definer scope, home ops, homes per account, home on screen, invite links, helper cards, diaper, family words, milk past its time, after the first birthday, the child''s facts, the answer follows the member, the family''s day, the meal plan, before others join, more children, photo privacy, start codes and the password step, the vaccine card, photo capture, past photos, who sees the photos, the note limit, the text limits).'
 select count(*) as audit_rows, sum(case when allowed then 0 else 1 end) as denied from public.audit_log;
