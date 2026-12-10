@@ -214,7 +214,9 @@ export function watchSheet(w: Watch, opts: { canAdd: boolean; canMark: boolean; 
   // W7: two parts new at the meal, or this new food overlaps another watch of a new food.
   const twoFoods = w.twoNew || (w.holdsNew && opts.others.some((o) => o.id !== w.id && o.holdsNew && Date.parse(o.t0) < Date.parse(w.wEnd) && Date.parse(o.wEnd) > Date.parse(w.t0)));
   let foot: WatchView["foot"] = { kind: "none" };
-  if (ready) foot = { kind: "ready", words: `${capFirst(foods)}: watched 3 days, nothing logged`, note: WATCH_NOT_TEST, mark: opts.canMark && !cardNames(w, opts.cardWords) };
+  // Rule 36: a food the health card's Allergies line names never ends "watched 3 days".
+  if (ready && cardNames(w, opts.cardWords)) foot = { kind: "words", words: "Checks done." };
+  else if (ready) foot = { kind: "ready", words: `${capFirst(foods)}: watched 3 days, nothing logged`, note: WATCH_NOT_TEST, mark: opts.canMark };
   else if (opts.canAdd && w.open && w.state === "running") {
     if (openCheck(w, now)) foot = { kind: "tick" };
     else {
@@ -231,6 +233,10 @@ export function watchSheet(w: Watch, opts: { canAdd: boolean; canMark: boolean; 
   const t0 = Date.parse(w.t0);
   const wEnd = Date.parse(w.wEnd);
   const signsIn = Object.values(opts.stored.active).flatMap((a) => a.signs).filter((x) => Date.parse(x.at) >= t0 && Date.parse(x.at) < wEnd);
+  // The stricter line is read against every watch the sign fell in, not only this one: a rash 1 hour
+  // after egg, saved while zucchini from yesterday is watched too, is a sign of egg's first 2 hours.
+  const seenAt = w.seen ? Date.parse(w.seen.at) : null;
+  const strict = seenAt !== null && opts.others.some((o) => (o.id === w.id || (seenAt >= Date.parse(o.t0) && seenAt < Date.parse(o.wEnd))) && strictAfterSign(o, opts.stored));
   return {
     id: w.id,
     tz,
@@ -239,6 +245,7 @@ export function watchSheet(w: Watch, opts: { canAdd: boolean; canMark: boolean; 
     keys: w.foods,
     t0,
     wEnd,
+    t0s: [...new Set([t0, ...liveWith(w, opts.others).map((o) => Date.parse(o.t0))])],
     title: `Watching ${foods}`,
     dayLine: w.day ? `Day ${w.day} of 3` : "Day 3 is over",
     foodsLine: liveWith(w, opts.others).length > 1 ? `while watching ${foodsWords(liveWith(w, opts.others).flatMap((o) => o.foods))}` : `after ${foods}`,
@@ -252,7 +259,7 @@ export function watchSheet(w: Watch, opts: { canAdd: boolean; canMark: boolean; 
     reader: GUIDE_READER,
     foot,
     after: { stop: WATCH_STOP, strict: WATCH_STRICT, again: WATCH_AGAIN, anything: "Anything else?", againShort: WATCH_SIGNS.later[0].short, firstShorts: [...FIRST_SHORTS] },
-    seen: w.seen ? { line: seenLine(w, opts.others, opts.today, tz), strict: strictAfterSign(w, opts.stored), again: signsIn.some((x) => x.short === WATCH_SIGNS.later[0].short) } : null,
+    seen: w.seen ? { line: seenLine(w, opts.others, opts.today, tz), strict: strict || strictAfterSign(w, opts.stored), again: signsIn.some((x) => x.short === WATCH_SIGNS.later[0].short) } : null,
     undo: mine && now - Date.parse(mine.saved) < UNDO_SECONDS * 1000 ? { saved: Date.parse(mine.saved) } : null,
     may: { add: opts.canAdd, mark: opts.canMark && !cardNames(w, opts.cardWords) },
   };

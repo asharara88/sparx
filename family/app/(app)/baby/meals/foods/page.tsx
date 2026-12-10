@@ -55,7 +55,7 @@ export default async function FoodsPage() {
   const often = (n: number) => (n === 1 ? "once" : n === 2 ? "twice" : `${n} times`);
   const foods: FoodsRow[] = (log?.foods ?? []).map((f) => ({
     key: f.key, name: f.food, times: f.times, last: day(f.lastAt),
-    pill: f.lastRefused ? "refused" : f.lastAmount?.toLowerCase() === "a taste" ? "a taste" : gate.watch && !!log && isWatched(f.food, stored, log, cardWords) ? "watched 3 days" : null,
+    pill: f.lastRefused ? "refused" : f.lastAmount?.toLowerCase() === "a taste" ? "a taste" : gate.watch && !!log && isWatched(f.food, stored, log, cardWords, tz) ? "watched 3 days" : null,
     refused: f.refused, tummy: f.tummy.map((t) => `tummy: ${t.word.toLowerCase()} ${often(t.times)}`),
   }));
 

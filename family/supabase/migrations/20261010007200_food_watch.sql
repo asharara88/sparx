@@ -205,9 +205,11 @@ begin
   elsif p_what = 'sign' then
     v_at := coalesce(p_at, v_now);
     v_detail := jsonb_build_object('food_watch', p_what, 'reaction', p_value, 'at', v_at);
-    -- A phone's clock a little ahead is let off and read as now.
-    if v_at > v_now + interval '1 minute' then return v_bad; end if;
+    -- A phone's clock ahead is read as now (the app sends no time for a live tap; a sign kept on the
+    -- phone carries the moment it was tapped, by the phone's clock). A clock a few minutes behind,
+    -- for a sign tapped soon after the meal, is read as the meal's own time.
     if v_at > v_now then v_at := v_now; end if;
+    if v_at < v_t0 and v_at >= v_t0 - interval '10 minutes' then v_at := v_t0; end if;
     if v_at < v_t0 then
       perform private.audit_write(v_module, 'add', false, 'care_entries', p_meal_id::text, v_detail);
       return jsonb_build_object('ok', false, 'error', 'too_early', 'message', 'That is before the meal.');

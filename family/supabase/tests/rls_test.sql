@@ -3854,6 +3854,21 @@ select pg_temp.assert((select payload->>'reaction' = 'None' and note = repeat('a
   and (select char_length(note) <= 1000 and note ~ 'by Dana: loose stool\.$' from public.care_entries where id = :'fw_m900'),
   'Undo takes the reaction back and leaves the note; a 900-character note gains the line and stays within 1000');
 
+-- 8b. A phone's clock set wrong: a sign kept on the phone carries its moment by that clock.
+-- Ahead (10 minutes): read as now, never refused. Behind, soon after the meal: read as the meal's time.
+select pg_temp.act_as(:dana);
+set role authenticated;
+select pg_temp.fw_meal(:lana, now() - interval '2 minutes', '{"food": "Melon", "reaction": "None"}') as fw_mclk \gset
+select pg_temp.fw_meal(:lana, now() - interval '3 minutes', '{"food": "Mango", "reaction": "None"}') as fw_mclk2 \gset
+select pg_temp.assert((pg_temp.fw(:lana, :'fw_mclk', 'sign', 'Rash', 'rash', null, now() + interval '10 minutes'))->>'ok' = 'true', 'a sign stamped 10 minutes ahead is saved');
+select pg_temp.assert((pg_temp.fw(:lana, :'fw_mclk2', 'sign', 'Rash', 'rash', null, now() - interval '8 minutes'))->>'ok' = 'true', 'a sign stamped 5 minutes before its meal is saved');
+select pg_temp.assert((pg_temp.fw(:lana, :'fw_mclk2', 'sign', 'Vomiting', 'being sick', null, now() - interval '30 minutes'))->>'error' = 'too_early', 'one stamped 27 minutes before its meal is refused: before the meal');
+reset role;
+select pg_temp.assert((select abs(extract(epoch from (payload->'reaction_seen'->>'at')::timestamptz - now())) < 60 from public.care_entries where id = :'fw_mclk')
+  and (select (payload->'reaction_seen'->>'at')::timestamptz = occurred_at from public.care_entries where id = :'fw_mclk2')
+  and (select (payload->'reaction_seen'->>'signs')::int = 1 from public.care_entries where id = :'fw_mclk2'),
+  'the one ahead is timed now, the one behind at the meal, and the refused one changed nothing');
+
 -- 9. A home carer with no child log: refused, nothing changed.
 create temp table fw_before9 as select settings from public.care_subjects where id = :lana;
 select pg_temp.act_as(:lilly);
@@ -4029,7 +4044,8 @@ select pg_temp.act_as(:dana);
 set role authenticated;
 select pg_temp.assert((pg_temp.fw(:lana, :'fw_p3', 'unsign'))->>'ok' = 'true', 'Undo of a sign seen earlier but saved just now');
 select pg_temp.assert((pg_temp.fw(:lana, :'fw_p3', 'sign', 'Rash', 'rash', null, now() - interval '5 hours'))->>'error' = 'too_early', 'seen before the meal: too early');
-select pg_temp.assert((pg_temp.fw(:lana, :'fw_p3', 'sign', 'Rash', 'rash', null, now() + interval '10 minutes'))->>'error' = 'bad_input', '10 minutes ahead of now: bad input');
+select pg_temp.assert((pg_temp.fw(:lana, :'fw_p3', 'sign', 'Rash', 'rash', null, now() + interval '10 minutes'))->>'ok' = 'true', '10 minutes ahead of now (a phone''s clock set wrong): saved, never refused');
+select pg_temp.assert((pg_temp.fw(:lana, :'fw_p3', 'unsign'))->>'ok' = 'true', 'and undone');
 select pg_temp.assert((pg_temp.fw(:lana, :'fw_p3', 'sign', 'Rash', 'rash', null, now() + interval '30 seconds'))->>'ok' = 'true', '30 seconds ahead (a phone''s clock): saved');
 select pg_temp.assert((pg_temp.fw(:lana, :'fw_p3', 'unsign'))->>'ok' = 'true', 'and undone');
 -- After the end of day 3 and before the window's end (18:00 on day 4): only while the home's clock is before 18:00.

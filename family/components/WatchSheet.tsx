@@ -6,7 +6,7 @@ import { supabaseBrowser } from "@/lib/supabase/client";
 import { Sheet } from "./Sheet";
 import { Icon } from "./Icon";
 import type { SignRow, WatchView } from "@/lib/food/watch";
-import { dropPending, keepPending, pendingSigns, type PendingSign } from "@/lib/food/watch-pending";
+import { dropPending, keepPending, pendingKey, pendingSigns, sendOnce, type PendingSign, type SendResult } from "@/lib/food/watch-pending";
 
 /**
  * The new-food watch's sheet (DESIGN.md, Feeding; docs/HEALTH_CLAIMS.md P30 to P34): every line
@@ -16,30 +16,34 @@ import { dropPending, keepPending, pendingSigns, type PendingSign } from "@/lib/
  * A tick ("Nothing seen") closes the sheet at once and the call runs behind it; a refusal opens
  * it again with the reason. A sign waits for the server (the one exception to "never wait" the
  * watch makes, DESIGN rule 9): it is kept on the phone first (lib/food/watch-pending.ts), the
- * button reads "Saving…", and the after-sign state is drawn only on `ok`.
+ * button reads "Saving…", and the after-sign state is drawn only on `ok`. A live tap sends no
+ * time (the database's clock is the sign's moment, whatever the phone's clock says); a sign sent
+ * later from the phone carries the moment it was tapped. `onSigned` keeps the sheet on screen
+ * after a sign (WatchRow puts the watch in the address before the refresh).
  */
 
 type Result = { ok?: boolean; error?: string; message?: string; noted?: boolean } | null;
 
 const time = (iso: string, tz: string) => new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit", timeZone: tz }).format(new Date(iso));
 
-/** Send a sign kept on the phone, with the moment it was first tapped. `ok`: saved; `refused`: the database said no (drop it once read); `offline`: try again later. */
-export async function sendPending(p: PendingSign): Promise<"ok" | "refused" | "offline"> {
+async function sendNow(p: PendingSign): Promise<SendResult> {
   try {
     const { data, error } = await supabaseBrowser().rpc("subject_food_watch_mark", { p_subject_id: p.subjectId, p_meal_id: p.mealId, p_what: "sign", p_value: p.value, p_note: p.short, p_at: p.at });
     if (error) return "offline";
-    const r = data as Result;
-    if (r?.ok) {
-      dropPending(p.mealId);
-      return "ok";
-    }
-    return "refused";
+    return (data as Result)?.ok ? "ok" : "refused";
   } catch {
     return "offline";
   }
 }
 
-export function WatchSheet({ view, onClose, notice }: { view: WatchView; onClose: (ticked?: boolean) => void; /** A refusal to show at the top when the sheet opens again after a tick. */ notice?: string | null }) {
+/**
+ * Send a sign kept on the phone, with the moment it was first tapped, once however many screens
+ * ask (lib/food/watch-pending.ts `sendOnce`). `ok`: saved and dropped; `refused`: the database
+ * said no (kept until the person closes the notice); `offline`: try again later.
+ */
+export const sendPending = (p: PendingSign) => sendOnce(p, sendNow);
+
+export function WatchSheet({ view, onClose, notice, onSigned }: { view: WatchView; onClose: (ticked?: boolean) => void; /** A refusal to show at the top when the sheet opens again after a tick. */ notice?: string | null; /** After a sign is saved: bring the server's after-sign state without losing the sheet. */ onSigned?: () => void }) {
   const router = useRouter();
   const [picked, setPicked] = useState<SignRow | null>(null);
   const [saving, setSaving] = useState(false);
@@ -58,7 +62,8 @@ export function WatchSheet({ view, onClose, notice }: { view: WatchView; onClose
     void (async () => {
       for (const p of kept) {
         const r = await sendPending(p);
-        setPending((all) => (r === "ok" ? all.filter((x) => x.p.mealId !== p.mealId) : all.map((x) => (x.p.mealId === p.mealId && r === "refused" ? { ...x, state: "lost" } : x))));
+        const k = pendingKey(p);
+        setPending((all) => (r === "ok" ? all.filter((x) => pendingKey(x.p) !== k) : all.map((x) => (pendingKey(x.p) === k && r === "refused" ? { ...x, state: "lost" } : x))));
         if (r === "ok") router.refresh();
       }
     })();
@@ -85,24 +90,29 @@ export function WatchSheet({ view, onClose, notice }: { view: WatchView; onClose
   const tick = () => onClose(true);
 
   const sign = async (row: SignRow) => {
+    // The phone's moment is kept for a send later; the live call sends none, so a phone clock
+    // set wrong cannot have the sign refused (the database's clock is the moment).
     const at = new Date().toISOString();
     const p: PendingSign = { mealId: view.signMealId, subjectId: view.subjectId, value: row.value, short: row.short, row: row.id, at };
     keepPending(p);
     setSaving(true);
     setErr(null);
-    const r = await call({ p_meal_id: view.signMealId, p_what: "sign", p_value: row.value, p_note: row.short, p_at: at });
+    const r = await call({ p_meal_id: view.signMealId, p_what: "sign", p_value: row.value, p_note: row.short, p_at: null });
     setSaving(false);
     if (r !== "offline" && r?.ok) {
-      dropPending(view.signMealId);
+      dropPending(p);
       setPicked(null);
       setSigned({ short: row.short, value: row.value, at });
       setUndoUntil(Date.now() + 30_000);
-      router.refresh();
+      // Signs kept from before, now that the phone is online: each once, with its own moment.
+      for (const k of pendingSigns(view.subjectId)) void sendPending(k);
+      if (onSigned) onSigned();
+      else router.refresh();
       return;
     }
     if (r !== "offline" && r?.message) {
       // Refused for good: the phone's copy would only be refused again.
-      dropPending(view.signMealId);
+      dropPending(p);
       setErr(r.message);
     } else setErr("Not saved yet. It is kept on this phone and sent when you are online.");
   };
@@ -169,8 +179,8 @@ export function WatchSheet({ view, onClose, notice }: { view: WatchView; onClose
     </>
   );
 
-  // The stricter line: a first-2-hours sign within 2 hours of the meal, or the server says two signs came together.
-  const strict = view.seen?.strict || (!!signed && view.after.firstShorts.includes(signed.short) && Date.parse(signed.at) <= view.t0 + 2 * 3_600_000);
+  // The stricter line: a first-2-hours sign within 2 hours of the first meal of any watch live with this one, or the server says two signs came together.
+  const strict = view.seen?.strict || (!!signed && view.after.firstShorts.includes(signed.short) && view.t0s.some((t) => Date.parse(signed.at) >= t && Date.parse(signed.at) <= t + 2 * 3_600_000));
   const again = view.seen?.again || signed?.short === view.after.againShort;
   // Until the refresh brings the server's line: the sign's reaction, with the watch's words ("Rash after banana, today").
   const word = signed ? (signed.value === "Other" ? "A reaction" : signed.value) : "";
@@ -180,18 +190,19 @@ export function WatchSheet({ view, onClose, notice }: { view: WatchView; onClose
     <Sheet title={view.title} onClose={() => onClose()}>
       <div className="flex min-h-0 flex-col gap-3 overflow-y-auto">
         <p className="muted text-sm">{view.dayLine}</p>
+        {/* The ambulance line first, above every notice (DESIGN.md, Feeding). */}
+        {ambulance}
         {err && <p className="notice notice-warn text-sm" role="alert">{err}</p>}
         {pending.map(({ p, state }) => (
-          <p key={p.mealId} className="notice notice-warn text-sm" role="status">
+          <p key={pendingKey(p)} className="notice notice-warn text-sm" role="status">
             {state === "sending" ? `Not sent yet: ${p.short}, seen ${time(p.at, view.tz)}. Sending…` : `A sign seen ${time(p.at, view.tz)} was not saved. Add it on the meal: open it in the day's list, Edit.`}
             {state === "lost" && (
-              <button type="button" className="btn mt-2" onClick={() => { dropPending(p.mealId); setPending((all) => all.filter((x) => x.p.mealId !== p.mealId)); }}>
+              <button type="button" className="btn mt-2" onClick={() => { dropPending(p); setPending((all) => all.filter((x) => pendingKey(x.p) !== pendingKey(p))); }}>
                 Close
               </button>
             )}
           </p>
         ))}
-        {ambulance}
         {seen ? (
           <>
             {strict && <p className="font-semibold">{view.after.strict}</p>}

@@ -67,3 +67,10 @@ export function foodDay(meals: MealRow[], dayStartMs: number, dayEndMs: number, 
 export function eatsNow(stage: { solids: boolean } | null, summary: { types: { key: string }[]; last: Record<string, unknown> }): boolean {
   return summary.types.some((t) => t.key === "meal") && (!!stage?.solids || !!summary.last["lana.meal"]);
 }
+
+/** The card's reaction is the one seen at `seenAt` (Home's watch line says it): the same moment, whatever way the time is written. */
+export function sameReaction(r: { at: string } | null, seenAt: string | null | undefined): boolean {
+  if (!r || !seenAt) return false;
+  const a = Date.parse(r.at);
+  return Number.isFinite(a) && a === Date.parse(seenAt);
+}

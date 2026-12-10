@@ -17,7 +17,7 @@
  *
  * Pure: imports lib/food/log.ts and lib/time.ts only, so the phone may load it.
  */
-import { addDays, dayRange, ymdInZone } from "../time.ts";
+import { addDays, dayRange, fromLocalInput, ymdInZone } from "../time.ts";
 import { foodKey, likeWord, reactionAfter, reactionLine, reactionWord, type FoodLog, type MealFact } from "./log.ts";
 
 export const WATCH_DAYS = 3;
@@ -100,6 +100,8 @@ export type WatchView = {
   /** The first meal's time (ms) and the window's end (ms), for the phone's checks. */
   t0: number;
   wEnd: number;
+  /** The first meal's time (ms) of every watch live with this one, itself included: a sign of the first 2 hours after any of them gets the stricter line. */
+  t0s: number[];
   title: string;
   dayLine: string;
   /** The words used in a sign's line ("Rash after banana"). */
@@ -194,7 +196,8 @@ const cap = (s: string) => (s ? s[0].toUpperCase() + s.slice(1) : s);
 
 // ---- time -------------------------------------------------------------------------------------
 
-const atHour = (ymd: string, hour: number, tz: string) => Date.parse(dayRange(ymd, tz).from) + hour * H;
+/** The wall clock's `hour`:00 on that home day, as the database reads it (`(d + time '18:00') at time zone`): on a clock-change day not midnight + 18 hours. */
+const atHour = (ymd: string, hour: number, tz: string) => Date.parse(fromLocalInput(`${ymd}T${String(hour).padStart(2, "0")}:00`, tz));
 
 /** The checks of a meal at `t0` (rule 11): 2 hours after, 18:00 that day for a meal by 14:00, 18:00 on days 2 and 3. */
 export function checksOf(t0: string, tz: string): { id: CheckId; opensAt: string }[] {
@@ -259,8 +262,24 @@ function reactionMeets(log: FoodLog, part: string): boolean {
 }
 const cardMeets = (part: string, card: string[]) => part.split(" ").some((w) => card.some((c) => likeWord(w, c)));
 
-/** A part is watched: its key is stored, no reaction on record meets it. */
-const partWatched = (part: string, stored: StoredWatch, log: FoodLog) => hasPart(stored.watched, part) && !reactionMeets(log, part);
+/**
+ * A sign (a reaction with `reaction_seen`) seen inside the window of a meal that held this part,
+ * whatever meal it was saved on (rule 20 saves it on the newest live watch's meal): it counts
+ * against the part as rule 19 says, also after the part was marked watched.
+ */
+function signInWindow(log: FoodLog, part: string, tz: string): boolean {
+  const facts = log.facts ?? [];
+  const signs = facts.filter((m) => m.signed && m.reaction);
+  if (signs.length === 0) return false;
+  return facts.some((m) => {
+    if (m.refused || !hasPart(foodParts(m.food), part)) return false;
+    const end = windowOf(m.t, tz).wEnd;
+    return signs.some((s) => s.rt >= m.t && s.rt < end);
+  });
+}
+
+/** A part is watched: its key is stored, no reaction on record meets it, and no sign was seen inside a watch of it. */
+const partWatched = (part: string, stored: StoredWatch, log: FoodLog, tz: string) => hasPart(stored.watched, part) && !reactionMeets(log, part) && !signInWindow(log, part, tz);
 
 type Built = { meal: MealFact; parts: string[]; holdsNew: boolean; twoNew: boolean; t0: number; d1: string; end3: number; wEnd: number; end7: number };
 
@@ -305,7 +324,7 @@ export function watchesOf(log: FoodLog, stored: StoredWatch, subjectId: string, 
         } else if (lastSeen) {
           need.push(p);
           again = true;
-        } else if (!partWatched(p, stored, log) && parts.length >= 2) need.push(p);
+        } else if (!partWatched(p, stored, log, tz) && parts.length >= 2) need.push(p);
       }
       if (need.length > 0) {
         const w = windowOf(m.t, tz);
@@ -328,7 +347,7 @@ export function watchesOf(log: FoodLog, stored: StoredWatch, subjectId: string, 
     });
     const inWindow = reactions.filter((r) => r.rt >= b.t0 && r.rt < b.wEnd && r.rt <= now).sort((x, y) => y.rt - x.rt);
     const seen = inWindow.length > 0 ? { reaction: inWindow[0].reaction, food: inWindow[0].food, at: new Date(inWindow[0].rt).toISOString() } : null;
-    const allWatched = b.parts.every((p) => partWatched(p, stored, log));
+    const allWatched = b.parts.every((p) => partWatched(p, stored, log, tz));
     const allCovered = checks.every((c) => c.covered);
     const noneMet = !b.parts.some((p) => reactionMeets(log, p));
     let state: Watch["state"];
@@ -437,12 +456,16 @@ export function openCheck(w: Watch, now: number): Watch["checks"][number] | null
   return w.checks.filter((c) => Date.parse(c.opensAt) <= now && !c.covered && !c.missed && now < Date.parse(c.opensAt) + TICK_COVERS_HOURS * H).sort((a, b) => Date.parse(a.opensAt) - Date.parse(b.opensAt))[0] ?? null;
 }
 
+/** A running watch still has something to say: day 3 is not over, or a check is open (after day 3, only d3's can be). */
+const stillRunning = (w: Watch, now: number) => w.state === "running" && w.open && (now < Date.parse(w.end3) || !!openCheck(w, now));
+
 /**
  * One watch for a line (Home's `w-watch`, Meals' row): the running watch whose open check opened
- * first, else the newest running one; on Meals, else the oldest ready one.
+ * first, else the newest running one; on Meals, else the oldest ready one. After day 3 a running
+ * watch counts only while its last check is open: with every check done or missed it says nothing.
  */
 export function pickWatch(watches: Watch[], place: "home" | "meals", now: number): Watch | null {
-  const running = watches.filter((w) => w.state === "running" && w.open);
+  const running = watches.filter((w) => stillRunning(w, now));
   const due = running.map((w) => ({ w, c: openCheck(w, now) })).filter((x) => x.c).sort((a, b) => Date.parse(a.c!.opensAt) - Date.parse(b.c!.opensAt));
   if (due.length > 0) return due[0].w;
   if (running.length > 0) return [...running].sort((a, b) => Date.parse(b.t0) - Date.parse(a.t0))[0];
@@ -450,15 +473,15 @@ export function pickWatch(watches: Watch[], place: "home" | "meals", now: number
   return null;
 }
 
-/** The oldest ready watch (Home's `w-ready`). */
-export function readyWatch(watches: Watch[]): Watch | null {
-  return watches.filter((w) => w.state === "ready").sort((a, b) => Date.parse(a.t0) - Date.parse(b.t0))[0] ?? null;
+/** The oldest ready watch (Home's `w-ready`), never one of a food the health card's Allergies line names (rule 36). */
+export function readyWatch(watches: Watch[], cardWords: string[] = []): Watch | null {
+  return watches.filter((w) => w.state === "ready" && !cardNames(w, cardWords)).sort((a, b) => Date.parse(a.t0) - Date.parse(b.t0))[0] ?? null;
 }
 
-/** The newest seen watch whose reaction was seen today or yesterday (Home's `w-seen`). */
+/** The newest seen watch whose reaction was seen today or yesterday (Home's `w-seen`); for one sign in two watches, the newer food's (the one it was saved on, rule 20). */
 export function seenWatch(watches: Watch[], today: string, tz: string): Watch | null {
   const from = addDays(today, -(SEEN_SHOWS_DAYS - 1));
-  return watches.filter((w) => w.state === "seen" && w.seen && ymdInZone(new Date(w.seen.at), tz) >= from).sort((a, b) => Date.parse(b.seen!.at) - Date.parse(a.seen!.at))[0] ?? null;
+  return watches.filter((w) => w.state === "seen" && w.seen && ymdInZone(new Date(w.seen.at), tz) >= from).sort((a, b) => Date.parse(b.seen!.at) - Date.parse(a.seen!.at) || Date.parse(b.t0) - Date.parse(a.t0))[0] ?? null;
 }
 
 /**
@@ -482,10 +505,10 @@ export function nextNewFood(watches: Watch[], today: string, tz = "UTC"): { day:
   return { day, afterReaction };
 }
 
-/** Rule 33: every part of the food is watched, no reaction on record meets it, and the card's line does not name it. */
-export function isWatched(food: string, stored: StoredWatch, log: FoodLog, cardWords: string[]): boolean {
+/** Rule 33: every part of the food is watched, no reaction on record meets it, no sign was seen inside a watch of it, and the card's line does not name it. */
+export function isWatched(food: string, stored: StoredWatch, log: FoodLog, cardWords: string[], tz = "UTC"): boolean {
   const parts = foodParts(food);
-  return parts.length > 0 && parts.every((p) => partWatched(p, stored, log) && !cardMeets(p, cardWords));
+  return parts.length > 0 && parts.every((p) => partWatched(p, stored, log, tz) && !cardMeets(p, cardWords));
 }
 
 /** Home's line: "Zucchini · check due" while a check is open, else "Zucchini · watching". */
@@ -493,13 +516,17 @@ export function homeLine(w: Watch, now: number): string {
   return `${cap(foodsWords(w.foods))} · ${openCheck(w, now) ? "check due" : "watching"}`;
 }
 
-/** Meals' row: "Watching zucchini · day 1 of 3"; after day 3 with d3 open "Zucchini: one check left"; ready "Zucchini: watched 3 days, nothing logged"; null otherwise. */
-export function mealsLine(w: Watch, now: number): string | null {
+/**
+ * Meals' row: "Watching zucchini · day 1 of 3"; after day 3 with d3 open "Zucchini: one check
+ * left"; ready "Zucchini: watched 3 days, nothing logged", or "Zucchini: checks done" for a food the
+ * health card's Allergies line names (rule 36); null otherwise.
+ */
+export function mealsLine(w: Watch, now: number, cardWords: string[] = []): string | null {
   const foods = foodsWords(w.foods);
-  if (w.state === "ready") return `${cap(foods)}: watched 3 days, nothing logged`;
+  if (w.state === "ready") return cardNames(w, cardWords) ? `${cap(foods)}: checks done` : `${cap(foods)}: watched 3 days, nothing logged`;
   if (w.state !== "running") return null;
   if (now < Date.parse(w.end3) && w.day) return `Watching ${foods} · day ${w.day} of 3`;
-  return `${cap(foods)}: one check left`;
+  return openCheck(w, now) ? `${cap(foods)}: one check left` : null;
 }
 
 /** The reaction's line for a seen watch: "Rash after zucchini", or with others live at the time "Rash, while watching egg and zucchini". */

@@ -53,7 +53,8 @@ import { FITS_SHORT, nightsShort, reassureFor } from "@/lib/stretch-reassure";
 import { calendarFrom } from "@/lib/leaps";
 import { readMealLog, watchFor, watchGate, watchMayLive } from "@/lib/server/meals";
 import { ideasLevel } from "@/lib/food/guide";
-import { homeLine, mealsLine, openCheck, pickWatch, readyWatch, seenLine, seenWatch, type Watch } from "@/lib/food/watch";
+import { cardWordsOf, homeLine, mealsLine, openCheck, pickWatch, readyWatch, seenLine, seenWatch, type Watch } from "@/lib/food/watch";
+import { WatchPending } from "@/components/WatchPending";
 
 export const dynamic = "force-dynamic";
 
@@ -124,6 +125,8 @@ export default async function HomePage() {
   let weekRows: EntryRow[] | null = null;
   // The new-food watch (lib/food/watch.ts): read from her meal log only when a watch could be live.
   let watches: Watch[] = [];
+  // The watch's switch is on for someone who logs for her: signs kept on this phone are sent from Home too (components/WatchPending.tsx).
+  let watchOn = false;
   if (summary && summary.ok) {
     const since = new Date(new Date(today + "T12:00:00Z").getTime() - 24 * 3600 * 1000).toISOString();
     const until = new Date(Date.now() + 3600 * 1000).toISOString();
@@ -136,7 +139,8 @@ export default async function HomePage() {
       // no row limit: "since yesterday noon" is a slice of it). In the call it saves, her meal log,
       // only when a new-food watch could be live for someone who logs for her (lib/food/watch.ts).
       const mealType = summary.types.find((t) => t.key === "meal");
-      const watchLive = can(me, "lana", "add") && watchGate(summary, ideasLevel(process.env.MEAL_IDEAS), !!mealType, now.getTime(), tz) && watchMayLive(summary, now.getTime());
+      watchOn = can(me, "lana", "add") && watchGate(summary, ideasLevel(process.env.MEAL_IDEAS), !!mealType, now.getTime(), tz);
+      const watchLive = watchOn && watchMayLive(summary, now.getTime());
       const [{ data: weekData }, log] = await Promise.all([
         supabase.rpc("care_entries_list", { p_subject_id: summary.subject.id, p_from: new Date(Date.now() - 7 * 86_400_000).toISOString(), p_to: until }),
         watchLive ? readMealLog({ supabase, summary, mealType, today, tz, now: now.getTime() }) : Promise.resolve(null),
@@ -361,7 +365,8 @@ export default async function HomePage() {
   // The new-food watch's three lines (lib/food/watch.ts; DESIGN.md, Home): one watch each, the words made here.
   const wSeen = seenWatch(watches, today, tz);
   const wRun = pickWatch(watches, "home", now.getTime());
-  const wReady = parent ? readyWatch(watches) : null;
+  // Only while this parent may mark it (`parent` is never a preview), and never for a food the health card's Allergies line names (rule 36).
+  const wReady = parent && summary && summary.ok ? readyWatch(watches, cardWordsOf(summary.subject.profile?.allergies)) : null;
   const wHref = (w: Watch) => `/baby/meals?watch=${w.id}&from=home`;
   const wDue = !!wRun && !!openCheck(wRun, now.getTime());
   const known = [!!wSeen, !!wRun, !!wReady, vaccine?.overdue, !!tip, mamaAway && !!milkOk && plan.milkNotices, feedIsDue, checks > 0, !!offer, vaccine && !vaccine.overdue, fridgeLow, sitter, !!keep, !!morning, !!ask, effortMonths != null, !!otherLine, !!stretch, !!ended, !!began, !!reassure].filter(Boolean).length - (gapSaid ? 1 : 0);
@@ -551,7 +556,8 @@ export default async function HomePage() {
     <section id="today" aria-label="Today in detail" className="flex scroll-mt-4 flex-col gap-4">
       <SleepDay entries={week} day={today} timezone={tz} nowIso={now.toISOString()} night={nightWindow(summary.subject.settings)} usualNaps={plan.usualNaps ?? stage?.naps ?? null} sums="short" since={false} homeCard={sleepCard.kind} href="/baby/sleep" />
       <FeedDay summary={summary} entries={week} dayStartMs={dayStart} dayEndMs={dayEnd} timezone={tz} nowIso={now.toISOString()} today={today} href="/baby/feed" plan={plan} usual={false} home />
-      {showFood && stage && <FoodDay meals={meals} dayStartMs={dayStart} dayEndMs={dayEnd} stage={stage} timezone={tz} short noReaction={!!wSeen} now={now.getTime()} />}
+      {showFood && stage && <FoodDay meals={meals} dayStartMs={dayStart} dayEndMs={dayEnd} stage={stage} timezone={tz} short noReaction={wSeen?.seen?.at ?? null} now={now.getTime()} />}
+      {watchOn && <WatchPending subjectId={summary.subject.id} tz={tz} />}
       {showPump && <PumpDashboard pumps={pumps} milk={milkOk} target={me.household.milk_target_ml ?? 400} days={pumpDays} today={today} hourOfDay={hour} />}
     </section>
     </div>

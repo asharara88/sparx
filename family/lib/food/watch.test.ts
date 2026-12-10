@@ -8,10 +8,11 @@ import assert from "node:assert/strict";
 import { foodLog, type LogMeal } from "./log.ts";
 import { addDays, fromLocalInput } from "../time.ts";
 import {
-  checksOf, foodParts, foodsWords, homeLine, isWatched, mealsLine, newParts, nextNewFood, pickWatch, readWatch, samePart,
-  signMealId, strictAfterSign, watchesOf, widenHolds, type StoredWatch, type Watch,
+  checksOf, foodParts, foodsWords, homeLine, isWatched, mealsLine, newParts, nextNewFood, pickWatch, readWatch, readyWatch, samePart,
+  seenWatch, signMealId, strictAfterSign, watchesOf, widenHolds, type StoredWatch, type Watch,
 } from "./watch.ts";
-import { keepPending, pendingSigns, dropPending, type PendingSign } from "./watch-pending.ts";
+import { watchSheet } from "./guide.ts";
+import { keepPending, pendingSigns, dropPending, sendOnce, type PendingSign } from "./watch-pending.ts";
 
 const TZ = "Asia/Dubai";
 const TODAY = "2026-12-10";
@@ -208,17 +209,113 @@ test("two children: each reads its own row's ticks", () => {
   assert.notDeepEqual(mine.checks.map((c) => c.covered), other.checks.map((c) => c.covered));
 });
 
-test("watch-pending: keep, read, drop; a throwing store reads as empty", () => {
+const memStore = () => {
   const data = new Map<string, string>();
-  const store = { getItem: (k: string) => data.get(k) ?? null, setItem: (k: string, v: string) => void data.set(k, v), removeItem: (k: string) => void data.delete(k), key: (i: number) => [...data.keys()][i] ?? null, get length() { return data.size; } };
+  return { data, getItem: (k: string) => data.get(k) ?? null, setItem: (k: string, v: string) => void data.set(k, v), removeItem: (k: string) => void data.delete(k), key: (i: number) => [...data.keys()][i] ?? null, get length() { return data.size; } };
+};
+
+test("watch-pending: keep, read, drop; a throwing store reads as empty", () => {
+  const store = memStore();
   const p: PendingSign = { mealId: "m1", subjectId: "kid", value: "Rash", short: "rash", row: "w1", at: "2026-12-10T05:00:00Z" };
   keepPending(p, store);
-  keepPending({ ...p, value: "Other" }, store);
-  assert.deepEqual(pendingSigns("kid", store), [p], "the first is kept");
+  assert.deepEqual(pendingSigns("kid", store), [p]);
   assert.deepEqual(pendingSigns("other", store), []);
-  dropPending("m1", store);
+  dropPending(p, store);
   assert.deepEqual(pendingSigns("kid", store), []);
   const bad = { getItem: () => { throw new Error("no"); }, setItem: () => { throw new Error("no"); }, removeItem: () => { throw new Error("no"); }, key: () => { throw new Error("no"); }, length: 1 };
   assert.doesNotThrow(() => keepPending(p, bad));
   assert.deepEqual(pendingSigns("kid", bad), []);
+});
+
+test("watch-pending: a second sign on the same meal is kept beside the first; sending one drops only it", () => {
+  const store = memStore();
+  const rash: PendingSign = { mealId: "m1", subjectId: "kid", value: "Rash", short: "rash", row: "w1", at: "2026-12-10T05:00:00Z" };
+  const sick: PendingSign = { ...rash, value: "Vomiting", short: "being sick", row: "w3", at: "2026-12-10T05:20:00Z" };
+  keepPending(rash, store);
+  keepPending(sick, store);
+  assert.deepEqual(pendingSigns("kid", store), [rash, sick], "both are kept, oldest first");
+  dropPending(sick, store);
+  assert.deepEqual(pendingSigns("kid", store), [rash], "the rash, never sent, stays");
+});
+
+test("watch-pending: sendOnce sends a kept sign once however many screens ask, and not again once sent", async () => {
+  const store = memStore();
+  const p: PendingSign = { mealId: "m1", subjectId: "kid", value: "Rash", short: "rash", row: "w1", at: "2026-12-10T05:00:00Z" };
+  keepPending(p, store);
+  let calls = 0;
+  let release: () => void = () => {};
+  const send = () => { calls += 1; return new Promise<"ok">((r) => { release = () => r("ok"); }); };
+  const a = sendOnce(p, send, store);
+  const b = sendOnce(p, send, store);
+  release();
+  assert.deepEqual(await Promise.all([a, b]), ["ok", "ok"]);
+  assert.equal(calls, 1, "one call for two screens");
+  assert.deepEqual(pendingSigns("kid", store), [], "dropped once saved");
+  assert.equal(await sendOnce(p, send, store), "ok");
+  assert.equal(calls, 1, "a screen that read it before the drop does not send it again");
+  keepPending(p, store);
+  assert.equal(await sendOnce(p, async () => "refused", store), "refused");
+  assert.deepEqual(pendingSigns("kid", store), [p], "a refused sign stays until the person closes it");
+});
+
+test("a sign saved on the next food's meal, inside a watch of a food already marked watched: that food is no longer watched", () => {
+  const z = meal(-3, "08:00", { food: "Zucchini" });
+  const egg = meal(0, "08:30", { food: "Egg", allergen: "Egg" });
+  const now = Date.parse(at(0, "11:00"));
+  const stored = { ...EMPTY, watched: ["zucchini"] };
+  assert.ok(isWatched("Zucchini", stored, logAt([z, egg], now), [], TZ), "before the sign");
+  const signed = { ...egg, payload: { ...egg.payload, reaction: "Rash", reaction_seen: { at: at(0, "10:00"), signs: 1 } } };
+  const l = logAt([z, signed], now);
+  assert.equal(watchesOf(l, stored, "kid", TODAY, TZ, now).find((w) => w.id === z.id)?.state, "seen");
+  assert.ok(!isWatched("Zucchini", stored, l, [], TZ), "a rash inside zucchini's window: not watched");
+  const after = { ...egg, payload: { ...egg.payload, reaction: "Rash", reaction_seen: { at: at(0, "19:00"), signs: 1 } } };
+  assert.ok(isWatched("Zucchini", stored, logAt([z, after], Date.parse(at(0, "20:00"))), [], TZ), "a sign after zucchini's window is egg's alone");
+});
+
+test("checksOf on a clock-change day: 18:00 on the wall clock, as the database reads it", () => {
+  const c = checksOf("2027-03-26T09:00:00Z", "Europe/London");
+  assert.equal(c.find((x) => x.id === "d3")?.opensAt, "2027-03-28T17:00:00.000Z", "18:00 BST on 28 March 2027");
+  assert.equal(c.find((x) => x.id === "d2")?.opensAt, "2027-03-27T18:00:00.000Z", "18:00 GMT the day before");
+});
+
+test("two watches and one rash an hour after egg: Home opens egg's sheet, and either sheet gives the stricter line", () => {
+  const z = meal(-1, "07:40", { food: "Zucchini" });
+  const egg = meal(0, "17:00", { food: "Egg", allergen: "Egg" });
+  const now = Date.parse(at(0, "18:30"));
+  assert.equal(signMealId(watches([z, egg], now)), egg.id);
+  const signed = { ...egg, payload: { ...egg.payload, reaction: "Rash", reaction_seen: { at: at(0, "18:00"), signs: 1 } } };
+  const stored: StoredWatch = { ...EMPTY, active: { [egg.id]: { ticks: [], signs: [{ at: at(0, "18:00"), saved: at(0, "18:00"), by: "m", short: "rash", value: "Rash", line: "" }] } } };
+  const ws = watchesOf(logAt([z, signed], now), stored, "kid", TODAY, TZ, now);
+  assert.ok(ws.every((w) => w.state === "seen"));
+  assert.equal(seenWatch(ws, TODAY, TZ)?.id, egg.id, "the newer food's, on a tie");
+  const opts = { canAdd: true, canMark: true, now, tz: TZ, today: TODAY, others: ws, stored, emergencyTel: null, cardWords: [], memberId: "m" };
+  const zw = ws.find((w) => w.id === z.id)!;
+  assert.equal(watchSheet(zw, opts).seen?.strict, true, "zucchini's sheet: the rash came within 2 hours of egg");
+  assert.ok(watchSheet(zw, opts).t0s.includes(Date.parse(egg.occurred_at)), "the phone checks against egg's time too");
+});
+
+test("a ready watch of a food the health card names: no Home line, no 'watched 3 days' on Meals or in the sheet", () => {
+  const b = meal(-3, "07:40", { food: "Banana" });
+  const now = Date.parse(at(0, "10:00"));
+  const stored = { ...EMPTY, since: at(-4), active: tickOn(b, at(-3, "19:00"), at(-2, "19:00"), at(-1, "19:00")) };
+  const ws = watches([b], now, stored, { cardWords: ["banana"] });
+  assert.equal(ws[0].state, "ready");
+  assert.equal(readyWatch(ws, ["banana"]), null);
+  assert.equal(readyWatch(ws, [])?.id, b.id);
+  assert.equal(mealsLine(ws[0], now, ["banana"]), "Banana: checks done");
+  const view = watchSheet(ws[0], { canAdd: true, canMark: true, now, tz: TZ, today: TODAY, others: ws, stored, emergencyTel: null, cardWords: ["banana"], memberId: null });
+  assert.deepEqual(view.foot, { kind: "words", words: "Checks done." });
+});
+
+test("after day 3 with d2 missed and d3 ticked: nothing is left, so no 'one check left' and no Home line", () => {
+  const z = meal(-3, "15:00", { food: "Zucchini" });
+  const now = Date.parse(at(0, "09:00"));
+  const [w] = watches([z], now, { ...EMPTY, since: at(-3, "17:05"), active: tickOn(z, at(-3, "17:05"), at(-1, "19:00")) });
+  assert.equal(w.state, "running");
+  assert.equal(mealsLine(w, now), null);
+  assert.equal(pickWatch([w], "home", now), null);
+  assert.equal(pickWatch([w], "meals", now), null);
+  const open = watches([z], now, { ...EMPTY, since: at(-3, "17:05"), active: tickOn(z, at(-3, "17:05")) })[0];
+  assert.equal(mealsLine(open, now), "Zucchini: one check left", "d3 still open");
+  assert.equal(pickWatch([open], "home", now)?.id, z.id);
 });

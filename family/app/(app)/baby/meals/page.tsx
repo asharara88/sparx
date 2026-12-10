@@ -2,6 +2,7 @@ import type { EntryRow } from "@/lib/types";
 import { addDays, dayRange } from "@/lib/time";
 import { mealsGate, readMealLog, watchFor, watchMayLive } from "@/lib/server/meals";
 import { WatchRow } from "@/components/WatchRow";
+import { WatchPending } from "@/components/WatchPending";
 import { cardWordsOf, mealsLine, openCheck, pickWatch, readWatch } from "@/lib/food/watch";
 import { watchSheet } from "@/lib/food/guide";
 import { ambulanceOf } from "@/lib/emergency";
@@ -76,12 +77,13 @@ export default async function MealsPage({ searchParams }: { searchParams: Promis
   const asked = watches.find((w) => w.id === one(sp.watch)) ?? null;
   const viewOf = (w: NonNullable<typeof rowWatch>) =>
     watchSheet(w, { canAdd, canMark: gate.parent && !gate.me.preview, now, tz, today, others: watches, stored: readWatch(summary.subject.settings), emergencyTel: ambulanceOf(summary.subject.profile), cardWords: cardWordsOf(summary.subject.profile?.allergies), memberId: gate.me.member.id });
-  const rowLine = rowWatch ? mealsLine(rowWatch, now) : null;
+  const rowLine = rowWatch ? mealsLine(rowWatch, now, cardWordsOf(summary.subject.profile?.allergies)) : null;
   const home = one(sp.from) === "home";
   const rowOpens = !!asked && asked.id === rowWatch?.id;
-  const watchRow = rowWatch && rowLine ? <WatchRow line={rowLine} due={!!openCheck(rowWatch, now)} view={viewOf(rowWatch)} open={rowOpens} home={home} /> : null;
+  // Keyed by its watch: when the row moves to another watch (after a sign) it is a new row, never the old sheet over another food.
+  const watchRow = rowWatch && rowLine ? <WatchRow key={rowWatch.id} line={rowLine} due={!!openCheck(rowWatch, now)} view={viewOf(rowWatch)} open={rowOpens} home={home} /> : null;
   // Another watch named by the address (a seen one from Home's line): its sheet alone.
-  const askedSheet = asked && !rowOpens ? <WatchRow line={null} due={false} view={viewOf(asked)} open home={home} /> : null;
+  const askedSheet = asked && !rowOpens ? <WatchRow key={asked.id} line={null} due={false} view={viewOf(asked)} open home={home} /> : null;
   // While the switch is on for anyone, also a reaction that rules out a meal planned before it (lib/food/guide.ts `reactionOn`).
   const strict = gate.ideasFor !== "off";
   const onRecord = next && log ? (strict ? reactionOn(next, log) : reactionFor(log, next.food)) : null;
@@ -110,6 +112,8 @@ export default async function MealsPage({ searchParams }: { searchParams: Promis
         </div>
       )}
       <DayPager base="/baby/meals" nav={nav} today={today} />
+      {/* A sign kept on this phone is sent from here whatever the watch's state, and said when it waits or was refused. */}
+      {gate.watch && canAdd && <WatchPending subjectId={summary.subject.id} tz={tz} notices />}
       {nav.isToday && <FoodDay section meals={meals} dayStartMs={dayFrom} dayEndMs={dayTo} stage={stage} timezone={tz} now={now} watch={watchRow ?? undefined} />}
       {nav.isToday && askedSheet}
       {dayMeals.length > 0 ? (
