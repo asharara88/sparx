@@ -1,12 +1,16 @@
 import { redirect } from "next/navigation";
 import type { EntryRow } from "@/lib/types";
-import { ideasOf, mealsGate, readMealLog } from "@/lib/server/meals";
+import { can } from "@/lib/types";
+import { allergenOptions, ideasOf, mealsGate, readMealLog } from "@/lib/server/meals";
+import { modelConfigured } from "@/lib/server/anthropic";
 import { PageHeader } from "@/components/PageHeader";
 import { Doors } from "@/components/MealDoors";
 import { MealPlanWeek, type PlanIdeas, type WeekDay } from "@/components/MealPlanWeek";
 import { foodKey, reactionFor, reactionWord, type FoodLog } from "@/lib/food/log";
 import { PLAN_FOOD_MAX, planDoneDay, plannedNew, planRows, planWeek, prefill, readPlan } from "@/lib/food/plan";
-import { allergenIn, carrierLogged, buyList, fillWeek, gapDays, GUIDE, held, heldBack, holdsNew, noChip, reactionOn, ruledOut, underOne } from "@/lib/food/guide";
+import { allergenIn, carrierLogged, buyList, fillWeek, gapDays, GUIDE, GUIDE_READER, held, heldBack, holdsNew, noChip, reactionOn, ruledOut, underOne } from "@/lib/food/guide";
+import { askChips, askState } from "@/lib/food/ask";
+import type { PlanAsk } from "@/lib/food/ask-types";
 import { recipeById } from "@/lib/food/recipes";
 import { ageInDays } from "@/lib/stage";
 
@@ -36,7 +40,9 @@ const IDEA_CHIPS = { plain: 4, allergen: 2 };
  * set, parents first: docs/HEALTH_CLAIMS.md) a meal planned from an idea is read, its row leads
  * to how it is made, and under the week two doors open: the food guide and what to buy. A
  * parent also gets a few ideas in the day's sheet and "Fill the week" (lib/food/guide.ts
- * `fillWeek`: meals for the empty rows, looked at before they are saved). For anyone else a
+ * `fillWeek`: meals for the empty rows, looked at before they are saved), and, where the helper
+ * is set up, "Change the week" (lib/food/ask.ts: the helper re-arranges the week from her own
+ * foods and the ideas, inside Fill's limits, looked at before it is saved). For anyone else a
  * row that holds an idea is never read (`recipeRows`): it reads "Nothing planned".
  *
  * Her meal log is read here and stays here: the page works out, for each planned meal, whether
@@ -96,6 +102,14 @@ export default async function MealPlanPage() {
     // A first taste of an allergen is offered only on the days the three-day gap allows (`gapDays`).
     planIdeas = { chips: chips.map((r) => ({ id: r.id, title: r.title, allergen: r.allergen, ...(r.allergen && !allergenIn(log, r.allergen) ? { notOn: gapDays(r, log, plan, today, tz) } : {}) })), fill: fillWeek(week, offered, log, { hold, tz, eatenToday: Math.max(0, todayMeals.length - counted) }) };
   }
+  // "Change the week" (lib/food/ask.ts): a parent's, where the ideas are on, her log was read, the helper is theirs and set up,
+  // and the helper may change some day of this week. Worked out from what the page already read: no call of its own.
+  let ask: PlanAsk | null = null;
+  if (parent && ideas && read && !gate.me.preview && can(gate.me, "assistant", "view") && modelConfigured()) {
+    const input = { today, tz, ageDays: age, log, plan, ideas: offered, allergens: allergenOptions(gate), cardAllergies: summary.subject.profile?.allergies };
+    const state = askState(input);
+    if (!state.off) ask = { child: summary.subject.id, name: summary.subject.name, reader: GUIDE_READER, chips: askChips(state, input) };
+  }
   // A meal a reaction on record rules out is not shopped for.
   const toBuy = ideas ? buyList(plan, today, (m) => ruledOut(m, log)).length : 0;
   // A parent's chips: foods she has logged, newest first. Never one with a reaction on record, nor one
@@ -107,7 +121,8 @@ export default async function MealPlanPage() {
   return (
     <div className="flex flex-col gap-4">
       <PageHeader back="/baby/meals" title="This week's plan" />
-      <MealPlanWeek days={days} today={today} perDay={perDay} toddler={stage.toddler} chips={chips} ideas={planIdeas} ideaRows={ideaRows} parent={parent} canAdd={canAdd} subject={summary.subject} types={summary.types} ongoing={summary.ongoing} recent={todayMeals} timezone={tz} clockIso={new Date(now).toISOString()} />
+      {/* Keyed by the child: a refresh that brings another child (the switch made in another tab) starts the plan afresh, so no Undo, change or open sheet of the first child's is kept and saved into the second's. */}
+      <MealPlanWeek key={summary.subject.id} days={days} today={today} perDay={perDay} toddler={stage.toddler} chips={chips} ideas={planIdeas} ask={ask} ideaRows={ideaRows} parent={parent} canAdd={canAdd} subject={summary.subject} types={summary.types} ongoing={summary.ongoing} recent={todayMeals} timezone={tz} clockIso={new Date(now).toISOString()} />
       {ideas && band && (
         <Doors
           label="More on the plan"

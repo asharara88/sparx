@@ -177,7 +177,7 @@ household*); nothing in the code is tied to these people.
   `claude-fable-5-2`) without touching the settings; the set's health cases must each reach
   the top tier, and the unit tests hold the rules to that without a model call.
 - **Spending limit:** before every model call (a question, a brief or story, a chat read, a
-  milk photo, a week plan) the server books it with `assistant_reserve()`
+  milk photo, a week plan, a change to the meal plan) the server books it with `assistant_reserve()`
   (`lib/assistant/allowance.ts`): the check and the booking are one step under a lock, so
   requests sent together cannot all take the last free slot. Each home has a daily limit of 40 calls and each
   member 20, in the home's own day; set `assistant_daily_home` or `assistant_daily_member` in
@@ -195,6 +195,19 @@ household*); nothing in the code is tied to these people.
   card is read once at a time: that brake holds for the first home too. The model is the
   app's main one; `VACCINE_CARD_MODEL` names another without a code change. The photo is sent
   once and not kept; the audit row says "read N lines", never what the card says.
+  A change to the meal plan: one call (`/api/meals/plan/ask`, "Change the week" on This week's
+  plan; a parent, a baby from 24 weeks to 12 months, only where `MEAL_IDEAS` shows the ideas).
+  The parent says what should change; the model answers with numbers from a list the server
+  made of the ideas "Fill the week" may use and her logged foods with nothing on record; the
+  server checks the week against Fill's own limits and shows the changed days; nothing is saved
+  until the parent takes them. Booked like a question, exactly one request (no retry, no
+  fallback model, no tools), at most 4,000 output tokens: a few cents a tap, an estimate until
+  a paid trial. A refused or unreadable answer still costs the call. No screen makes it by
+  itself. The model is the one routing gives a "meal plan change" (the standard tier when
+  `ASSISTANT_ROUTING=1`, else `ASSISTANT_MODEL`, as every call). Our home has no daily limit
+  unless one is set. The audit row says what happened ("changed 2 days", "refused: new"),
+  never the model's words; for whoever reads those rows later: many "refused", raise the
+  effort; many "no answer: cut", raise the ceiling; never add a retry.
 
 **Step 6 — the proactive layer (this release)**
 
@@ -457,6 +470,7 @@ Until they are set the app shows a "Not connected yet" screen.
 One more, optional, for the server only (no `NEXT_PUBLIC_`): `MEAL_IDEAS`. Unset, the food
 guide and the meal ideas under Feeding do not exist. `MEAL_IDEAS=parents` shows them to a
 home's parents; `MEAL_IDEAS=all` to everyone who sees the week's plan. Any other word is off.
+The plan's "Change the week" button rides on the same switch (a parent's only, with either word).
 They are health text: `docs/HEALTH_CLAIMS.md` is the list of every line and says where its
 review stands (the rules, the questions and the rows added on 7 December and after have not
 been read yet; it is the paper to hand to the reader). Redeploy after a change.

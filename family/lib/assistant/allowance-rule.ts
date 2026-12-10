@@ -3,8 +3,8 @@
  * the unit tests load it on its own); allowance.ts reads the counts and the
  * switches and calls it.
  *
- * Every model call (a question, a brief, a chat read, a milk photo, a week plan)
- * counts once. The limits are per home and per member, per day in the home's own
+ * Every model call (a question, a brief, a chat read, a milk photo, a week plan,
+ * a change to the meal plan) counts once. The limits are per home and per member, per day in the home's own
  * clock; Mido's home (the platform home) has none unless one is set. Two switches
  * on the server cover the whole deployment: ASSISTANT_OTHER_HOMES=off turns the
  * helper off for every other home, ASSISTANT_DAILY_TOTAL caps all homes together

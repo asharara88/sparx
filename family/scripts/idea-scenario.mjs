@@ -15,10 +15,22 @@
 //   SCENARIO_IDEAS=parents SCENARIO_DB=family_idea node scripts/idea-scenario.mjs
 // and once more against a server started without MEAL_IDEAS, with SCENARIO_IDEAS=off: the same
 // stored week must show no idea to anyone.
-// Env: SCENARIO_IDEAS (parents | off: what the server was started with), SCENARIO_DB,
-// SCENARIO_URL (default http://localhost:3000), SCENARIO_OUT (default /tmp/idea-scenario).
+// "Change the week" (lib/food/ask.ts) runs against a third serve, with SCENARIO_IDEAS=ask: this
+// script answers the model's requests itself, from a stand-in server on 127.0.0.1, and the app
+// is started pointing there with made-up keys, so no request can leave the machine:
+//   createdb -T family_shots family_ask
+//   env -u ANTHROPIC_FEDERATION_RULE_ID -u ANTHROPIC_ORGANIZATION_ID -u ANTHROPIC_SERVICE_ACCOUNT_ID -u ANTHROPIC_WORKSPACE_ID \
+//     ANTHROPIC_API_SECRET_KEY=sk-ant-stand-in ANTHROPIC_API_KEY=sk-ant-stand-in ANTHROPIC_BASE_URL=http://127.0.0.1:8787 \
+//     ASSISTANT_MODEL=stand-in-model MEAL_IDEAS=parents FAMILY_LOCAL_DB=family_ask npx next start
+//   SCENARIO_IDEAS=ask SCENARIO_DB=family_ask SCENARIO_STAND_IN=http://127.0.0.1:8787 node scripts/idea-scenario.mjs
+// Env: SCENARIO_IDEAS (parents | off | ask: what the server was started with), SCENARIO_DB,
+// SCENARIO_URL (default http://localhost:3000), SCENARIO_OUT (default /tmp/idea-scenario),
+// SCENARIO_STAND_IN (ask only: where the stand-in listens; 127.0.0.1 or nothing),
+// SCENARIO_STAND_IN_KEY (ask only, default sk-ant-stand-in: the made-up key the serve was given),
+// SCENARIO_ASK_MODEL (ask only, default stand-in-model: the serve's ASSISTANT_MODEL).
 // Not to be run across the home's midnight.
 import { execFileSync } from "node:child_process";
+import { createServer } from "node:http";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 
@@ -34,8 +46,14 @@ const MIDO = "00000000-0000-4000-8000-000000000001"; // a parent: an admin of th
 const DANA = "00000000-0000-4000-8000-000000000002"; // the other parent
 const LUDA = "00000000-0000-4000-8000-000000000004"; // a family carer on the normal screen: may log, may not change the plan
 const LANA = "00000000-0000-4000-8000-00000000a001";
-if (MODE !== "parents" && MODE !== "off") {
-  console.error('SCENARIO_IDEAS is "parents" or "off": what the server was started with.');
+if (MODE !== "parents" && MODE !== "off" && MODE !== "ask") {
+  console.error('SCENARIO_IDEAS is "parents", "off" or "ask": what the server was started with.');
+  process.exit(1);
+}
+// "ask": the model is this script's stand-in, on this machine, and nowhere else.
+const STAND_IN = MODE === "ask" ? new URL(process.env.SCENARIO_STAND_IN ?? "http://127.0.0.1:8787") : null;
+if (STAND_IN && (STAND_IN.hostname !== "127.0.0.1" || STAND_IN.protocol !== "http:" || !STAND_IN.port)) {
+  console.error("SCENARIO_STAND_IN is http://127.0.0.1:<port>, the ANTHROPIC_BASE_URL the server was started with.");
   process.exit(1);
 }
 mkdirSync(out, { recursive: true });
@@ -223,10 +241,180 @@ async function calendarMeals(p) {
 const calendarWant = (ideas) => Object.fromEntries(Object.entries(plan()).sort().map(([d, ms]) => [d, ms.filter((m) => ideas || !m.recipe).map((m) => m.food)]).filter(([, ms]) => ms.length > 0));
 const sameDays = (a, b) => same(Object.entries(a).sort(), Object.entries(b).sort());
 
+// ---- "Change the week" (SCENARIO_IDEAS=ask): the stand-in model, and the taps.
+/**
+ * The model, as far as the app can tell: `POST /v1/messages` answered with a message whose text
+ * is what `standIn.answer` makes of the request. Every request is kept; anything else is a 404
+ * and counted, so a call the app should not make shows up.
+ */
+const standIn = STAND_IN ? await startStandIn(Number(STAND_IN.port)) : null;
+function startStandIn(port) {
+  const st = {
+    requests: [],
+    strays: [],
+    /** (body) => { text, stop_reason }: set by each step before its tap. */
+    answer: () => ({ text: '{"days":[],"met":0}', stop_reason: "end_turn" }),
+    close: () => server.close(),
+  };
+  const server = createServer((req, res) => {
+    let raw = "";
+    req.on("data", (c) => (raw += c));
+    req.on("end", () => {
+      if (req.method !== "POST" || !req.url.startsWith("/v1/messages")) {
+        st.strays.push(`${req.method} ${req.url}`);
+        res.writeHead(404, { "content-type": "application/json" });
+        return res.end(JSON.stringify({ type: "error", error: { type: "not_found_error", message: "stand-in" } }));
+      }
+      let body = null;
+      try {
+        body = JSON.parse(raw);
+      } catch {
+        /* kept as null */
+      }
+      st.requests.push({ body, key: req.headers["x-api-key"] ?? null, auth: req.headers.authorization ?? null, retry: req.headers["x-stainless-retry-count"] ?? null });
+      const a = st.answer(body);
+      res.writeHead(200, { "content-type": "application/json", "request-id": `req_stand_in_${st.requests.length}` });
+      res.end(JSON.stringify({ id: `msg_stand_in_${st.requests.length}`, type: "message", role: "assistant", model: body?.model ?? "stand-in", content: a.text === undefined ? [] : [{ type: "text", text: a.text }], stop_reason: a.stop_reason, stop_sequence: null, usage: { input_tokens: 2100, output_tokens: 40 } }));
+    });
+  });
+  return new Promise((ok, bad) => {
+    server.once("error", bad);
+    server.listen(port, "127.0.0.1", () => ok(st));
+  });
+}
+
+/** The data the app sent the helper: the one user message, as JSON. */
+const sentData = (body) => JSON.parse(body.messages[0].content);
+/** Words in every answer: the audit row must never hold them. */
+const MARKER = "stand-in-words-91c";
+
+async function changeTheWeek() {
+  const KEY = process.env.SCENARIO_STAND_IN_KEY ?? "sk-ant-stand-in";
+  const ASKED = process.env.SCENARIO_ASK_MODEL ?? "stand-in-model";
+  const BUTTON = "Change the week";
+  const REFUSED = "The helper's answer did not fit the plan's rules, so it is not shown. Your plan is as it was.";
+  const NO_ANSWER = "The helper could not answer this time. Your plan is as it was.";
+  /** The audit rows of "Change the week", oldest first: what was noted and the counts. */
+  const rows = () => JSON.parse(psql(`select coalesce(jsonb_agg(jsonb_build_object('answer', detail->>'answer', 'question', detail->>'question', 'usage', detail->'usage', 'detail', detail) order by id), '[]')::text from public.audit_log where module_id = 'assistant' and action = 'meal_plan';`).trim());
+  /** The helper's daily bookings in this home (assistant_reserve). */
+  const booked = () => Number(psql(`select count(*) from public.agent_calls;`).trim());
+  const button = (p) => p.locator("main button", { hasText: BUTTON });
+  const askSheet = (p) => p.locator('.sheet[role="dialog"]');
+  const sheetTitle = (p) => p.evaluate(() => document.querySelector('.sheet[role="dialog"] .action-label')?.textContent ?? null);
+  const sheetAlert = (p) => p.evaluate(() => (document.querySelector('.sheet[role="dialog"] [role="alert"]')?.textContent ?? "").replace(/\s+/g, " ").trim());
+  const openAsk = async (p) => {
+    await button(p).click();
+    return until(() => sheetTitle(p), (t) => t === BUTTON, 10_000);
+  };
+  /** "Ask the helper", then the sheet's next state: the changed days, or a line in the asking sheet. */
+  const ask = async (p) => {
+    await askSheet(p).getByRole("button", { name: "Ask the helper", exact: true }).click();
+    return until(async () => ({ title: await sheetTitle(p), alert: await sheetAlert(p) }), (x) => x.title === "Changed days" || x.alert !== "", 20_000);
+  };
+
+  // The week the parts start from: today Carrot, then two days with a food of hers, the rest empty.
+  week({ 0: [{ food: "Carrot" }], 1: [{ food: "Banana" }], 2: [{ food: "Avocado" }] });
+  const startWeek = plan();
+  const audits0 = rows().length;
+  const booked0 = booked();
+
+  // ---- A. A carer is never shown the button, and asks nothing.
+  await go(luda.p, "/baby/meals/plan");
+  check((await button(luda.p).count()) === 0 && !/Change the week/.test(await text(luda.p)), "a carer's plan has no Change the week");
+  check(standIn.requests.length === 0, "and nothing was asked of the helper", standIn.requests.length);
+
+  // ---- B. A parent: the button, the sheet, a chip that only fills the box.
+  await go(mido.p, "/baby/meals/plan");
+  check((await button(mido.p).count()) === 1, "a parent's plan has Change the week", await text(mido.p));
+  await shot(mido.p, "ask-plan");
+  check((await openAsk(mido.p)) === BUTTON, "a tap opens the sheet Change the week");
+  const chips = await askSheet(mido.p).locator('[role=group][aria-label="Examples"] .chip').allInnerTexts();
+  check(chips.includes("No new foods"), "the sheet offers the chip No new foods", chips);
+  await askSheet(mido.p).locator(".chip", { hasText: "No new foods" }).click();
+  const box = await askSheet(mido.p).locator("#ask-wish").inputValue();
+  check(box === "No new foods this week." && standIn.requests.length === 0, "a chip puts its words in the box and sends nothing", { box, sent: standIn.requests.length });
+  await shot(mido.p, "ask-sheet");
+
+  // ---- C. Ask the helper: one request, the changed day shown, nothing saved yet.
+  let swapTo = null;
+  standIn.answer = (body) => {
+    const data = sentData(body);
+    const d2 = data.days.find((x) => x.d === 2);
+    const pick = data.options.find((o) => !o.new && !d2.now.includes(o.n) && o.name !== "Banana");
+    swapTo = pick?.name ?? null;
+    return { text: JSON.stringify({ days: [{ d: 2, meals: [pick.n] }], met: 1 }), stop_reason: "end_turn" };
+  };
+  const savesBefore = saves(mido).length;
+  let got = await ask(mido.p);
+  const req = standIn.requests.at(-1);
+  const data = req ? sentData(req.body) : null;
+  check(standIn.requests.length === 1 && got.title === "Changed days", "Ask the helper sends one request, and the changed days are shown", { requests: standIn.requests.length, got });
+  check(req?.key === KEY && req?.auth === null, "the request carries the made-up key the serve was given, and no other credential", { key: req?.key, auth: !!req?.auth });
+  check(req?.body?.model === ASKED && /^You change one child's week of planned meals for a parent\./.test(req?.body?.system ?? "") && req?.body?.output_config?.format?.type === "json_schema" && req?.retry === "0", "with the routed model, the fixed instructions, the numbers-only shape, and no retry", { model: req?.body?.model, retry: req?.retry });
+  check(data?.wish === "No new foods this week." && !/Lana|\d{4}-\d{2}-\d{2}|Rash|Egg/.test(JSON.stringify(data)), "the data is the wish, the options and the days: no name, no date, no reaction", data);
+  const shown = (await askSheet(mido.p).innerText()).replace(/\s+/g, " ");
+  check(!!swapTo && shown.includes(`${label(2)} · ${swapTo}`) && shown.includes("Was Avocado") && /Nothing is saved yet\./.test(shown) && /Not yet read by a paediatrician\./.test(shown), `the sheet shows ${label(2)} with ${swapTo} in place of Avocado, says nothing is saved yet, and the reader line`, shown);
+  check(same(plan(), startWeek) && saves(mido).length === savesBefore, "nothing is saved by the answer", plan());
+  let audit = rows().slice(audits0);
+  check(audit.length === 1 && audit[0].answer === "changed 1 day" && audit[0].question === "No new foods this week." && audit[0].usage?.input_tokens === 2100 && audit[0].usage?.output_tokens === 40 && !JSON.stringify(audit[0].detail).includes("msg_stand_in") && booked() === booked0 + 1, "one audit row with the note and the counts, and one booking", { audit, booked: booked() - booked0 });
+  await shot(mido.p, "ask-answer");
+
+  // ---- D. Use these days: one save of that day; the row reads the new meal; Undo.
+  await askSheet(mido.p).getByRole("button", { name: "Use these days", exact: true }).click();
+  const stored = await until(() => plan()[day(2)], (x) => same(x, [{ food: swapTo }]), 10_000);
+  const sent = saves(mido).slice(savesBefore);
+  check(same(stored, [{ food: swapTo }]) && sent.length === 1 && same(Object.keys(sent[0].args.p_days), [day(2)]) && !!sent[0].args.p_read, `Use these days saves ${label(2)} alone, with ${swapTo}, checked against the week this phone read`, { stored, sent: sent.map((c) => c.args) });
+  /** The row of a day, read across today's card and the week's. */
+  const dayRow = async (n) => (await mido.p.locator("main ul.card > li").allInnerTexts()).map(words).find((r) => r.startsWith(`${label(n)} `)) ?? "";
+  const rowNow = await until(() => dayRow(2), (r) => r.startsWith(`${label(2)} ${swapTo}`));
+  const undoLine = await until(() => mido.p.locator('main [role="status"]').innerText().catch(() => ""), (x) => /Week changed\./.test(x), 10_000);
+  check(rowNow.startsWith(`${label(2)} ${swapTo}`) && /Week changed\.\s*Undo/.test(undoLine), "the row reads the new meal, and Week changed. Undo is shown", { row: rowNow, undoLine });
+  check(same(plan()[day(1)], [{ food: "Banana" }]) && same(plan()[day(0)], [{ food: "Carrot" }]), "the other days are as they were");
+  await shot(mido.p, "ask-taken");
+
+  // ---- E. Undo: the day as it was, saved the same way.
+  await mido.p.locator('main [role="status"] button', { hasText: "Undo" }).click();
+  const back = await until(() => plan()[day(2)], (x) => same(x, [{ food: "Avocado" }]), 10_000);
+  const sentBack = saves(mido).slice(savesBefore + 1);
+  check(same(back, [{ food: "Avocado" }]) && sentBack.length === 1 && same(Object.keys(sentBack[0].args.p_days), [day(2)]) && same(plan(), startWeek), "Undo puts the day back as it was, with one save, and the week is the one it started from", { back, sent: sentBack.map((c) => c.args) });
+  const rowBack = await until(() => dayRow(2), (r) => r.startsWith(`${label(2)} Avocado`));
+  check(rowBack.startsWith(`${label(2)} Avocado`) && standIn.requests.length === 1, "and the row reads Avocado again, with no request to the helper", { row: rowBack, requests: standIn.requests.length });
+
+  // ---- F. Refused: an answer off the list is not shown, saves nothing, and keeps none of its words.
+  const refusals = [
+    ["a number off the list", () => ({ text: JSON.stringify({ days: [{ d: 2, meals: [ASK_OFF_LIST] }], met: 1 }), stop_reason: "end_turn" }), REFUSED, "refused: option"],
+    ["words, not numbers", () => ({ text: `Sure! ${MARKER}: Monday avocado.`, stop_reason: "end_turn" }), NO_ANSWER, "no answer: unreadable"],
+    ["the model declines", () => ({ text: MARKER, stop_reason: "refusal" }), NO_ANSWER, "no answer: declined"],
+  ];
+  for (const [what, answer, line, note] of refusals) {
+    await go(mido.p, "/baby/meals/plan");
+    await openAsk(mido.p);
+    await askSheet(mido.p).locator("#ask-wish").fill(`Swap ${label(2)} please`);
+    standIn.answer = answer;
+    const reqs = standIn.requests.length;
+    const savesNow = saves(mido).length;
+    const auditsNow = rows().length;
+    got = await ask(mido.p);
+    const sheetText = (await askSheet(mido.p).innerText()).replace(/\s+/g, " ");
+    check(got.title === BUTTON && got.alert === line && !sheetText.includes(MARKER) && !/Use these days/.test(sheetText), `${what}: the sheet says "${line}" and shows nothing of the answer`, { got, sheetText });
+    const last = rows().slice(auditsNow);
+    check(standIn.requests.length === reqs + 1 && saves(mido).length === savesNow && same(plan(), startWeek) && last.length === 1 && last[0].answer === note && !JSON.stringify(last[0].detail).includes(MARKER), `${what}: one request, nothing saved, one audit row noting "${note}" and none of its words`, { requests: standIn.requests.length - reqs, saves: saves(mido).length - savesNow, audit: last });
+    if (what === "a number off the list") await shot(mido.p, "ask-refused");
+  }
+
+  check(standIn.strays.length === 0, "the app asked the stand-in for nothing but messages", standIn.strays);
+  check(standIn.requests.every((r) => r.key === KEY && r.body?.model === ASKED), "every request went to the stand-in with the made-up key", standIn.requests.map((r) => r.key));
+  check(rows().length - audits0 === standIn.requests.length && booked() - booked0 === standIn.requests.length, "one audit row and one booking per request, no more", { rows: rows().length - audits0, booked: booked() - booked0, requests: standIn.requests.length });
+}
+/** A number no option list reaches (the list stops at ASK_OPTIONS_MAX). */
+const ASK_OFF_LIST = 99;
+
 const mido = await phone(MIDO, "Mido");
 const luda = await phone(LUDA, "Luda");
 
-if (MODE === "off") {
+if (MODE === "ask") {
+  await changeTheWeek();
+} else if (MODE === "off") {
   // ---- The switch is off: a week that holds an idea shows no idea to anyone.
   week({ 0: [{ food: "Carrot" }], 1: [{ food: "Broccoli mash", recipe: "broccoli-mash" }], 2: [{ food: "Avocado" }] });
   for (const [ph, who] of [[mido, "a parent"], [luda, "a carer"]]) {
@@ -652,5 +840,6 @@ if (MODE === "off") {
 
 check(errs.length === 0, "no page raised an error", errs);
 await b.close();
+standIn?.close();
 console.log(failed ? `\n${failed} check(s) failed. Screenshots in ${out}.` : `\nEvery check passed. Screenshots in ${out}.`);
 process.exit(failed ? 1 : 0);

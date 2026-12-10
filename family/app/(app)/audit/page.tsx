@@ -21,6 +21,7 @@ const HELPER: Record<string, [string, string]> = {
   plan: ["got a plan from the helper", "tried to get a plan from the helper"],
   story: ["got a story from the helper", "tried to get a story from the helper"],
   milk_scan: ["had the helper read a milk label", "tried to have the helper read a milk label"],
+  meal_plan: ["asked the helper to change the meal plan", "tried to ask the helper to change the meal plan"],
   remember: ["had the helper read the chat", "tried to have the helper read the chat"],
   dismiss: ["dropped a suggestion", "tried to drop a suggestion"],
   approve: ["kept a suggestion", "tried to keep a suggestion"],

@@ -9,7 +9,7 @@ paediatrician has read it").
 read it, on which day, and whether any line was to change are not written here yet: the last
 column of the table still reads as it did on 4 December, and wants the reader's name against
 each row. That review was of the register as it stood on main then (24 rows, P1 to P24). The
-rules below, rows P25 to P28, the questions and every line changed since 7 December came after
+rules below, rows P25 to P29, the questions and every line changed since 7 December came after
 it and **have not been read by anyone**: they want the same reading before the switch goes on.
 The food guide and
 the meal ideas are built and switched off. They are shown only when `MEAL_IDEAS` is set on the
@@ -19,7 +19,7 @@ everyone who sees the plan; unset, or any other word, shows them to nobody. Mido
 Until a reader signs the rows, the guide and every idea's page say so in one line (P28).
 
 **What to read, in this order.** "What the app decides on its own": the rules, in plain
-sentences. "Questions for the reader": what is yours to rule on. Then the 28 rows, the same
+sentences. "Questions for the reader": what is yours to rule on. Then the 29 rows, the same
 rows against the pages that were opened, every sentence as its screen shows it, and the 23
 ideas in full.
 
@@ -271,6 +271,21 @@ An allergen stands in one of three places, and each rule names the one it means.
     her reactions with the way to the Emergency card, and saving a meal with a reaction shows
     no more than saving any meal. It never stops a person: any food can be typed on the plan
     and any meal logged. Each is a question below.
+12. **What the helper may change on the plan** (P29). A parent may ask the helper, in a few
+    words, to change the week ("Change the week" on This week's plan; two examples to tap, "No
+    fish" and "No new foods"). It shows only where the guide and the ideas show, to a parent,
+    and not while her log is incomplete, the card names an allergy, a reaction cannot be placed
+    (rule 8), or fewer than 3 foods are in her log. The helper picks only by number from a list
+    the server makes: the ideas "Fill the week" may use, and her own foods with no reaction on
+    record and nothing holding them (rules 4, 5 and 8), each eaten at least once in a meal that
+    has settled with no reaction, whose allergens are all kept in, none of them on the "Not
+    yet" list. Never a first taste. It never changes today, a day that holds a first taste, a
+    food typed that is not in her log, a row whose allergen is not the food's own, or a day of
+    more than 3 meals. Its answer is checked against the limits of "Fill the week" (one new
+    food a day, no new food two days running, a food once a day): it is refused whole if a meal
+    it puts in breaks one, or if the changed week breaks one that it did not break before (a
+    day cleared can make a later one new). Nothing is saved until the parent takes the days,
+    and they can be put back. **Ours.**
 
 Whose rule each row is:
 
@@ -278,7 +293,7 @@ Whose rule each row is:
 |---|---|
 | From a source | P1 (around 6 months), P2, P3, P4, P5 (one meal to start, three from 10 months), P6, P7 (keep it in), P8 (egg and peanut early), P9 (ask the doctor first), P11 to P18, P22 |
 | Ours, on top of a source | P1 (day 168), P5 (two meals at 7 months), P7 (once a week), P8 (egg before peanut), P19 (the 3 of "3 to 5 days"), P23 |
-| Ours, on no page | P9 (all it holds, and for good), P10, P19 (the rest), P20, P21, P24 to P28 |
+| Ours, on no page | P9 (all it holds, and for good), P10, P19 (the rest), P20, P21, P24 to P29 |
 
 The words a name is read by (rule 5a), in full. Whole words, give or take a final "s" or
 "es": "eggs" and "nuts" count; "eggplant", "coconut" and "butternut" do not.
@@ -496,8 +511,16 @@ are the other register's, copied letter for letter (see "How the rows were check
 24. **The line "Not yet read by a paediatrician."** (P28). It stands on the guide and on
     every idea's page until this register is read. It is taken out by hand. Say what should
     stand there after: your name and the date, or nothing.
-25. **Every row marked "Ours"** (P10, P19 to P21, P23 to P28, and the parts of P1, P5, P7, P8
+25. **Every row marked "Ours"** (P10, P19 to P21, P23 to P29, and the parts of P1, P5, P7, P8
     and P9 that are ours): accept or change each. Most have a question above.
+26. **The helper is stricter than "Fill the week"** (P29). It offers nothing while the card
+    names an allergy or a reaction cannot be placed, where "Fill the week" still fills the
+    plain rows; and it moves a food of hers only once a meal of it has settled with no
+    reaction, which "Fill the week" does not ask. Keep both, or match "Fill the week"?
+27. **"No fish" against keeping an allergen in** (P29, P7). "Fill the week" plans fish once a
+    week once fish is in (P7). The example "No fish this week." asks for the opposite, and the
+    helper will do it, as a parent can already clear fish by hand. Keep the example, drop it,
+    or have the helper keep one meal of each allergen that is in?
 
 ## The sources
 
@@ -583,6 +606,7 @@ say of each row is in the next table.
 | P26 | A reaction that cannot be placed: it was saved with no allergen picked, and one of the meals it counts against (P10) was saved with no allergen, is none of the ideas, and has a name that does not tell what was in it. Every word of the name is read, a short one too, a number apart. It does not tell when it has no food; no word that is a plain food the ideas know or a word of P25's list ("Red pepper", "First taste", "Sweets", and whatever was typed for a reaction logged alone, "Rash": the Meal entry always asks what was eaten); beside such a word, one that is neither, nor a word of how a food is made or served ("Toast with jam", "PB toast": the toast does not place what "PB" may be); a dish (a pancake: its name does not tell all that is in it); or fingers or sticks of fish or chicken, whose crumb may hold wheat, egg and milk ("Fish fingers"; "Toast fingers" and "Carrot sticks" are placed). The plain foods it knows are the ideas' own (apple, banana, carrot, pear, potato, chicken and the like; in full under "What the app decides on its own"): "Mango", "Tomato", "Orange", "Rice", "Porridge" and "Peas" saved with "None" cannot be placed either (question 13). A reaction saved with its allergen picked is placed by that pick, whatever else was eaten that day; the earlier meals still count for what it holds (P9, P10). It may have been to anything in that meal, so while it is on record "Fill the week" plans nothing with an allergen, no allergen idea is offered or planned from its page, her own foods that carry or name an allergen have no chip on the day's sheet, nothing that carries or names an allergen is saved in one tap, the Allergens card says of no allergen that it has no reaction on record (P24), and the guide says why in one line. A meal that is only held this way keeps its row and its place on the list to buy (P9). For good, as every hold here: only a changed entry places it, by an allergen picked on the reaction's own entry, or by the food named, or the allergen picked, on the meal whose name does not tell. | Ours | No |
 | P27 | The 3 days between first tastes of allergens (P19) hold wherever the app proposes or offers a first taste, not only in "Fill the week": the day's sheet offers an allergen idea that is not in her log only on a day 3 days or more from every other first taste, logged or planned (a food whose name may hold such an allergen counts, P25; so does the first meal that counts after one whose name set the allergen aside, "Scrambled egg" after "Egg yolk"), and "Plan it" on the idea's page shows a day nearer than that as "too soon": it cannot be tapped, and one line under the days says why. On the day's sheet the idea is not among the chips on such a day, and no line says so. A first taste on Monday leaves out the two days before it and the two after: Thursday is offered. Under 12 months, also before 24 weeks and with no birth date (as the "Not yet" reading, P25), the day's sheet has no chip of a food of hers whose name may hold an allergen that is not in her log ("Peanut butter toast" saved with "None"): a tap on a chip would plan a first taste on any day. From 12 months, where the 3 days end with the guide, the chip is back ("Toast" always saved with "None"). What a person types on the plan is not held to the 3 days, though it then counts as a first taste for the days around it (question 6). If the week changed between the reading and the tap, nothing is saved and the week is read again. Her log is read again as the day's sheet or "Plan it" opens for a first taste; what another phone logs while that sheet stays open is not seen until it is opened again. | Ours | No |
 | P28 | Until a paediatrician has read this register, the guide's last line and every idea's page say that none has. The line goes when the last column of these rows says yes: by hand, in a change to the code (question 24). | Ours | No |
+| P29 | "Change the week" (a parent asks the helper in a few words; the examples "No fish", "No fish this week.", "No new foods" and "No new foods this week."): it shows only where the ideas show, to a parent, and not while her log is incomplete, the card names an allergy, a reaction cannot be placed (P26), or fewer than 3 foods are in her log. The helper answers only with numbers from a list the server makes: the ideas "Fill the week" may use (no first taste, nothing held, P9, P25, P26), and her own foods with no reaction on record and nothing holding them, each with at least one settled meal with no reaction (P10), every allergen it carries or may hold kept in (P7), none on the "Not yet" list (P25), at most 30 of them. It never changes today, a day with a first taste, a typed food that is not in her log, a row whose allergen is not the food's own, or a day of more than 3 meals; they are given to it as counts only. Every meal it puts in is read against these rules again, and the changed week against the limits of "Fill the week" (P19: one new food a day, no new food two days running, a food once a day): the answer is refused whole if a meal it put in breaks one, or if the week breaks one it did not break before (clearing a day can make a later meal new). A day a parent planned past a limit and the helper leaves alone stays as it is. Nothing is saved until the parent takes the days ("Use these days"), and "Undo" puts them back. Her name, her birth date, the card, her reactions and the dates never leave the server; the helper reads the parent's words, the list's names and the weekdays. | Ours | No |
 
 ## The rows against the opened pages
 
@@ -623,6 +647,7 @@ that row, or for that part of it.
 | P26 | BSACI and BDA, Preventing food allergy in your baby (parents' booklet, May 2018): https://www.bsaci.org/wp-content/uploads/2020/02/pdf_Infant-feeding-and-allergy-prevention-PARENTS-FINAL-booklet.pdf | Its P11 (marked "our own rule"): «Such a reaction may have been to any allergen: so it blocks every recipe with an allergen» «says a red rash round the mouth from tomato or citrus is not an allergy» | No page: the app's own, in both registers. A rash after tomato or orange, saved with "None", is one the app cannot place (question 13). |
 | P27 | AAP (healthychildren.org), When can babies start solid foods?: https://www.healthychildren.org/English/ages-stages/baby/feeding-nutrition/Pages/Starting-Solid-Foods.aspx<br>Dubai Health Authority, Infant Nutrition leaflet (2022): https://www.dha.gov.ae/uploads/102022/Infant%20Nutrition_EN20221055173.pdf<br>AAP (healthychildren.org), When to introduce egg, peanut butter and other common food allergens: https://www.healthychildren.org/English/healthy-living/nutrition/Pages/when-to-introduce-egg-peanut-butter-and-other-common-food-allergens-to-your-baby-food-allergy-prevention-tips.aspx<br>AAP (healthychildren.org), Breastfeeding and solid foods: working together: https://www.healthychildren.org/English/ages-stages/baby/breastfeeding/Pages/Working-Together-Breastfeeding-and-Solid-Foods.aspx<br>BSACI and BDA, Preventing food allergy in your baby (parents' booklet, May 2018): https://www.bsaci.org/wp-content/uploads/2020/02/pdf_Infant-feeding-and-allergy-prevention-PARENTS-FINAL-booklet.pdf | Its P1 (marked "page opened, 2 December 2026"): «NHS gives no number.» The rest as P19. | No page for where the three days hold: the app's own. |
 | P28 | None. | Nothing. | No page: the app's own line. That register's screens end with the same words. |
+| P29 | None. | Nothing. | Not opened: the app's own. The helper is held to the rules of P7, P9, P10, P19, P25 and P26, each with its own entry here. |
 
 ## The guide's sentences
 

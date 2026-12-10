@@ -108,3 +108,16 @@ one child"). Left for later:
 - Reordering the children; several children at sign-up; a carer for one child only.
 - Memories, skills and entry types per child in the helper beyond naming the right child.
 - Offline copies of Home and the child's page kept per child.
+
+## Change the week (Meals PR 3, December 2026)
+Left out of the first version, each a new rule for the register's reader or a new decision:
+- "Less cooking": main has no "cooked ahead" mark or "To cook" list, so neither the helper nor
+  the check could tell what is less cooking. The chip and its sentence were dropped.
+- A limit of 3 dishes to cook a week, an oily-fish limit (main has only a white-fish idea; a
+  typed "salmon" moves freely, as under Fill), a 3-times-a-week limit, and an iron order: none is
+  in the register, so none is in the helper's rules.
+- More example chips ("Away", "Softer food").
+- The check runs when the answer is made, not when it is taken: a reaction logged on the other
+  phone in between is not seen by "Use these days" (Fill's proposals wait the same way). And a
+  stored day 7 is not "the day after" day 6, for Fill or for the check.
+- The speed check for the button and the sheet (`speed-check.mjs` was not run for it).

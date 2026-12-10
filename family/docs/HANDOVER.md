@@ -230,14 +230,29 @@ Done and live:
   they open for a first taste, so her log is as it is now); a food the guide's "Not yet" list
   rules out is not brought back; a reaction the app cannot place holds every allergen; a planned
   meal a reaction rules out says "Rash on record"; and the guide and every idea say "Not yet read
-  by a paediatrician." Every line of it is health text in `docs/HEALTH_CLAIMS.md` (28 rows), which
-  is the paper for the reader: the rules in plain sentences, 25 questions for the reader, and each
+  by a paediatrician." Every line of it is health text in `docs/HEALTH_CLAIMS.md` (29 rows), which
+  is the paper for the reader: the rules in plain sentences, 27 questions for the reader, and each
   row beside the pages another reading opened on 2 December (their addresses and its words, or
   "not opened"). The rows themselves were checked through a search, not against an opened page. On
   9 December Mido said the review of the 24 rows then on main is done; the rules, the questions
-  and rows P25 to P28 came after it and **have not been read**, so the switch stays off until they
-  are. Under `parents` a carer does not see a meal planned from an idea (question 22 there). Still
-  to come: asking the helper to change the week.
+  and rows P25 to P29 came after it and **have not been read**, so the switch stays off until they
+  are. Under `parents` a carer does not see a meal planned from an idea (question 22 there).
+  Since 10 December (Meals PR 3, behind the same switch, migration `…7170`: the save takes the day the answer was built on and refuses it after the home's midnight): **Change the
+  week**, a parent asks the helper in a few words to change the plan. One model call a tap
+  (`/api/meals/plan/ask`, `lib/food/ask-run.ts`), booked like a question, no retry; the model
+  answers only with numbers from a list the server made (`lib/food/ask.ts`), the server checks the
+  week against Fill's own limits (`weekBreaks` in `lib/food/guide.ts`, shared with Fill) and shows
+  the changed days; nothing is saved until the parent takes them, with Undo for 30 seconds. The
+  round helper button leaves the plan while the button is there. Row P29 of the register.
+  Open for Mido (decisions, none blocks the code): the round button leaving this screen; P29
+  unread like P25 to P28; the "No fish" example against P7's once a week (question 27); the
+  helper stricter than Fill (question 26: no button with a card allergy or an unplaceable
+  reaction; a food moved only after a clean meal); the routing tier (`meal_plan`, standard when
+  `ASSISTANT_ROUTING=1`); a paid trial of about ten taps before it goes live (it spends, so it
+  waits for a yes); a daily ceiling for Our home. Tested: `lib/food/ask-run.test.ts` runs the route's own code
+  against a stand-in model (one call, booked first, no retry), and `SCENARIO_IDEAS=ask
+  scripts/idea-scenario.mjs` taps it through on a production build against a stand-in on
+  127.0.0.1. Not yet run: the speed check.
 - Past photos (9 December, `…7135`; first merged as a second 7130, which live skipped, so renumbered): a parent adds photos from the phone's library under the
   Log menu, "From earlier", "Photos from your phone" (`components/PastPhotos.tsx`, up to 20 at
   a time). Each goes on the day it was taken (the file's own time, else one the parent sets).

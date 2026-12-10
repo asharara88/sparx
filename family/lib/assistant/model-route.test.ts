@@ -4,7 +4,7 @@ import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { DEFAULT_MODEL, holdsTerm, inEnglish, redFlag, routeConfig, routeModel, ruleTier, validModelId, type RouteInput, type RouteKind } from "./model-route.ts";
 
-const KINDS: RouteKind[] = ["question", "brief", "digest", "story", "week", "plan", "milk_photo"];
+const KINDS: RouteKind[] = ["question", "brief", "digest", "story", "week", "plan", "milk_photo", "meal_plan"];
 const ON = routeConfig({ ASSISTANT_ROUTING: "1", ASSISTANT_MODEL: "base", ASSISTANT_MODEL_LIGHT: "light-m", ASSISTANT_MODEL_STANDARD: "standard-m", ASSISTANT_MODEL_TOP: "top-m" });
 const ask = (question: string, more: Partial<RouteInput> = {}) => routeModel({ kind: "question", question, turns: 0, lang: "en", skills: [], ...more }, ON);
 
@@ -73,16 +73,17 @@ const FILES = ["app", "lib", "components", "scripts"].flatMap((d) => sources(joi
 const rel = (p: string) => p.slice(ROOT.length + 1);
 const read = (p: string) => readFileSync(join(ROOT, p), "utf8");
 
-test("the model calls in the app are the six known ones", () => {
+test("the model calls in the app are the seven known ones", () => {
   // A new call to the model must be added here, and must take its model from pickModel.
   const calls = FILES.filter((f) => /\.messages\.(create|stream|parse)\(/.test(readFileSync(f, "utf8"))).map(rel).sort();
-  assert.deepEqual(calls, ["lib/assistant/remember-run.ts", "lib/assistant/run.ts", "lib/milk/scan.ts", "lib/plan/draft.ts", "lib/vaccines/card-read.ts"]);
+  assert.deepEqual(calls, ["lib/assistant/remember-run.ts", "lib/assistant/run.ts", "lib/food/ask-run.ts", "lib/milk/scan.ts", "lib/plan/draft.ts", "lib/vaccines/card-read.ts"]);
   const count = (p: string) => (read(p).match(/\.messages\.(create|stream|parse)\(/g) ?? []).length;
   assert.equal(count("lib/assistant/run.ts"), 2, "the question loop and the brief composer");
   assert.equal(count("lib/milk/scan.ts"), 1);
   assert.equal(count("lib/plan/draft.ts"), 1);
   assert.equal(count("lib/assistant/remember-run.ts"), 1);
   assert.equal(count("lib/vaccines/card-read.ts"), 1);
+  assert.equal(count("lib/food/ask-run.ts"), 1, "Change the week: one request a tap");
 });
 
 test("a vaccine card page: top, or VACCINE_CARD_MODEL whatever the switch says", () => {
@@ -99,7 +100,7 @@ test("a vaccine card page: top, or VACCINE_CARD_MODEL whatever the switch says",
 });
 
 test("each of them takes its model from the routing function", () => {
-  for (const p of ["lib/assistant/run.ts", "lib/milk/scan.ts", "lib/plan/draft.ts", "lib/vaccines/card-read.ts"]) {
+  for (const p of ["lib/assistant/run.ts", "lib/milk/scan.ts", "lib/plan/draft.ts", "lib/vaccines/card-read.ts", "lib/food/ask-run.ts"]) {
     const src = read(p);
     const models = [...src.matchAll(/^\s*model: ([^,\n]+),$/gm)].map((m) => m[1]);
     const calls = (src.match(/\.messages\.(create|stream|parse)\(/g) ?? []).length;
@@ -110,6 +111,7 @@ test("each of them takes its model from the routing function", () => {
   }
   assert.match(read("lib/milk/scan.ts"), /pickModel\(\{ kind: "milk_photo" \}\)/);
   assert.match(read("lib/plan/draft.ts"), /pickModel\(\{ kind: "plan" \}\)/);
+  assert.match(read("lib/food/ask-run.ts"), /pickModel\(\{ kind: "meal_plan" \}\)/);
   const run = read("lib/assistant/run.ts");
   assert.match(run, /pickModel\(\{ kind: "question", skills: ctx\.selection\.routed\.map/);
   assert.match(run, /pickModel\(\{ kind \}\)/);
@@ -141,7 +143,7 @@ test("the memory suggester keeps its own small model, as on main", () => {
 test("the audit row records the model that answered", () => {
   const run = read("lib/assistant/run.ts");
   assert.match(run, /if \(m\.model\) u\.model = m\.model;/);
-  for (const p of ["lib/milk/scan.ts", "lib/plan/draft.ts", "lib/vaccines/card-read.ts"]) assert.match(read(p), /\.\.\.routeUsage\(route\), model: res\.model \|\| route\.model,/);
+  for (const p of ["lib/milk/scan.ts", "lib/plan/draft.ts", "lib/vaccines/card-read.ts", "lib/food/ask-run.ts"]) assert.match(read(p), /\.\.\.routeUsage\(route\), model: res\.model \|\| route\.model,/);
   assert.match(read("lib/assistant/brief.ts"), /p_model: usage\.model/);
 });
 
@@ -161,12 +163,13 @@ test("illness, crying or a red-flag term: top, before anything else", () => {
 
 test("a milk photo is light; the notes, the story and the plan are standard", () => {
   assert.deepEqual(routeModel({ kind: "milk_photo" }, ON), { tier: "light", model: "light-m", reason: "a milk photo" });
-  for (const kind of ["brief", "digest", "story", "week", "plan"] as RouteKind[]) {
+  for (const kind of ["brief", "digest", "story", "week", "plan", "meal_plan"] as RouteKind[]) {
     const r = routeModel({ kind }, ON);
     assert.equal(r.tier, "standard", kind);
     assert.equal(r.model, "standard-m");
   }
   assert.equal(routeModel({ kind: "week" }, ON).reason, "a week note");
+  assert.equal(routeModel({ kind: "meal_plan" }, ON).reason, "a meal plan change");
 });
 
 test("a short single question about today's log, in English, first in the chat: light", () => {
