@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
-import { DEFAULT_MODEL, LOG_LINE, holdsTerm, inEnglish, isLogLine, laneFor, redFlag, routeConfig, routeModel, ruleTier, validModelId, type RouteInput, type RouteKind } from "./model-route.ts";
+import { DEFAULT_MODEL, LOG_LINE, asciiDigits, holdsTerm, logSign, inEnglish, isLogLine, laneFor, redFlag, routeConfig, routeModel, ruleTier, validModelId, type RouteInput, type RouteKind } from "./model-route.ts";
 import { QUESTION } from "./question-start.ts";
 
 const KINDS: RouteKind[] = ["question", "brief", "digest", "story", "week", "plan", "milk_photo", "meal_plan"];
@@ -236,7 +236,6 @@ const LOG_LINES: [string, string][] = [
   ["baby drink 120ml milk", "en"], ["change pampers wet", "en"], ["sleep 2pm", "en"], ["she wake up", "en"],
   ["tulog na si baby", "en"], ["dede 120ml", "en"], ["ህፃኑ ተኝቷል", "en"], ["amelala", "en"],
   ["شربت ١٢٠ مل حليب", "ar"], ["мокрый подгузник", "ru"], ["She fell asleep 20 minutes ago", "en"], ["wet diaper", "en"],
-  ["she slept all day and barely ate", "en"], ["she has been very quiet today and not interested in her bottle", "en"],
   ["ህፃኑ ተኝቷል።", "en"], ["Log a 120 ml bottle of pumped milk now", "en"], ["She had a 4.5 oz bottle", "en"],
 ];
 
@@ -303,7 +302,7 @@ test("the lane: log only for a log line the rules sent light, with routing on an
 });
 
 test("red flags: falling asleep is not a fall, a wet diaper is not a worry unless few or none", () => {
-  for (const q of ["She fell asleep 20 minutes ago", "falling asleep now", "she falls asleep at 7", "fell back asleep at 3", "she fell into a nap", "fall asleep", "wet diaper", "change pampers wet", "wet nappy at 10", "two wet diapers and a dirty one"]) {
+  for (const q of ["She fell asleep 20 minutes ago", "falling asleep now", "she falls asleep at 7", "fell back asleep at 3", "fell fast asleep at 8", "she fell into a nap", "she fell into a deep sleep", "fall asleep", "wet diaper", "change pampers wet", "wet nappy at 10", "two wet diapers and a dirty one"]) {
     assert.equal(redFlag(q), null, q);
   }
   const flags: [string, string][] = [
@@ -318,6 +317,16 @@ test("red flags: falling asleep is not a fall, a wet diaper is not a worry unles
     ["dry diaper all morning", "dry diaper"],
     ["Only two wet nappies since morning", "wet napp"],
     ["She has been crying for two hours", "crying for"],
+    // Only sleep words may sit between "fell" and "asleep": "over", "down", "off" are a fall.
+    ["she fell over asleep", "fell"],
+    ["baby fell down asleep", "fell"],
+    ["he fell off asleep", "fell"],
+    // A "not" or a small count before the wet diaper is a worry too.
+    ["she hasn't had a wet diaper all day", "wet diaper"],
+    ["she hasn’t had a wet diaper", "wet diaper"],
+    ["just one wet diaper since 7am", "wet diaper"],
+    ["1 wet nappy today", "wet napp"],
+    ["not a single wet diaper", "wet diaper"],
   ];
   for (const [q, term] of flags) assert.equal(redFlag(q), term, q);
   assert.equal(ask("she fell off the bed and fell asleep").tier, "top");
@@ -333,6 +342,45 @@ test("red flags in Tagalog, Swahili and Amharic (unchecked by a native speaker)"
   assert.equal(holdsTerm("አደም", "ደም"), false, "not inside a word");
   assert.equal(holdsTerm("ደም", "ደም"), true);
   for (const q of ["tulog na si baby", "amelala", "ህፃኑ ተኝቷል", "dede 120ml"]) assert.equal(redFlag(q), null, q);
+  // Swahili verbs carry person and tense in front; Tagalog vomiting has its infixed forms.
+  for (const q of ["alitapika mara tatu", "wametapika", "kuanguka", "sinusuka niya ang gatas", "sumuka siya", "nauntog ang ulo niya", "ልጅቷ ተፋች"]) assert.equal(ask(q).tier, "top", q);
+  // Everyday words that only start like a red flag: a measurement, trousers.
+  for (const q of ["sukat 75cm", "Sukat ng ulo 45cm", "pinalitan ng pantalon"]) {
+    assert.equal(redFlag(q), null, q);
+    assert.equal(ask(q).reason, LOG_LINE, q);
+  }
+});
+
+test("a log line needs a sign that it is a log: a worry with no question mark is not one", () => {
+  // Reviewed on 10 December: each of these was top before the log-line rule and must stay top.
+  const worries: [string, string][] = [
+    ["حرارتها ٣٩", "ar"], ["طفلي حرارته عالية", "ar"], ["она горячая", "ru"], ["ребенок не ест весь день", "ru"],
+    ["ልጅቷ ተፋች", "en"], ["alitapika mara tatu", "en"], ["sinusuka niya ang gatas", "en"], ["nauntog ang ulo niya", "en"],
+    ["bebe tiene fiebre", "en"], ["बच्चे को बुखार है", "en"], ["bayi demam tinggi", "en"], ["bébé a de la fièvre", "fr"],
+    ["her lips look purple", "en"], ["she is not peeing", "en"], ["she pooped black", "en"], ["her poop is white", "en"],
+    ["her eyes are yellow", "en"], ["she has spots all over", "en"], ["she is crying nonstop", "en"],
+    ["she drank only 30ml all day", "en"], ["she slept all day and barely ate", "en"],
+    ["she has been very quiet today and not interested in her bottle", "en"],
+    ["she hasn't had a wet diaper all day", "en"], ["just one wet diaper since 7am", "en"], ["she fell over asleep", "en"],
+  ];
+  for (const [q, lang] of worries) {
+    for (const l of [lang, "en", null]) assert.equal(ask(q, { lang: l }).tier, "top", `${q} (${l})`);
+    assert.notEqual(ruleTier({ kind: "question", question: q, turns: 0, lang }).reason, LOG_LINE, q);
+  }
+  // Digits of any script read as digits: Arabic-Indic 39 is a temperature.
+  assert.equal(asciiDigits("٣٩ ١٢٠ ۳۸"), "39 120 38");
+  assert.equal(redFlag("حرارتها ٣٩"), "39");
+  // No log sign: not a log line, so the old rules decide (not in English: top).
+  for (const q of ["she is fine", "baby happy", "ህፃኑ ደህና ነው", "она весёлая"]) assert.equal(logSign(q), false, q);
+  assert.equal(ask("она весёлая", { lang: "ru" }).reason, "not in English");
+  // A "not" in any of the carers' languages: not a log line.
+  for (const q of ["she didn't drink her milk", "no poo today", "hindi natulog", "ayaw dumede", "не спит", "ما نامت", "hajalala"]) {
+    assert.equal(isLogLine(q), false, q);
+    assert.notEqual(ask(q).reason, LOG_LINE, q);
+  }
+  assert.equal(ask("no poo today").reason, "a short question about today's log", "the old rule 5, as before, in the usual lane");
+  // Log signs: an amount with its unit, a clock time, a log word in each language.
+  for (const q of ["120ml", "4.5 oz", "١٢٠ مل", "at 14:30", "2pm", "bottle", "tulog na", "amelala", "analala", "kulala", "maziwa", "شربت", "мокрый", "ተኝቷል"]) assert.equal(logSign(q), true, q);
 });
 
 test("the question loop books its call once the route is known, with the lane, before the model is called", () => {

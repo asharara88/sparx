@@ -174,11 +174,19 @@ test("every case with a tier gets it from the routing rules, with no model call"
   }
 });
 
-test("the log_line group: each is a log line by the rule, light in any member's language", async () => {
+test("the log_line group: each log is a log line by the rule, light in any member's language; each worry is top", async () => {
   const { isLogLine, ruleTier, LOG_LINE } = await import("./model-route.ts");
   const group = CASES.filter((c) => c.group === "log_line");
-  assert.ok(group.length >= 12, "the ten log lines and the two worried ones");
-  for (const c of group) {
+  const logs = group.filter((c) => c.expect.tier === "light");
+  const worried = group.filter((c) => c.id.startsWith("log_worried_"));
+  assert.equal(logs.length, 10, "the ten log lines");
+  assert.equal(worried.length, 2, "the two worried ones");
+  for (const c of worried) {
+    assert.equal(c.expect.tier, "top", c.id);
+    assert.equal(isLogLine(c.question), false, c.id);
+    for (const lang of ["en", "ar", "ru", null]) assert.equal(ruleTier({ kind: "question", question: c.question, skills: [], turns: 0, lang }).tier, "top", `${c.id} ${lang}`);
+  }
+  for (const c of logs) {
     assert.equal(isLogLine(c.question), true, c.id);
     assert.equal(c.expect.tier, "light", c.id);
     for (const lang of ["en", "ar", "ru", null]) assert.deepEqual(ruleTier({ kind: "question", question: c.question, skills: [], turns: 0, lang }), { tier: "light", reason: LOG_LINE }, `${c.id} ${lang}`);

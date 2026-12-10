@@ -572,9 +572,10 @@ Open:
   is capped per home and per member each day (README, "Spending limit"), and with
   `ASSISTANT_ROUTING=1` log lines typed in any language go to the light tier and are capped
   apart, 30 a home a day (`assistant_daily_log`, migration `…7190`; 2.5 times the busiest day
-  in the live audit, to be read again after a week of a carer using it; the Tagalog, Swahili
-  and Amharic red-flag words in `lib/assistant/model-route.ts` wait for a native speaker's
-  check, Mido's step); the child's emergency
+  in the live audit, to be read again after a week of a carer using it; a line counts as a log
+  only with a log sign, an amount, a clock time or a log word, so a worry with no question mark
+  stays at the top tier; the Tagalog, Swahili and Amharic red-flag and log words in
+  `lib/assistant/model-route.ts` wait for a native speaker's check, Mido's step); the child's emergency
   number is the family's own (new homes get it from the time zone where certain, else they type
   it). Still shared by every home and editable only from the first: roles and permissions, entry
   types, the UAE vaccine schedule and the helper's skills.

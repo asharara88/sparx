@@ -14,9 +14,13 @@
  *      Checked first, for every kind, so nothing below can send a worried question down.
  *   2. a log line, in any language or script, whatever the member's language: light. A log
  *      line is one short sentence (at most SHORT_CHARS), first in the chat, with no question
- *      mark of any script and no question word at its start ("baby drink 120ml milk",
- *      "tulog na si baby", "ህፃኑ ተኝቷል"); any skill may have matched but illness and crying,
- *      which rule 1 has already sent up. Its model call is booked in its own daily lane
+ *      mark of any script and no question word at its start, that shows it is a log: an
+ *      amount with its unit, a clock time, or a log word in one of the carers' languages
+ *      (LOG_SIGNS), and no "not", "no" or "barely" of any of them (NEGATIONS): "baby drink
+ *      120ml milk", "tulog na si baby", "ህፃኑ ተኝቷል". A short line with no log sign is not a
+ *      log line and goes on to the rules below (not in English: top). Any skill may have
+ *      matched but illness and crying, which rule 1 has already sent up. Its model call is
+ *      booked in its own daily lane
  *      (laneFor, assistant_reserve's p_lane 'log'), so a carer logging all day does not use
  *      up the home's questions.
  *   3. a milk photo: light. A brief, digest, story, week note, plan or meal plan change:
@@ -100,23 +104,51 @@ export const RED_FLAG_TERMS: readonly string[] = [
   "seizure", "fit", "convuls", "shaking", "jerking", "fell", "fall", "dropped", "hit her head", "hit his head", "bump", "injur", "hurt", "burn", "swallow", "poison", "medicine", "dose", "overdose",
   "paracetamol", "ibuprofen", "calpol", "nurofen", "panadol", "antibiotic", "antihistamine", "syrup", "drops for",
   "soft spot", "fontanel", "inconsolable", "won't stop crying", "wont stop crying", "crying for", "screaming", "pain", "emergency", "urgent", "ambulance", "hospital", "doctor", "998", "999", "911",
+  // Worries with no illness word that a log line could otherwise look like: colour, nappies,
+  // eating, a whole day of something.
+  "purple", "black", "white poo", "white stool", "poo is white", "poop is white", "pale stool", "yellow eyes", "eyes are yellow", "eyes look yellow", "yellow skin", "skin is yellow", "skin looks yellow", "jaundice",
+  "not peeing", "no pee", "hasn't peed", "hasnt peed", "not peed", "spots", "barely", "hardly", "nonstop", "non-stop", "non stop", "all day", "not interested",
   // Arabic
-  "حرارة", "حمى", "سخونة", "تنفس", "يتنفس", "تتنفس", "قيء", "تقيؤ", "استفراغ", "إسهال", "دم", "طفح", "حساسية", "تشنج", "وقعت", "سقطت", "دواء", "جرعة", "ألم", "مريضة", "مريض", "طوارئ", "مستشفى", "طبيب", "دكتور",
+  "حرارة", "حرار", "حمى", "سخونة", "سخون", "ساخن", "طول اليوم", "كل اليوم", "تنفس", "يتنفس", "تتنفس", "قيء", "تقيؤ", "استفراغ", "إسهال", "دم", "طفح", "حساسية", "تشنج", "وقعت", "سقطت", "دواء", "جرعة", "ألم", "مريضة", "مريض", "طوارئ", "مستشفى", "طبيب", "دكتور",
   // Russian
-  "температур", "жар", "дыш", "дыхан", "рвот", "тошн", "понос", "кров", "сыпь", "аллерг", "судорог", "упал", "ударил", "лекарств", "доз", "боль", "болит", "болеет", "скорая", "больниц", "врач",
+  "температур", "жар", "дыш", "дыхан", "рвот", "тошн", "понос", "кров", "сыпь", "аллерг", "судорог", "упал", "ударил", "лекарств", "доз", "боль", "болит", "болеет", "скорая", "больниц", "врач", "горяч", "весь день", "еле",
   // Tagalog, Swahili and Amharic, the languages a nanny may type in: fever, vomiting, breathing
   // trouble, a fall, blood, a rash or allergy, a seizure. NOT YET CHECKED BY A NATIVE SPEAKER
   // (Mido's step): from dictionaries, word starts as everywhere above; Ethiopic letters are
   // letters (\p{L}), so the word-start rule holds for Amharic too.
   // Tagalog
-  "lagnat", "sinuka", "suka", "nagsuka", "nagsusuka", "hirap huminga", "hindi makahinga", "nahulog", "dugo", "dumudugo", "pantal", "kombulsyon", "kumbulsyon", "nangisay",
+  // (Bare "suka" is left out: it starts "sukat", a measurement, and also means vinegar; "pantal"
+  // is in RED_FLAG_PATTERNS, so "pantalon", trousers, does not count.)
+  "lagnat", "nagsuka", "nagsusuka", "magsusuka", "sumuka", "sumusuka", "sinuka", "sinusuka", "isinuka", "isinusuka", "susuka",
+  "hirap huminga", "hindi makahinga", "nahulog", "nauntog", "untog", "nabagok", "dugo", "dumudugo", "kombulsyon", "kumbulsyon", "nangisay", "buong araw",
   // Swahili
-  "homa", "kutapika", "anatapika", "ametapika", "kupumua", "ameanguka", "alianguka", "damu", "upele", "degedege",
+  "homa", "kupumua", "damu", "upele", "degedege", "siku nzima", // vomiting and a fall: RED_FLAG_PATTERNS
   // Amharic
-  "ትኩሳት", "ማስታወክ", "አስታወከ", "መተንፈስ", "ወደቀ", "ደም", "ሽፍታ", "መንቀጥቀጥ",
+  "ትኩሳት", "ማስታወክ", "አስታወከ", "ተፋ", "አስመለሰ", "ማስመለስ", "መተንፈስ", "ወደቀ", "ደም", "ሽፍታ", "መንቀጥቀጥ", "ቀኑን ሙሉ",
+];
+
+/**
+ * Red flags a plain word start cannot hold: Swahili verbs carry their person and tense in front
+ * ("a-li-tapika", "a-me-anguka"), and Tagalog "pantal" (a rash) starts "pantalon" (trousers).
+ * Same caveat as above: not yet checked by a native speaker.
+ */
+export const RED_FLAG_PATTERNS: readonly [string, RegExp][] = [
+  ["tapika", /tapika/iu],
+  ["anguka", /anguka/iu],
+  ["pantal", /(?:^|[^\p{L}])pantal(?!on)/iu],
 ];
 
 const LETTER = /\p{L}/u;
+
+/** Digits of any script as ASCII ("٣٩" is 39), so a temperature or an amount reads the same in every language. */
+const DIGIT_ZEROS = [0x0660, 0x06f0, 0x07c0, 0x0966, 0x09e6, 0x0a66, 0x0ae6, 0x0b66, 0x0be6, 0x0c66, 0x0ce6, 0x0d66, 0x0e50, 0x0ed0, 0x0f20, 0x1040, 0x17e0, 0x1810, 0xff10];
+export function asciiDigits(text: string): string {
+  return text.replace(/\p{Nd}/gu, (d) => {
+    const c = d.codePointAt(0)!;
+    const zero = DIGIT_ZEROS.find((z) => c >= z && c <= z + 9);
+    return zero === undefined ? d : String(c - zero);
+  });
+}
 
 /** Does the text hold the term, starting at a word start? Digits ("38") must stand as their own number. */
 export function holdsTerm(text: string, term: string): boolean {
@@ -137,35 +169,45 @@ export function holdsTerm(text: string, term: string): boolean {
 
 /**
  * Falling asleep is not a fall: "fell asleep", "falling asleep", "fell back asleep", "fell into
- * a nap", where the sleep word comes right after (one word between at most). Only these words
- * are taken out before "fell" and "fall" are looked for, so "she fell off the bed and fell
- * asleep" is still a fall.
+ * a nap", where the sleep word comes right after, with at most one of a few sleep words between
+ * ("back", "fast", "sound"...). Only these words are taken out before "fell" and "fall" are
+ * looked for, so "she fell off the bed and fell asleep" and "she fell over asleep" are still a fall.
  */
-const FALL_ASLEEP = /\b(?:fell|falls?|falling|fallen)\s+(?:[a-z]+\s+)?(?:asleep|into\s+(?:a\s+)?(?:[a-z]+\s+)?(?:nap|sleep|doze))\b/gi;
+const FALL_ASLEEP = /\b(?:fell|falls?|falling|fallen)\s+(?:(?:back|right|fast|sound|straight|finally|quickly)\s+)?(?:asleep|into\s+(?:a\s+)?(?:(?:deep|long|short|quick|little|good)\s+)?(?:nap|sleep|doze))\b/gi;
 const FALL_TERMS = new Set(["fell", "fall"]);
-/** A wet diaper is the usual thing to log; only few, none or dry ones are a worry. */
+/**
+ * A wet diaper is the usual thing to log; only few, none or dry ones are a worry: a few-word, a
+ * "not" or a small count among the three words before it ("hasn't had a wet diaper", "just one
+ * wet diaper", "1 wet nappy today").
+ */
 const WET_TERMS = new Set(["wet napp", "wet diaper"]);
-const FEW_WORDS = new Set(["no", "few", "fewer", "only", "dry"]);
+const FEW_WORDS = new Set([
+  "no", "few", "fewer", "only", "dry", "just", "any", "zero", "0", "one", "1", "without", "since", "last",
+  "not", "hasn't", "hasnt", "haven't", "havent", "hadn't", "hadnt", "didn't", "didnt", "isn't", "isnt", "never",
+]);
 
 /** The term at a word start with one of FEW_WORDS among the three words before it. */
 function fewWet(text: string, term: string): boolean {
   const t = text.toLowerCase();
   for (let i = t.indexOf(term); i >= 0; i = t.indexOf(term, i + 1)) {
     if (i > 0 && LETTER.test(t[i - 1])) continue;
-    const before = t.slice(0, i).split(/[^\p{L}\p{N}']+/u).filter(Boolean).slice(-3);
+    const before = t.slice(0, i).replace(/\u2019/g, "'").split(/[^\p{L}\p{N}']+/u).filter(Boolean).slice(-3);
     if (before.some((w) => FEW_WORDS.has(w))) return true;
   }
   return false;
 }
 
 export function redFlag(question: string): string | null {
-  const noSleepFall = question.replace(FALL_ASLEEP, " ");
+  const q = asciiDigits(question);
+  const noSleepFall = q.replace(FALL_ASLEEP, " ");
   return (
     RED_FLAG_TERMS.find((term) => {
       if (FALL_TERMS.has(term)) return holdsTerm(noSleepFall, term);
-      if (WET_TERMS.has(term)) return fewWet(question, term);
-      return holdsTerm(question, term);
-    }) ?? null
+      if (WET_TERMS.has(term)) return fewWet(q, term);
+      return holdsTerm(q, term);
+    }) ??
+    RED_FLAG_PATTERNS.find(([, re]) => re.test(q))?.[0] ??
+    null
   );
 }
 
@@ -186,17 +228,58 @@ const SENTENCE_END = /(?<!\d)\.|\.(?!\d)|[?!؟።？፧]/;
 /** The reason ruleTier gives a log line; laneFor books those in their own lane. */
 export const LOG_LINE = "a log line";
 
+/** An amount with its unit ("120ml", "4.5 oz", "١٢٠ مل") or a clock time ("2pm", "14:30"); digits already ASCII. */
+const AMOUNT = /\d+(?:[.,]\d+)?\s*(?:ml|oz|g|kg|lbs?|cm|mins?|minutes?|hrs?|hours?|h|мл|г|кг|см|мин|مل|ملل|غ|غرام|كغ|سم|ሚሊ)(?!\p{L})/iu;
+const CLOCK = /(?:^|[^\d])\d{1,2}(?::\d{2})?\s*(?:am|pm)(?!\p{L})|(?:^|[^\d:])\d{1,2}:\d{2}(?![\d:])/iu;
+/**
+ * Log words, matched on word starts: feeds, nappies, sleep, waking, food, a bath. English and
+ * nanny English, Tagalog, Arabic, Russian, Amharic. Swahili is in SWAHILI_LOG, since its verbs
+ * carry the person in front. The Tagalog, Arabic-dialect, Amharic and Swahili words are not yet
+ * checked by a native speaker (Mido's step).
+ */
+export const LOG_SIGNS: readonly string[] = [
+  "bottle", "ml", "oz", "feed", "fed", "drink", "drank", "milk", "formula", "breast", "boob", "nursed", "nursing", "latch", "pump", "burp",
+  "diaper", "nappy", "nappies", "pampers", "wet", "poo", "pee", "dirty", "change", "sleep", "slept", "nap", "asleep", "awake", "wake", "woke",
+  "bath", "ate", "eat", "food", "solids", "puree", "purée", "meal", "snack", "breakfast", "lunch", "dinner", "tummy time", "weigh",
+  // Tagalog
+  "tulog", "natulog", "nakatulog", "gising", "nagising", "dede", "dumede", "gatas", "kain", "kumain", "lampin", "ihi", "umihi", "tae", "dumumi", "ligo", "naligo", "pinalitan", "palit",
+  // Arabic
+  "رضع", "رضاع", "شرب", "حليب", "نام", "نوم", "صحي", "صحت", "صحى", "استيقظ", "حفاض", "بامبرز", "غيرت", "تغيير", "براز", "بول", "أكل", "اكل", "حمام", "استحم",
+  // Russian
+  "бутылоч", "смес", "молок", "грудь", "кормил", "покорм", "выпил", "подгуз", "памперс", "мокр", "какал", "покакал", "пописал", "спит", "спал", "уснул", "заснул", "сон", "проснул", "купал", "поел",
+  // Amharic
+  "ተኛ", "ተኝ", "ነቃ", "ነቅ", "ጠባ", "ጠጣ", "ወተት", "ዳይፐር", "ሽንት", "ሸና", "በላ", "ታጠበ",
+];
+/** Swahili: a person and a tense in front of the verb ("a-me-lala", "a-li-nyonya", "ku-lala"); a "ha-" (not) in front does not count. */
+const SWAHILI_LOG = /(?:^|[^\p{L}])(?:(?:ku|(?:a|ni|u|tu|m|wa)(?:me|li|na|ta)))(?:lala|amka|nyonya|nywa|kojoa|oga)|(?:^|[^\p{L}])(?:maziwa|nepi|chupa|usingizi)/iu;
+/**
+ * "Not", "no", "barely", in the same languages: a line that says something did not happen is
+ * not logged by the light model ("she didn't drink", "hindi natulog", "не спит"). Word starts
+ * where the word stands alone (Amharic says "not" inside the verb, so a negated verb is not a
+ * log sign there to begin with; Swahili likewise, see SWAHILI_LOG).
+ */
+const NEGATIONS = /(?:^|[^\p{L}'])(?:not|no|nothing|none|never|won't|wont|didn't|didnt|doesn't|doesnt|hasn't|hasnt|haven't|havent|isn't|isnt|can't|cant|cannot|refus\p{L}*|barely|hardly|hindi|ayaw|wala|не|нет|ни|ما|لا|لم|لن|مش|مو|ليس|hapana|hataki)(?![\p{L}'])/iu;
+
+/** Does the line show it is a log: an amount, a clock time or a log word? */
+export function logSign(question: string): boolean {
+  const q = asciiDigits(question);
+  return AMOUNT.test(q) || CLOCK.test(q) || SWAHILI_LOG.test(q) || LOG_SIGNS.some((w) => holdsTerm(q, w));
+}
+
 /**
  * A log line: what a carer types to log something, in any language. One short sentence
  * (1 to SHORT_CHARS characters), first in the chat, no question mark of any script anywhere,
- * and no question word at its start. Rule 2 also needs that no red-flag term and neither the
- * illness nor the crying skill matched; those are checked before it.
+ * no question word at its start, a log sign (logSign) and no negation. Rule 2 also needs that
+ * no red-flag term and neither the illness nor the crying skill matched; those are checked
+ * before it. A missing question mark alone is not enough: "she pooped black" or "حرارتها
+ * عالية" has none, and must not reach the light model.
  */
 export function isLogLine(question: string, turns = 0): boolean {
   const q = question.trim();
   if (turns !== 0 || q.length < 1 || q.length > SHORT_CHARS) return false;
   if (QUESTION_MARK.test(q) || QUESTION.test(q)) return false;
-  return q.split(SENTENCE_END).filter((s) => s.trim()).length === 1;
+  if (q.split(SENTENCE_END).filter((s) => s.trim()).length !== 1) return false;
+  return logSign(q) && !NEGATIONS.test(q);
 }
 
 /** What the rules say, whatever the switch says. */

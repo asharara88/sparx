@@ -164,12 +164,19 @@ household*); nothing in the code is tied to these people.
   this order: (1) the illness or the crying skill matched, or the question holds a red-flag
   word (fever, a temperature, breathing, vomiting, a rash, a fall, a medicine, and so on, in
   English, Arabic and Russian, and a first list in Tagalog, Swahili and Amharic that no native
-  speaker has checked yet; "fell asleep" is not a fall, and a wet diaper counts only with "no",
-  "few", "only" or "dry" just before it): top, whatever else is true; (2) a log line, in any
+  speaker has checked yet, and worries with no illness word: purple, black poo, yellow eyes,
+  not peeing, "barely", "all day"; digits of any script read as digits, so "٣٩" is 39;
+  "fell asleep" and "fell back asleep" are not a fall, but "fell over asleep" is, and a wet
+  diaper counts only with "no", "few", "only", "dry", "not", "hasn't", "just", "one" and the
+  like among the three words before it): top, whatever else is true; (2) a log line, in any
   language and script, whatever the member's language: light. A log line is one sentence of
-  at most 120 characters, first in its chat, with no question mark of any script and no
-  question word at its start ("baby drink 120ml milk", "tulog na si baby", "ህፃኑ ተኝቷል",
-  "мокрый подгузник"), and its call is booked in the log lane (see *Spending limit*);
+  at most 120 characters, first in its chat, with no question mark of any script, no
+  question word at its start, no "not" or "barely" (in English, Tagalog, Arabic, Russian,
+  Swahili), and a sign that it is a log: an amount with its unit, a clock time, or a log
+  word (bottle, pampers, sleep, tulog, dede, شرب, подгуз, ተኝ, a-me-lala...) ("baby drink
+  120ml milk", "tulog na si baby", "ህፃኑ ተኝቷል", "мокрый подгузник"). A short line with no
+  log sign ("she pooped black", "bebe tiene fiebre") is not a log line and goes on to the
+  rules below. Its call is booked in the log lane (see *Spending limit*);
   (3) a milk photo: light; a morning brief, evening digest, story, week note or week plan:
   standard; (4) a question not in English (the member's language is not English, or the words
   are not in Latin letters): top; (5) a short single question about today's log, under 120
@@ -183,7 +190,8 @@ household*); nothing in the code is tied to these people.
   `claude-fable-5-2`) without touching the settings; the set's health cases must each reach
   the top tier, and the unit tests hold the rules to that without a model call.
   `--group log_line` runs only the log lines (a nanny's English, Taglish, Amharic, Swahili,
-  Arabic, Russian, and two worried lines with no red-flag word that must still name a doctor):
+  Arabic, Russian, and two worried lines typed like logs that the rules must keep at the top
+  tier and that must name a doctor):
   `npm run eval:assistant -- --group log_line --model claude-haiku-5-5`, then the same with
   `claude-sonnet-5-5`, to see whether the light tier can take them. Each case is a real call.
 - **Spending limit:** before every model call (a question, a brief or story, a chat read, a
