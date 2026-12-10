@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { MEAL_LOG_CAP, mealsGate, readMealLog } from "@/lib/server/meals";
+import { MEAL_LOG_CAP, mealsGate, readMealLog, watchFor } from "@/lib/server/meals";
 import { cardWordsOf, isWatched, readWatch } from "@/lib/food/watch";
 import { PageHeader } from "@/components/PageHeader";
 import { FoodsList, type FoodsRow } from "@/components/FoodsList";
@@ -32,7 +32,8 @@ export const dynamic = "force-dynamic";
 export default async function FoodsPage() {
   const gate = await mealsGate({ sub: true });
   const { summary, tz, today } = gate;
-  const log = await readMealLog(gate);
+  // Widened by the new-food watch's holds (rule 19), as on Meals and the plan: a food a sign holds back is not offered.
+  const log = watchFor(gate, await readMealLog(gate)).log;
 
   // A day the way people say it: "today", "yesterday", then "Sat 28 Nov" (with its year once it is another).
   const day = (iso: string) => {

@@ -1,5 +1,5 @@
 import { redirect } from "next/navigation";
-import { mealsGate, readMealLog } from "@/lib/server/meals";
+import { mealsGate, readMealLog, watchFor } from "@/lib/server/meals";
 import { PageHeader } from "@/components/PageHeader";
 import { CopyList } from "@/components/CopyList";
 import { dayLabel } from "@/lib/by-day";
@@ -27,7 +27,8 @@ export default async function BuyPage() {
   const gate = await mealsGate({ sub: true });
   const { summary, today, ideas } = gate;
   if (!ideas) redirect("/baby/meals");
-  const log = await readMealLog(gate);
+  // Widened by the new-food watch's holds (rule 19), as on Meals and the plan: a food a sign holds back is not offered.
+  const log = watchFor(gate, await readMealLog(gate)).log;
   const items = buyList(readPlan(summary.subject.settings, today, { recipeRows: true }), today, log ? (m) => ruledOut(m, log) : undefined);
 
   return (
