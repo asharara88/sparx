@@ -1,5 +1,6 @@
 import Link from "next/link";
-import { MEAL_LOG_CAP, mealsGate, readMealLog } from "@/lib/server/meals";
+import { MEAL_LOG_CAP, mealsGate, readMealLog, watchFor } from "@/lib/server/meals";
+import { cardWordsOf, isWatched, readWatch } from "@/lib/food/watch";
 import { PageHeader } from "@/components/PageHeader";
 import { FoodsList, type FoodsRow } from "@/components/FoodsList";
 import { cap, possessive } from "@/lib/names";
@@ -31,7 +32,8 @@ export const dynamic = "force-dynamic";
 export default async function FoodsPage() {
   const gate = await mealsGate({ sub: true });
   const { summary, tz, today } = gate;
-  const log = await readMealLog(gate);
+  // Widened by the new-food watch's holds (rule 19), as on Meals and the plan: a food a sign holds back is not offered.
+  const log = watchFor(gate, await readMealLog(gate)).log;
 
   // A day the way people say it: "today", "yesterday", then "Sat 28 Nov" (with its year once it is another).
   const day = (iso: string) => {
@@ -48,10 +50,13 @@ export default async function FoodsPage() {
   });
   // The pill is how the newest meal of it went: "refused" (migration 7145), else "a taste" when that was the amount.
   // Opened, the row says how often she refused it and her tummy after it ("tummy: gas twice"): facts, never a hold.
+  // "watched 3 days" (the new-food watch, rule 33): last in that order, only while the watch is on.
+  const stored = readWatch(summary.subject.settings);
+  const cardWords = cardWordsOf(summary.subject.profile?.allergies);
   const often = (n: number) => (n === 1 ? "once" : n === 2 ? "twice" : `${n} times`);
   const foods: FoodsRow[] = (log?.foods ?? []).map((f) => ({
     key: f.key, name: f.food, times: f.times, last: day(f.lastAt),
-    pill: f.lastRefused ? "refused" : f.lastAmount?.toLowerCase() === "a taste" ? "a taste" : null,
+    pill: f.lastRefused ? "refused" : f.lastAmount?.toLowerCase() === "a taste" ? "a taste" : gate.watch && !!log && isWatched(f.food, stored, log, cardWords, tz) ? "watched 3 days" : null,
     refused: f.refused, tummy: f.tummy.map((t) => `tummy: ${t.word.toLowerCase()} ${often(t.times)}`),
   }));
 

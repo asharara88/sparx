@@ -1,9 +1,10 @@
 import { redirect } from "next/navigation";
-import { ideasOf, mealsGate, readMealLog } from "@/lib/server/meals";
+import { ideasOf, mealsGate, readMealLog, watchFor } from "@/lib/server/meals";
+import { nextNewFood } from "@/lib/food/watch";
 import { PageHeader } from "@/components/PageHeader";
 import { PlanIdea } from "@/components/PlanIdea";
 import { ideaDays, planRows, readPlan, type IdeaDay } from "@/lib/food/plan";
-import { ALLERGEN_FIRST, allergenIn, carrierLogged, gapDays, GUIDE_READER, held, holdsNew, IDEA_GAP, IDEA_HELD, IDEA_WAITS, mealOfRecipe, SERVE_WARM, STAY, TEXTURE } from "@/lib/food/guide";
+import { ALLERGEN_FIRST, allergenIn, carrierLogged, gapDays, GUIDE_READER, held, holdsNew, IDEA_GAP, IDEA_HELD, IDEA_WAITS, mealOfRecipe, newFoodNotOn, WATCH_ONE_AT_A_TIME, SERVE_WARM, STAY, TEXTURE } from "@/lib/food/guide";
 import { ageInDays } from "@/lib/stage";
 
 export const dynamic = "force-dynamic";
@@ -36,7 +37,8 @@ export default async function IdeaPage({ params }: { params: Promise<{ id: strin
   const { id } = await params;
   const recipe = ideasOf(gate).find((r) => r.id === id);
   if (!recipe) redirect("/baby/meals/guide");
-  const log = await readMealLog(gate);
+  // With the new-food watch on, its holds widen the log (rule 19) and an idea with a new part waits for the next new food's day.
+  const { watches, log } = watchFor(gate, await readMealLog(gate));
   // Without her log nothing is known of what is on record: the idea is read, not planned from here, and nothing is said of a reaction.
   const isHeld = !!log && held(recipe, log, holdsNew(log, summary.subject.profile?.allergies));
   const firstTime = !!recipe.allergen && !!log && log.complete && !allergenIn(log, recipe.allergen);
@@ -49,7 +51,9 @@ export default async function IdeaPage({ params }: { params: Promise<{ id: strin
   const plan = readPlan(summary.subject.settings, today, { recipeRows: true });
   const days: IdeaDay[] = parent && log && !isHeld && !waits ? ideaDays(plan, today, perDay, stage.toddler, idea) : [];
   // A first taste of an allergen: the days too close to another one are listed and cannot be tapped.
-  const first = log && recipe.allergen && !allergenIn(log, recipe.allergen) ? { wait: gapDays(recipe, log, plan, today, tz), why: IDEA_GAP } : undefined;
+  const gap = log && recipe.allergen && !allergenIn(log, recipe.allergen) ? { wait: gapDays(recipe, log, plan, today, tz), why: IDEA_GAP } : undefined;
+  const watchWait = gate.watch && gate.band !== null && log ? newFoodNotOn(recipe, log, plan, today, nextNewFood(watches, today, tz).day, tz) : [];
+  const first = watchWait.length > 0 ? { wait: [...new Set([...(gap?.wait ?? []), ...watchWait])].sort(), why: gap ? gap.why : WATCH_ONE_AT_A_TIME } : gap;
 
   return (
     <div className="flex flex-col gap-4">

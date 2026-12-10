@@ -10,7 +10,7 @@ import { PrintButton } from "@/components/PrintButton";
 import { PageHeader } from "@/components/PageHeader";
 import { meOnce } from "@/lib/server/me";
 import { homeSummary } from "@/lib/server/child";
-import { mealTitle, reactionOf, refusedMeal, tummyOf } from "@/lib/food/log";
+import { mealTitle, reactionOf, reactionTime, refusedMeal, tummyOf } from "@/lib/food/log";
 
 export const dynamic = "force-dynamic";
 
@@ -51,8 +51,13 @@ export default async function LanaExportPage({ searchParams }: { searchParams: P
     .eq("subject_id", s.id).eq("type_id", "lana.meal").is("deleted_at", null)
     .gte("occurred_at", dayRange(from, tz).from).lt("occurred_at", dayRange(to, tz).to)
     .order("occurred_at", { ascending: true }).limit(1000);
+  // A reaction seen later than its meal (a sign from the new-food watch): ", seen Thu 10 Dec 19:00", so a doctor can tell the two apart.
+  const seenWhen = (m: Pick<EntryRow, "occurred_at" | "payload">) => {
+    const at = reactionTime(m.payload, m.occurred_at, Date.now());
+    return at === m.occurred_at ? "" : `, seen ${fmtDate(at, tz)} ${fmtTime(at, tz)}`;
+  };
   const mealLines = ((mealData ?? []) as Pick<EntryRow, "id" | "occurred_at" | "payload">[])
-    .map((m) => ({ id: m.id, at: m.occurred_at, words: [mealTitle(m), refusedMeal(m) ? "refused" : null, reactionOf(m) ? `reaction: ${reactionOf(m).toLowerCase()}` : null, tummyOf(m) ? `tummy: ${tummyOf(m).toLowerCase()}` : null].filter(Boolean).join(" · ") }))
+    .map((m) => ({ id: m.id, at: m.occurred_at, words: [mealTitle(m), refusedMeal(m) ? "refused" : null, reactionOf(m) ? `reaction: ${reactionOf(m).toLowerCase()}${seenWhen(m)}` : null, tummyOf(m) ? `tummy: ${tummyOf(m).toLowerCase()}` : null].filter(Boolean).join(" · ") }))
     .filter((m) => m.words.includes(" · "));
   const vax = vaxData as VaccinesData | RpcError | null;
   const vaccines = vax?.ok ? vax.items.filter((v) => v.status !== "upcoming") : [];

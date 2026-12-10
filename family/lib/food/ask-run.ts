@@ -7,7 +7,7 @@ import { pickModel, routeUsage } from "@/lib/assistant/run";
 import { checkAllowance } from "@/lib/assistant/allowance";
 import { anthropicOptions, friendlyModelError, modelConfigured } from "@/lib/server/anthropic";
 import { homeSummary } from "@/lib/server/child";
-import { allergenOptions, ideasOf, mealsView, readMealLog } from "@/lib/server/meals";
+import { allergenOptions, ideasOf, mealsView, readMealLog, firstBirthdayOf } from "@/lib/server/meals";
 import { ideasLevel } from "@/lib/food/guide";
 import { ASK_TIMEOUT_MS, askRequest } from "@/lib/food/ask";
 import { runAsk, type AskCallResult, type AskView } from "@/lib/food/ask-flow";
@@ -60,6 +60,9 @@ export async function askPlanChange(supabase: SupabaseClient, me: Me, body: { ch
           ageDays: ageInDays(summary.subject.birth_date, now, tz),
           ideasList: ideasOf(v),
           allergens: allergenOptions(v).filter((a) => a !== "None"),
+          watch: v.watch,
+          now,
+          firstBirthday: firstBirthdayOf(summary.subject.birth_date),
         };
       },
       readLog(summary, view) {

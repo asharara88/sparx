@@ -134,6 +134,11 @@ sources at the bottom.
    button, the card, "40 min ago" becomes "just now") and the server catches up behind
    it; a refused tap puts the screen back and says why. Nothing on screen waits for a
    round trip: a tap that waits for the server feels like a tap that did nothing.
+   Three taps wait, on purpose, and say so while they do: Fill's **Use these**, the helper's
+   **Use these days**, and the new-food watch's sign ("Saving…"). Each saves something a
+   person must see saved: a week shown saved and not saved is a week lost, and a sign shown
+   saved and not saved is a reaction lost. A sign that cannot reach the server is kept on the
+   phone and says so ("The new-food watch", below).
    The same for a tab: the loading skeleton shows the moment it is tapped (`PageSwap`), and
    no link prefetches: each prefetch was a whole server render with its own sign-in checks,
    six of them on every open of Home and thirteen on More, for a skeleton the phone can show
@@ -349,6 +354,12 @@ bottom bar as a grid of tiles.
    seen. From day 8 it sits behind the due vaccine, so a vaccine never waits behind a settings
    line for more than a week; after 30 days it is gone for that age. An overdue vaccine is
    always ahead of it. Saving the day, or "Keep it as it is", clears it for both parents.
+   The new-food watch (below, behind `FOOD_WATCH`) adds three candidates in rule 3's order: a
+   sign seen in a watch ("Rash seen after zucchini", amber) right after the overdue vaccine;
+   a watch running ("Zucchini: check her" when a check is open, else "Zucchini · watching")
+   before a vaccine that is due; and, for a parent, a watch ready to mark, last but the
+   pumping nudge. Home's line is shorter than Meals' row (48 px, one line), so whether a check
+   is due is carried by colour, the amber dot (rule 7: *needs a look*), not by more words.
 5. **Log**, one white card at the thumb (Mido, 9 November: the helper is becoming the main
    way to log). On top, four **rows** (Feed, Sleep, Diaper, and a fourth that grows with
    the child: Meal once she eats, from 24 weeks; before that Pump while the parent who pumps
@@ -1022,6 +1033,46 @@ words 60 → 63, 1.8 screens. Every figure within budget; the phone checks pass 
 makes no new database call (the button reads what the plan already read), and the sheet's body
 loads only on the first tap, so the plan's JavaScript should stay inside its 910 kB; the speed
 check against a production build is still to be run, and its figures go here.
+
+### The new-food watch (`FOOD_WATCH`, December)
+
+Mido, 10 December: "go with the new-food watch". After each new food a baby under one eats, a
+short checklist for 3 days that a parent or a carer ticks: nothing seen, or the sign seen. Every
+line of it is health text (`docs/HEALTH_CLAIMS.md`, P30 to P34) and none is read yet, so it has
+its own switch, `FOOD_WATCH` (`1` on, anything else off), and shows only where `MEAL_IDEAS`
+shows the guide too. Off, nothing below exists and no screen reads one more row.
+
+- **Meals**: on today, the watch's row takes the place of the card's "New this week" line:
+  "Zucchini · watching", with the amber dot while a check is open ("check now"). One row, one
+  number at most (the day of the watch). A tap opens **the watch's sheet**: the ambulance line
+  first, above everything; the two headings ("In the first 2 hours", "Later, and over the next
+  days") with their signs as rows to tap; "Another sign"; and a foot pinned to the bottom with
+  one button: **Nothing seen** while a check is open, **Mark as watched** for a parent once the
+  3 days are over and clean. A sign waits for the server ("Saving…", rule 9), then shows what
+  to do and **Undo** for 30 seconds. "Meals shows no advice sentence" holds, except the watch
+  sheet, which ends with the reader line ("Not yet read by a paediatrician."), for carers too.
+- **Home**: three Now candidates (Home, item 4). Each opens Meals with that watch's sheet.
+- **The plan**: with the watch on, "New" on a row means the row's food has a part not in her
+  log; the parent's foot line under the week names the next new food's day ("Next new food:
+  Saturday. One new food at a time."), or "Reaction logged: ask the doctor." for 3 days after a
+  reaction seen in a watch; a day's sheet that would hold two new foods starts with "Two foods
+  at once: if there is a reaction, you will not know which." Fill the week places at most one
+  new food every 3 days.
+- **Her foods**: a food watched and clean wears the grey pill "watched 3 days".
+- Carers see the watch, its sheet and its Home lines (they are the ones with her); only a
+  parent marks a food watched.
+- A sign saved with no signal is kept on the phone (`lib/food/watch-pending.ts`) and sent when
+  the sheet, Meals or Home opens again; the sheet says "Not saved yet. It is kept on this phone
+  and sent when you are online."
+
+Measured 10 December on production builds, screenshot mode, Lana's demo home as the admin, both
+switches on (blocks · taps · numbers · words · screens, main → watch): Home's first screen
+6 · 18 · 11 · 57 · 0.8, unchanged (the watch's "Avocado · check due" waits behind More, under
+the day's diaper tip, rule 3); Meals 8 · 8 · 7 · 50 · 1 → 8 · 9 · 9 · 52 · 1.1 (the row and its
+day count); the plan 8 · 13 · 4 · 58 · 1 → 8 · 13 · 4 · 63 · 1.1 (the line heads Fill's block,
+so no block is added); her foods 8 · 9 · 3 · 49 · 1, unchanged. The phone checks pass at 390 and
+320 px. Speed check: database calls Home 9, Meals 4, the plan 3, as on main; JavaScript Home
+954 → 955 kB, Meals 901 → 909 kB (of 910: the sheet), the plan 911 → 912 kB.
 
 ### Milk
 

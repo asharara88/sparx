@@ -1,14 +1,16 @@
 import { redirect } from "next/navigation";
 import type { EntryRow } from "@/lib/types";
 import { can } from "@/lib/types";
-import { allergenOptions, ideasOf, mealsGate, readMealLog } from "@/lib/server/meals";
+import { allergenOptions, ideasOf, mealsGate, readMealLog, watchFor } from "@/lib/server/meals";
+import { nextNewFood } from "@/lib/food/watch";
+import { dateWords } from "@/lib/time";
 import { modelConfigured } from "@/lib/server/anthropic";
 import { PageHeader } from "@/components/PageHeader";
 import { Doors } from "@/components/MealDoors";
 import { MealPlanWeek, type PlanIdeas, type WeekDay } from "@/components/MealPlanWeek";
 import { foodKey, reactionFor, reactionWord, type FoodLog } from "@/lib/food/log";
 import { PLAN_FOOD_MAX, planDoneDay, plannedNew, planRows, planWeek, prefill, readPlan } from "@/lib/food/plan";
-import { allergenIn, carrierLogged, buyList, fillWeek, gapDays, GUIDE, GUIDE_READER, held, heldBack, holdsNew, noChip, reactionOn, ruledOut, underOne } from "@/lib/food/guide";
+import { allergenIn, carrierLogged, buyList, fillWeek, gapDays, GUIDE, GUIDE_READER, held, heldBack, holdsNew, newFoodNotOn, noChip, reactionOn, ruledOut, twoNewDays, underOne, WATCH_ONE_AT_A_TIME, WATCH_REACTION_LOGGED, WATCH_TWO_FOODS } from "@/lib/food/guide";
 import { askChips, askState } from "@/lib/food/ask";
 import type { PlanAsk } from "@/lib/food/ask-types";
 import { recipeById } from "@/lib/food/recipes";
@@ -59,8 +61,13 @@ export default async function MealPlanPage() {
   const gate = await mealsGate({ sub: true });
   const { summary, tz, today, now, stage, mealType, canAdd, parent, ideas, ideaRows, band } = gate;
   if (!mealType) redirect("/baby/meals");
-  const read = await readMealLog(gate);
+  const fetched = await readMealLog(gate);
+  // The new-food watch (lib/server/meals.ts `watchFor`): the log widened by its holds (rule 19), and the next new food's day for the plan's parts.
+  const { watches, log: read } = watchFor(gate, fetched);
   const log = read ?? UNREAD;
+  const watchParts = gate.watch && band !== null && !!read;
+  const next = watchParts ? nextNewFood(watches, today, tz) : null;
+  const newFrom = next?.day;
   const plan = readPlan(summary.subject.settings, today, { recipeRows: ideaRows });
   // The ideas for her age, and whether new allergens wait (a reaction on record, or an allergy on her card).
   const offered = ideasOf(gate);
@@ -85,7 +92,7 @@ export default async function MealPlanPage() {
       // No one tap for a held idea, nor, while the switch is on for anyone, for any meal a reaction on record points at, one with an allergen while a reaction cannot be placed, or one the guide's "Not yet" list rules out (lib/food/guide.ts `heldBack`).
       const holdRow = (!!recipe && held(recipe, log, hold)) || (strict && heldBack(row.meal, log, baby));
       // The row leads to how it is made only while the ideas are shown: from her first birthday it is a plain food.
-      return { ...row, fact: { isNew: plannedNew(row.meal, log), onRecord: onRecord ? reactionWord(onRecord.reaction) : null, fill: d === 0 && canAdd ? prefill(row.meal, log, recipe, holdRow) : null, recipe: ideas ? (recipe?.id ?? null) : null } };
+      return { ...row, fact: { isNew: plannedNew(row.meal, log, gate.watch), onRecord: onRecord ? reactionWord(onRecord.reaction) : null, fill: d === 0 && canAdd ? prefill(row.meal, log, recipe, holdRow, gate.watch) : null, recipe: ideas ? (recipe?.id ?? null) : null } };
     }),
   }));
   // Today's meals, newest first, as home_summary holds them: no call of their own.
@@ -100,13 +107,28 @@ export default async function MealPlanPage() {
     // Meals logged today that no planned row counts: that many of today's empty rows are behind her.
     const counted = planDoneDay(week[0]?.rows.map((r) => r.meal) ?? [], todayMeals).filter(Boolean).length;
     // A first taste of an allergen is offered only on the days the three-day gap allows (`gapDays`).
-    planIdeas = { chips: chips.map((r) => ({ id: r.id, title: r.title, allergen: r.allergen, ...(r.allergen && !allergenIn(log, r.allergen) ? { notOn: gapDays(r, log, plan, today, tz) } : {}) })), fill: fillWeek(week, offered, log, { hold, tz, eatenToday: Math.max(0, todayMeals.length - counted) }) };
+    // With the watch on, an idea with a new part waits for the next new food's day too (`newFoodNotOn`), merged with the allergen gap.
+    const notOnOf = (r: (typeof chips)[number]) => {
+      const gap = r.allergen && !allergenIn(log, r.allergen) ? gapDays(r, log, plan, today, tz) : null;
+      const watchDays = newFrom ? newFoodNotOn(r, log, plan, today, newFrom, tz) : [];
+      if (!gap && watchDays.length === 0) return {};
+      return { notOn: [...new Set([...(gap ?? []), ...watchDays])].sort() };
+    };
+    // "Saturday" inside the week on screen, else "13 December" (P34's line under the week).
+    const dayWords = (d: string) => dateWords(new Date(d + "T12:00:00Z"), d <= week[week.length - 1].date ? { weekday: "long", timeZone: "UTC" } : { day: "numeric", month: "long", timeZone: "UTC" });
+    const footLine = next?.afterReaction ? WATCH_REACTION_LOGGED : newFrom && newFrom > today ? `Next new food: ${dayWords(newFrom)}. ${WATCH_ONE_AT_A_TIME}` : null;
+    planIdeas = {
+      chips: chips.map((r) => ({ id: r.id, title: r.title, allergen: r.allergen, ...notOnOf(r) })),
+      fill: fillWeek(week, offered, log, { hold, tz, eatenToday: Math.max(0, todayMeals.length - counted), ...(newFrom ? { newFrom } : {}) }),
+      newFood: footLine ? { line: footLine } : null,
+      twoNewDays: newFrom ? { dates: twoNewDays(plan, log, today, newFrom), text: WATCH_TWO_FOODS } : null,
+    };
   }
   // "Change the week" (lib/food/ask.ts): a parent's, where the ideas are on, her log was read, the helper is theirs and set up,
   // and the helper may change some day of this week. Worked out from what the page already read: no call of its own.
   let ask: PlanAsk | null = null;
   if (parent && ideas && read && !gate.me.preview && can(gate.me, "assistant", "view") && modelConfigured()) {
-    const input = { today, tz, ageDays: age, log, plan, ideas: offered, allergens: allergenOptions(gate), cardAllergies: summary.subject.profile?.allergies };
+    const input = { today, tz, ageDays: age, log, plan, ideas: offered, allergens: allergenOptions(gate), cardAllergies: summary.subject.profile?.allergies, newFrom: newFrom ?? null };
     const state = askState(input);
     if (!state.off) ask = { child: summary.subject.id, name: summary.subject.name, reader: GUIDE_READER, chips: askChips(state, input) };
   }

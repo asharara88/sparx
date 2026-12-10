@@ -17,11 +17,12 @@
  * Pure: relative imports only, so the unit tests load it on its own.
  */
 import { SOLIDS_FROM_DAYS } from "../stage.ts";
-import { addDays, ymdInZone } from "../time.ts";
-import { allergenReacted, foodKey, NONE, reactionFor, type FoodLog, type LoggedAllergen, type LoggedFood, type LoggedReaction } from "./log.ts";
+import { addDays, fmtTime, ymdInZone } from "../time.ts";
+import { allergenReacted, foodKey, likeWord, NONE, reactionFor, type FoodLog, type LoggedAllergen, type LoggedFood, type LoggedReaction } from "./log.ts";
 import { forms, named, notYet, placesBy, setAside } from "./names.ts";
 import { PLAN_DAYS, PLAN_FOOD_MAX, type MealPlan, type PlanDay, type PlanMeal, type Proposal } from "./plan.ts";
 import { allergenWords, carriers, holdsWord, IDEA_ALLERGENS, nameKey, namesMain, otherNames, recipeById, RECIPES, type IdeaFrom, type Recipe } from "./recipes.ts";
+import { cardNames, FIRST_SHORTS, foodParts, foodsWords, liveWith, newParts, openCheck, samePart, seenLine, signMealId, strictAfterSign, UNDO_SECONDS, type SignRow, type StoredWatch, type Watch, type WatchView } from "./watch.ts";
 
 // ---- the switch ---------------------------------------------------------------------------------
 
@@ -73,6 +74,26 @@ export function readsIdeaRows(level: IdeasLevel, parent: boolean): boolean {
 /** This viewer is shown the guide and the ideas: the switch says so, and the child is in one of the guide's bands. */
 export function seesIdeas(level: IdeasLevel, parent: boolean, band: IdeaFrom | null): boolean {
   return band !== null && readsIdeaRows(level, parent);
+}
+
+/**
+ * FOOD_WATCH as the server holds it: "1" is on, anything else (unset, empty, "true") is off.
+ * Its own switch, because carers see it: the one exception to rule 10 of the register
+ * (docs/HEALTH_CLAIMS.md, P30 to P34). It stays off until those rows are read.
+ */
+export function foodWatchOn(raw: string | null | undefined): boolean {
+  return (raw ?? "").trim() === "1";
+}
+
+/**
+ * The new-food watch runs for this child (rule 1 of the watch): its own switch, the guide's
+ * switch for anyone (`parents` or `all`: the home's level, not the viewer's, so carers get it
+ * too), a child under 12 months by `underOne` (also before 24 weeks and with no birth date; the
+ * caller asks it of today or of 4 days ago, so a watch started before the first birthday runs to
+ * its end), and a home with the Meal type.
+ */
+export function watchOn(on: boolean, level: IdeasLevel, young: boolean, hasMealType: boolean): boolean {
+  return on && level !== "off" && young && hasMealType;
 }
 
 // ---- what the guide says ------------------------------------------------------------------------
@@ -139,6 +160,110 @@ export const GUIDE_READER = "Not yet read by a paediatrician.";
 /** The guide's last line: where it comes from, who has not read it, and what it does not know. Its credit is four words, so that the page keeps to its 150 (docs/DESIGN.md). */
 export const GUIDE_SOURCE = `NHS first foods guidance. ${GUIDE_READER} The doctor knows this child.`;
 
+// ---- the new-food watch's sentences (P30 to P34) --------------------------------------------------
+
+/** P32: above everything on the watch's sheet; the line itself calls the ambulance. */
+export const WATCH_AMBULANCE = "Lips or tongue suddenly swollen, struggling to breathe, limp or floppy: call an ambulance.";
+/** P31: the two headings, and the signs under each. */
+export const WATCH_FIRST_HEADING = "In the first 2 hours";
+export const WATCH_LATER_HEADING = "Later, and over the next days";
+export const WATCH_SIGNS: { first: SignRow[]; later: SignRow[]; other: SignRow } = {
+  first: [
+    { id: "w1", text: "Hives or a red, itchy rash.", short: "rash", value: "Rash" },
+    { id: "w2", text: "Swollen face or eyes.", short: "swollen face", value: "Swelling" },
+    { id: "w3", text: "Being sick.", short: "being sick", value: "Vomiting" },
+  ],
+  later: [
+    { id: "w4", text: "Being sick again and again, or reflux worse.", short: "being sick again", value: "Vomiting" },
+    { id: "w5", text: "Loose stool, much more often than usual.", short: "loose stool", value: "Other" },
+    { id: "w6", text: "Eczema much worse than usual, or new red, itchy skin.", short: "eczema", value: "Rash" },
+  ],
+  other: { id: "other", text: "Another sign", short: "another sign", value: "Other" },
+};
+/** P34: two new foods at once. */
+export const WATCH_TWO_FOODS = "Two foods at once: if there is a reaction, you will not know which.";
+/** P33: after a sign. */
+export const WATCH_STOP = "Stop that food and ask the doctor.";
+export const WATCH_AGAIN = "Being sick again and again: call the doctor now.";
+export const WATCH_STRICT = "Soon after the food, or two signs together: call the doctor now, or an ambulance for any sign at the top.";
+/** P30: said once, in the sheet's ready state. */
+export const WATCH_NOT_TEST = "It is not an allergy test.";
+/** P33: the plan's line for 3 days after a reaction seen in a watch. */
+export const WATCH_REACTION_LOGGED = "Reaction logged: ask the doctor.";
+/** P34: after the plan's next new food's day. */
+export const WATCH_ONE_AT_A_TIME = "One new food at a time.";
+
+/** Every sentence of the watch, for the test that holds them to docs/HEALTH_CLAIMS.md. */
+export function watchLines(): string[] {
+  return [WATCH_AMBULANCE, WATCH_FIRST_HEADING, WATCH_LATER_HEADING, ...WATCH_SIGNS.first.map((r) => r.text), ...WATCH_SIGNS.later.map((r) => r.text), WATCH_SIGNS.other.text, WATCH_TWO_FOODS, WATCH_STOP, WATCH_AGAIN, WATCH_STRICT, WATCH_NOT_TEST, WATCH_REACTION_LOGGED, WATCH_ONE_AT_A_TIME];
+}
+
+const capFirst = (s: string) => (s ? s[0].toUpperCase() + s.slice(1) : s);
+
+/**
+ * The watch's sheet, every line in its order (the spec's section 3), for one watch: what the
+ * client draws, and the only place its words are made. `others`: every watch of the child, this
+ * one among them. `memberId`: whose sign Undo may take back.
+ */
+export function watchSheet(w: Watch, opts: { canAdd: boolean; canMark: boolean; now: number; tz: string; today: string; others: Watch[]; stored: StoredWatch; emergencyTel: string | null; cardWords: string[]; memberId: string | null }): WatchView {
+  const { now, tz } = opts;
+  const foods = foodsWords(w.foods);
+  const ready = w.state === "ready";
+  const live = (o: Watch) => o.open && (o.state === "running" || o.state === "ready" || o.state === "seen");
+  const other = opts.others.filter((o) => o.id !== w.id && live(o) && o.state !== "seen").sort((a, b) => Date.parse(b.t0) - Date.parse(a.t0))[0] ?? null;
+  // W7: two parts new at the meal, or this new food overlaps another watch of a new food.
+  const twoFoods = w.twoNew || (w.holdsNew && opts.others.some((o) => o.id !== w.id && o.holdsNew && Date.parse(o.t0) < Date.parse(w.wEnd) && Date.parse(o.wEnd) > Date.parse(w.t0)));
+  let foot: WatchView["foot"] = { kind: "none" };
+  // Rule 36: a food the health card's Allergies line names never ends "watched 3 days".
+  if (ready && cardNames(w, opts.cardWords)) foot = { kind: "words", words: "Checks done." };
+  else if (ready) foot = { kind: "ready", words: `${capFirst(foods)}: watched 3 days, nothing logged`, note: WATCH_NOT_TEST, mark: opts.canMark };
+  else if (opts.canAdd && w.open && w.state === "running") {
+    if (openCheck(w, now)) foot = { kind: "tick" };
+    else {
+      const next = w.checks.filter((c) => !c.covered && Date.parse(c.opensAt) > now).sort((a, b) => Date.parse(a.opensAt) - Date.parse(b.opensAt))[0];
+      if (next) {
+        const day = ymdInZone(new Date(next.opensAt), tz);
+        foot = { kind: "words", words: `Next check: ${day === opts.today ? "" : day === addDays(opts.today, 1) ? "tomorrow " : `${day} `}${fmtTime(next.opensAt, tz)}` };
+      } else if (w.checks.every((c) => c.covered)) foot = { kind: "words", words: "Checks done." };
+    }
+  }
+  const mine = opts.memberId
+    ? Object.values(opts.stored.active).flatMap((a) => a.signs).filter((x) => x.by === opts.memberId).sort((a, b) => Date.parse(b.saved) - Date.parse(a.saved))[0]
+    : undefined;
+  const t0 = Date.parse(w.t0);
+  const wEnd = Date.parse(w.wEnd);
+  const signsIn = Object.values(opts.stored.active).flatMap((a) => a.signs).filter((x) => Date.parse(x.at) >= t0 && Date.parse(x.at) < wEnd);
+  // The stricter line is read against every watch the sign fell in, not only this one: a rash 1 hour
+  // after egg, saved while zucchini from yesterday is watched too, is a sign of egg's first 2 hours.
+  const seenAt = w.seen ? Date.parse(w.seen.at) : null;
+  const strict = seenAt !== null && opts.others.some((o) => (o.id === w.id || (seenAt >= Date.parse(o.t0) && seenAt < Date.parse(o.wEnd))) && strictAfterSign(o, opts.stored));
+  return {
+    id: w.id,
+    tz,
+    subjectId: w.subjectId,
+    signMealId: signMealId(opts.others) ?? w.id,
+    keys: w.foods,
+    t0,
+    wEnd,
+    t0s: [...new Set([t0, ...liveWith(w, opts.others).map((o) => Date.parse(o.t0))])],
+    title: `Watching ${foods}`,
+    dayLine: w.day ? `Day ${w.day} of 3` : "Day 3 is over",
+    foodsLine: liveWith(w, opts.others).length > 1 ? `while watching ${foodsWords(liveWith(w, opts.others).flatMap((o) => o.foods))}` : `after ${foods}`,
+    ambulance: WATCH_AMBULANCE,
+    tel: opts.emergencyTel,
+    twoFoods: twoFoods ? WATCH_TWO_FOODS : null,
+    signs: opts.canAdd && w.open && w.state !== "watched" && w.state !== "lapsed" ? { firstHeading: WATCH_FIRST_HEADING, first: WATCH_SIGNS.first, laterHeading: WATCH_LATER_HEADING, later: WATCH_SIGNS.later, other: WATCH_SIGNS.other } : null,
+    missed: w.checks.some((c) => c.missed) ? "A check was missed." : null,
+    also: other ? { words: `Also watching ${foodsWords(other.foods)}`, id: other.id } : null,
+    lastTick: w.lastTick && w.state !== "seen" ? `Last check: ${fmtTime(w.lastTick, tz)}, nothing seen.` : null,
+    reader: GUIDE_READER,
+    foot,
+    after: { stop: WATCH_STOP, strict: WATCH_STRICT, again: WATCH_AGAIN, anything: "Anything else?", againShort: WATCH_SIGNS.later[0].short, firstShorts: [...FIRST_SHORTS] },
+    seen: w.seen ? { line: seenLine(w, opts.others, opts.today, tz), strict: strict || strictAfterSign(w, opts.stored), again: signsIn.some((x) => x.short === WATCH_SIGNS.later[0].short) } : null,
+    undo: mine && now - Date.parse(mine.saved) < UNDO_SECONDS * 1000 ? { saved: Date.parse(mine.saved) } : null,
+    may: { add: opts.canAdd, mark: opts.canMark && !cardNames(w, opts.cardWords) },
+  };
+}
 /** Every sentence above, for the test that holds them to docs/HEALTH_CLAIMS.md. */
 export function guideSentences(): string[] {
   return [...Object.values(GUIDE).flatMap((g) => [g.age, ...g.lines]), ...GUIDE_ALWAYS, ...Object.values(TEXTURE), SERVE_WARM, STAY, ALLERGEN_HOW, ALLERGEN_ASK, ALLERGEN_HELD, ALLERGEN_UNPLACED, ALLERGEN_FIRST, IDEA_HELD, IDEA_GAP, IDEA_WAITS, ...Object.values(ALLERGEN_LINES), ...NOT_YET, GUIDE_READER, GUIDE_SOURCE];
@@ -254,11 +379,7 @@ const sameWord = (a: string, b: string) => {
 
 /** The same word, give or take its ending: "eggs" and "eggy" tell "egg"; "eggplant" and "veggie" do not. */
 const tells = (word: string, of: string) => word.startsWith(of) && word.length - of.length <= 2;
-/** One whole word, give or take its ending: "carrot" and "carrots", "tomato" and "tomatoes", "strawberry" and "strawberries", "egg" and "eggy". Not "pea" and "pear", nor "corn" and "coriander" (`sameWord` joins those). */
-const likeWord = (a: string, b: string) => {
-  const [short, long] = a.length <= b.length ? [a, b] : [b, a];
-  return ["", "s", "es", "y"].some((end) => long === short + end) || (short.endsWith("y") && long === `${short.slice(0, -1)}ies`);
-};
+// `likeWord` (one whole word, give or take its ending; not "pea" and "pear", which `sameWord` joins) lives in lib/food/log.ts, shared with the new-food watch.
 
 /** Words that say a food is left out: "without egg", "no egg". "Egg-free" is read by the word after. */
 const LEFT_OUT = new Set(["without", "no", "non"]);
@@ -660,8 +781,26 @@ export function firstLoggedOn(log: FoodLog, date: string, tz: string): number {
   return log.foods.filter((f) => onDay(f.firstAt)).length + log.allergens.filter((a) => firstTastes(a).some(onDay)).length;
 }
 
-/** A row of the week that breaks one of Fill's limits (P19): which, on which day, which row, and its food (`foodKey`). */
-export type WeekBreak = { rule: "new" | "running" | "twice"; date: string; row: number; food: string };
+/** A row of the week that breaks one of Fill's limits (P19): which, on which day, which row, and its food (`foodKey`). "watch": a new thing before the next new food's day (P30). */
+export type WeekBreak = { rule: "new" | "running" | "twice" | "watch"; date: string; row: number; food: string };
+
+/** With the new-food watch on, new foods are this many days apart at least: one every 3 days (P19, Mido's choice 6). */
+export const NEW_FOOD_GAP_DAYS = 3;
+
+/** What was new to her on a day in her log, counted by parts (the new-food watch's reading): a part first eaten then, or an allergen first tasted. */
+function newThingsOn(log: FoodLog, date: string, tz: string): number {
+  const seen: string[] = [];
+  let n = 0;
+  for (const m of log.facts ?? []) {
+    if (m.refused) continue;
+    for (const p of foodParts(m.food)) {
+      if (seen.some((x) => samePart(x, p))) continue;
+      seen.push(p);
+      if (ymdInZone(new Date(m.t), tz) === date) n += 1;
+    }
+  }
+  return n + log.allergens.filter((a) => firstTastes(a).some((at) => ymdInZone(new Date(at), tz) === date)).length;
+}
 
 /**
  * Which rows of the week are new to her, counted as `fillWeek` counts them: a meal that brings
@@ -669,49 +808,74 @@ export type WeekBreak = { rule: "new" | "running" | "twice"; date: string; row: 
  * an earlier day of the week, and (on the first day) not logged today. With it, for each day,
  * how many new things the day holds: its new rows, and on the first day what was first logged
  * that day; and whether the day before the week had one. Only the seven days given are read.
+ *
+ * With `newFrom` (the new-food watch on: the next new food's day, P30) a row is new when its food
+ * has a part in no meal of her log nor planned before it (lib/food/watch.ts `newParts`), and
+ * counts once per new part, so a meal of two new foods is a day of two new things; and `before`
+ * looks back `NEW_FOOD_GAP_DAYS - 1` days (`beforeDays[0]` is the day before the week).
  */
-export function weekNew(week: PlanDay[], log: FoodLog, ideas: Recipe[], tz: string): { rows: boolean[][]; count: number[]; before: boolean } {
+export function weekNew(week: PlanDay[], log: FoodLog, ideas: Recipe[], tz: string, newFrom?: string): { rows: boolean[][]; count: number[]; before: boolean; beforeDays: boolean[] } {
   const { known, firstAllergen } = fillRules(log, ideas, false);
+  const watch = newFrom !== undefined;
   const introduced = new Set<string>();
+  const planned: string[] = [];
   const rows: boolean[][] = [];
   const count: number[] = [];
   for (const [d, day] of week.entries()) {
     const today = new Set<string>(d === 0 ? log.foods.filter((f) => ymdInZone(new Date(f.lastAt), tz) === day.date).map((f) => f.key) : []);
-    let n = d === 0 ? firstLoggedOn(log, day.date, tz) : 0;
+    let n = d === 0 ? (watch ? newThingsOn(log, day.date, tz) : firstLoggedOn(log, day.date, tz)) : 0;
+    const dayParts: string[] = [];
     const flags = day.rows.map((r) => {
       if (!r.meal) return false;
       const key = foodKey(r.meal.food);
-      const isNew = (!known.has(key) && !introduced.has(key) && !today.has(key)) || firstAllergen(r.meal);
-      if (isNew) n += 1;
+      let isNew: boolean;
+      if (watch) {
+        const parts = newParts(r.meal.food, log, [...planned, ...dayParts]);
+        dayParts.push(...foodParts(r.meal.food));
+        isNew = parts.length > 0 || firstAllergen(r.meal);
+        n += Math.max(parts.length, isNew ? 1 : 0);
+      } else {
+        isNew = (!known.has(key) && !introduced.has(key) && !today.has(key)) || firstAllergen(r.meal);
+        if (isNew) n += 1;
+      }
       today.add(key);
       return isNew;
     });
     rows.push(flags);
     count.push(n);
     for (const key of today) introduced.add(key);
+    planned.push(...dayParts);
   }
-  return { rows, count, before: week.length > 0 && firstLoggedOn(log, addDays(week[0].date, -1), tz) > 0 };
+  const first = week[0]?.date;
+  const beforeDays = !first ? [] : watch ? Array.from({ length: NEW_FOOD_GAP_DAYS - 1 }, (_, i) => newThingsOn(log, addDays(first, -(i + 1)), tz) > 0) : [firstLoggedOn(log, addDays(first, -1), tz) > 0];
+  return { rows, count, before: beforeDays[0] ?? false, beforeDays };
 }
 
 /**
  * Every planned row that is part of a broken Fill limit (P19), counted as `fillWeek` counts
  * (`weekNew`). "new": a day with more than one new thing (each new row of it). "running": a day
  * with a new thing next to a day with one (the new rows of both; the day before the week, read
- * from her log, counts for the first day). "twice": the same food twice on a day (each row after
- * the first). Like `fillWeek` it reads only the seven days given: a stored day after them is not
- * "the day after" the last.
+ * from her log, counts for the first day); with `newFrom`, within `NEW_FOOD_GAP_DAYS - 1` days of
+ * one. "watch" (with `newFrom` only): a new row on a day before the next new food's day. "twice":
+ * the same food twice on a day (each row after the first). Like `fillWeek` it reads only the seven
+ * days given: a stored day after them is not "the day after" the last.
  */
-export function weekBreaks(week: PlanDay[], log: FoodLog, ideas: Recipe[], tz: string): WeekBreak[] {
-  const { rows, count, before } = weekNew(week, log, ideas, tz);
+export function weekBreaks(week: PlanDay[], log: FoodLog, ideas: Recipe[], tz: string, newFrom?: string): WeekBreak[] {
+  const { rows, count, beforeDays } = weekNew(week, log, ideas, tz, newFrom);
+  const gap = newFrom !== undefined ? NEW_FOOD_GAP_DAYS - 1 : 1;
   const out: WeekBreak[] = [];
   const name = (rule: WeekBreak["rule"], d: number, row: number) => out.push({ rule, date: week[d].date, row, food: foodKey(week[d].rows[row].meal?.food ?? "") });
   const newRows = (d: number) => rows[d].flatMap((isNew, row) => (isNew ? [row] : []));
+  const had = (i: number) => (i >= 0 ? count[i] > 0 : (beforeDays[-i - 1] ?? false));
   for (const [d, day] of week.entries()) {
     if (count[d] > 1) for (const row of newRows(d)) name("new", d, row);
-    const prev = d === 0 ? before : count[d - 1] > 0;
-    if (count[d] > 0 && prev) {
-      for (const row of newRows(d)) name("running", d, row);
-      if (d > 0) for (const row of newRows(d - 1)) name("running", d - 1, row);
+    if (newFrom !== undefined && day.date < newFrom) for (const row of newRows(d)) name("watch", d, row);
+    if (count[d] > 0) {
+      for (let j = 1; j <= gap; j++) {
+        if (!had(d - j)) continue;
+        for (const row of newRows(d)) name("running", d, row);
+        if (d - j >= 0) for (const row of newRows(d - j)) name("running", d - j, row);
+      }
     }
     const seen = new Set<string>();
     day.rows.forEach((r, row) => {
@@ -722,6 +886,28 @@ export function weekBreaks(week: PlanDay[], log: FoodLog, ideas: Recipe[], tz: s
     });
   }
   return out;
+}
+
+/**
+ * Of the plan's seven days, those an idea with a new part may not go on while the new-food watch
+ * runs (P30, P19): before the next new food's day (`newFrom`), and within
+ * `NEW_FOOD_GAP_DAYS - 1` days of another planned new food or of a day her log had one. The twin
+ * of `gapDays`. None for an idea with no new part.
+ */
+export function newFoodNotOn(recipe: Recipe, log: FoodLog, plan: MealPlan, today: string, newFrom: string, tz: string): string[] {
+  if (newParts(recipe.title, log).length === 0) return [];
+  const firsts: number[] = [];
+  for (const [date, meals] of Object.entries(plan.days)) if (meals.some((m) => m.recipe !== recipe.id && newParts(m.food, log).length > 0)) firsts.push(dayNo(date));
+  for (let i = 1; i < NEW_FOOD_GAP_DAYS; i++) if (newThingsOn(log, addDays(today, -i), tz) > 0) firsts.push(dayNo(addDays(today, -i)));
+  return Array.from({ length: PLAN_DAYS }, (_, i) => addDays(today, i)).filter((d) => d < newFrom || firsts.some((n) => Math.abs(dayNo(d) - n) < NEW_FOOD_GAP_DAYS));
+}
+
+/** The plan's days W7 goes under (P34): a meal with two new parts, or a new part on a day before the next new food's day. */
+export function twoNewDays(plan: MealPlan, log: FoodLog, today: string, newFrom: string): string[] {
+  return Array.from({ length: PLAN_DAYS }, (_, i) => addDays(today, i)).filter((d) => (plan.days[d] ?? []).some((m) => {
+    const n = newParts(m.food, log).length;
+    return n >= 2 || (n >= 1 && d < newFrom);
+  }));
 }
 
 /**
@@ -756,12 +942,19 @@ export function weekBreaks(week: PlanDay[], log: FoodLog, ideas: Recipe[], tz: s
  * under this name, or a meal whose allergen is not in her log; a food or an allergen first
  * logged today or yesterday counts as that day's new food. With her log unread or cut at the cap nothing is
  * proposed: what is new to her cannot be known.
+ * With the new-food watch on (`newFrom`, P30 and P19 as reworded): "new" is a food with a part not
+ * in her log (lib/food/watch.ts `newParts`); one new food a day at most, none within 2 days of
+ * another new food (one every 3 days, `NEW_FOOD_GAP_DAYS`), none before the next new food's day,
+ * and never a meal with two new foods (P34).
  */
-export function fillWeek(week: PlanDay[], ideas: Recipe[], log: FoodLog, opts: { hold: boolean; tz: string; /** Meals logged today that no planned row counts: that many of today's empty rows, from the top, are behind her. */ eatenToday?: number }): Proposal[] {
+export function fillWeek(week: PlanDay[], ideas: Recipe[], log: FoodLog, opts: { hold: boolean; tz: string; /** Meals logged today that no planned row counts: that many of today's empty rows, from the top, are behind her. */ eatenToday?: number; /** The next new food's day, with the new-food watch on (P30): new foods only from it, at least `NEW_FOOD_GAP_DAYS` apart, never two new parts in one meal. */ newFrom?: string }): Proposal[] {
   if (!log.complete) return [];
   const rules = fillRules(log, ideas, opts.hold);
   const { known, loggedAllergens, tooSoon, kept, keptAllergens, offered, allergensOf, firstAllergen, again } = rules;
   const mealOfFood = rules.mealOfFood;
+  // With the new-food watch on, what is new is counted by parts (lib/food/watch.ts `newParts`).
+  const watch = opts.newFrom !== undefined;
+  const plannedParts: string[] = [];
 
   // The week as it stands: how often each food is planned, which allergens it carries, and the days of first allergens.
   const uses = new Map<string, number>();
@@ -788,39 +981,58 @@ export function fillWeek(week: PlanDay[], ideas: Recipe[], log: FoodLog, opts: {
   // What a parent already planned, day by day, that is new to her: the day before such a day takes no new food either.
   const plannedNew: boolean[] = [];
   const seen = new Set<string>();
+  const seenParts: string[] = [];
   for (const day of week) {
     const meals = day.rows.flatMap((r) => (r.meal ? [r.meal] : []));
-    plannedNew.push(meals.some((m) => firstAllergen(m) || (!known.has(foodKey(m.food)) && !seen.has(foodKey(m.food)))));
-    for (const m of meals) seen.add(foodKey(m.food));
+    plannedNew.push(meals.some((m) => firstAllergen(m) || (watch ? newParts(m.food, log, seenParts).length > 0 : !known.has(foodKey(m.food)) && !seen.has(foodKey(m.food)))));
+    for (const m of meals) {
+      seen.add(foodKey(m.food));
+      seenParts.push(...foodParts(m.food));
+    }
   }
   let newDayBefore = week.length > 0 && firstLogged(addDays(week[0].date, -1)) > 0;
+  // With the watch: the days that hold a new thing, by index (-1 and -2 are the days before the week, from her log).
+  const newDays = new Set<number>();
+  if (watch && week.length > 0) for (let i = 1; i < NEW_FOOD_GAP_DAYS; i++) if (newThingsOn(log, addDays(week[0].date, -i), opts.tz) > 0) newDays.add(-i);
   for (const [d, day] of week.entries()) {
     // The foods of the day: planned, proposed, and on the first day what was logged today.
     const today = new Set<string>(d === 0 ? log.foods.filter((f) => onDay(f.lastAt, day.date)).map((f) => f.key) : []);
-    let newToday = d === 0 ? firstLogged(day.date) : 0;
+    let newToday = d === 0 ? (watch ? newThingsOn(log, day.date, opts.tz) : firstLogged(day.date)) : 0;
+    const todayParts: string[] = [];
+    // The new parts a meal would bring on this day (with the watch).
+    const partsOf = (m: PlanMeal) => newParts(m.food, log, [...plannedParts, ...todayParts]);
     const isNew = (key: string) => !known.has(key) && !introduced.has(key) && !today.has(key);
+    // How many new things a meal brings on this day.
+    const newIn = (m: PlanMeal) => (watch ? Math.max(partsOf(m).length, firstAllergen(m) ? 1 : 0) : isNew(foodKey(m.food)) || firstAllergen(m) ? 1 : 0);
     for (const r of day.rows) {
       if (!r.meal) continue;
       const key = foodKey(r.meal.food);
-      if (isNew(key) || firstAllergen(r.meal)) newToday += 1;
+      newToday += newIn(r.meal);
       today.add(key);
+      todayParts.push(...foodParts(r.meal.food));
     }
     const take = (row: number, meal: PlanMeal, tag: Proposal["tag"]) => {
       const key = foodKey(meal.food);
-      if (isNew(key) || firstAllergen(meal)) newToday += 1;
+      newToday += newIn(meal);
       today.add(key);
+      todayParts.push(...foodParts(meal.food));
       count(meal, day.date);
       proposals.push({ date: day.date, row, meal, tag });
     };
+    // With the watch: an idea is new by its parts, and never brings two.
+    const ideaNew = (i: Recipe) => (watch ? partsOf(mealOfRecipe(i)).length > 0 : isNew(foodKey(i.title)));
+    const oneNewAtMost = (i: Recipe) => !watch || partsOf(mealOfRecipe(i)).length <= 1;
     let behind = d === 0 ? Math.max(0, Math.floor(opts.eatenToday ?? 0)) : 0;
     day.rows.forEach((r, row) => {
       if (r.meal) return;
       if (behind > 0) return void (behind -= 1);
       // A new food fits the day: it has none, the day before had none, and none is planned for the day after.
-      const roomForNew = newToday === 0 && !newDayBefore && !plannedNew[d + 1];
+      const roomForNew = watch
+        ? newToday === 0 && day.date >= opts.newFrom! && Array.from({ length: NEW_FOOD_GAP_DAYS - 1 }, (_, i) => i + 1).every((j) => !newDays.has(d - j) && !plannedNew[d + j])
+        : newToday === 0 && !newDayBefore && !plannedNew[d + 1];
       // 1. A new allergen.
       if (row === 0 && roomForNew && known.size >= FOODS_BEFORE_ALLERGENS && firstAllergenDays.every((n) => Math.abs(dayNo(day.date) - n) >= NEW_ALLERGEN_GAP_DAYS)) {
-        const idea = offered.find((i) => i.allergen && !loggedAllergens.has(i.allergen.toLowerCase()) && !tooSoon.has(i.allergen.toLowerCase()) && !weekAllergens.has(i.allergen.toLowerCase()) && carrierLogged(i, log));
+        const idea = offered.find((i) => i.allergen && !loggedAllergens.has(i.allergen.toLowerCase()) && !tooSoon.has(i.allergen.toLowerCase()) && !weekAllergens.has(i.allergen.toLowerCase()) && carrierLogged(i, log) && oneNewAtMost(i));
         if (idea) return take(row, mealOfRecipe(idea), "new");
       }
       // 2. An allergen kept in.
@@ -828,17 +1040,17 @@ export function fillWeek(week: PlanDay[], ideas: Recipe[], log: FoodLog, opts: {
         const k = a.allergen.toLowerCase();
         if (weekAllergens.has(k)) continue;
         const food = again.find((f) => allergensOf({ food: f.food }).includes(k) && !today.has(f.key));
-        const idea = food ? null : offered.find((i) => i.allergen?.toLowerCase() === k && !today.has(foodKey(i.title)) && (!isNew(foodKey(i.title)) || roomForNew));
+        const idea = food ? null : offered.find((i) => i.allergen?.toLowerCase() === k && !today.has(foodKey(i.title)) && (!ideaNew(i) || (roomForNew && oneNewAtMost(i))));
         if (food) return take(row, mealOfFood(food), "kept");
         if (idea) return take(row, mealOfRecipe(idea), "kept");
       }
       // 3. A new idea with no allergen.
       if (roomForNew) {
-        const idea = offered.find((i) => !i.allergen && isNew(foodKey(i.title)));
+        const idea = offered.find((i) => !i.allergen && ideaNew(i) && oneNewAtMost(i));
         if (idea) return take(row, mealOfRecipe(idea), "new");
       }
       // 4. A food again: hers first, then the ideas already in the week. An allergen with no clean meal yet is not repeated here.
-      const pool: PlanMeal[] = [...again.map(mealOfFood), ...offered.filter((i) => introduced.has(foodKey(i.title)) && !known.has(foodKey(i.title))).map(mealOfRecipe)].filter((m) => !today.has(foodKey(m.food)) && allergensOf(m).every((a) => keptAllergens.has(a)));
+      const pool: PlanMeal[] = [...again.map(mealOfFood), ...offered.filter((i) => introduced.has(foodKey(i.title)) && !known.has(foodKey(i.title))).map(mealOfRecipe)].filter((m) => !today.has(foodKey(m.food)) && allergensOf(m).every((a) => keptAllergens.has(a)) && (!watch || partsOf(m).length === 0));
       const rested = pool.filter((m) => !before.has(foodKey(m.food)));
       const from = rested.length > 0 ? rested : pool;
       let best: PlanMeal | null = null;
@@ -846,8 +1058,10 @@ export function fillWeek(week: PlanDay[], ideas: Recipe[], log: FoodLog, opts: {
       if (best) return take(row, best, null);
     });
     for (const key of today) introduced.add(key);
+    plannedParts.push(...todayParts);
     before = today;
     newDayBefore = newToday > 0;
+    if (newToday > 0) newDays.add(d);
   }
   return proposals;
 }

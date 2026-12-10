@@ -13,6 +13,7 @@
 import type { MealRow } from "../food-day.ts";
 import { addDays } from "../time.ts";
 import { allergenReacted, foodKey, foodOf, mealWord, NONE, reactionFor, type FoodLog } from "./log.ts";
+import { newParts } from "./watch.ts";
 
 /** The meal words a planned meal may carry, in the order of the day. From 12 months they name the day's three rows. */
 export const MEAL_WORDS = ["Breakfast", "Lunch", "Dinner"] as const;
@@ -334,9 +335,12 @@ export function nextPlanned(plan: MealPlan, today: string, todayMeals: MealRow[]
 
 /**
  * The plan's pill "New": this food is not logged under this name. Never said of a child past
- * the cap, whose older meals were not read.
+ * the cap, whose older meals were not read. With `parts` (the new-food watch on, rule 27 of the
+ * watch) "New" is a food with a part in no meal of her log: "Carrot and zucchini mash" after
+ * both were eaten is not new.
  */
-export function plannedNew(meal: PlanMeal, log: FoodLog): boolean {
+export function plannedNew(meal: PlanMeal, log: FoodLog, parts = false): boolean {
+  if (parts) return newParts(meal.food, log).length > 0;
   const key = foodKey(meal.food);
   return log.complete && !log.foods.some((f) => f.key === key);
 }
@@ -354,7 +358,7 @@ export function plannedNew(meal: PlanMeal, log: FoodLog): boolean {
  * only for a recipe whose title is not in her log yet. `which` is the planned meal word; the
  * caller writes it only where the home's Meal entry asks for one.
  */
-export function prefill(meal: PlanMeal, log: FoodLog, recipe: PlanRecipe | null, hold: boolean): Prefill {
+export function prefill(meal: PlanMeal, log: FoodLog, recipe: PlanRecipe | null, hold: boolean, parts = false): Prefill {
   const key = foodKey(meal.food);
   const known = log.foods.find((f) => f.key === key) ?? null;
   const allergen = meal.allergen ?? recipe?.allergen ?? known?.allergen ?? null;
@@ -363,7 +367,7 @@ export function prefill(meal: PlanMeal, log: FoodLog, recipe: PlanRecipe | null,
   return {
     food: meal.food,
     allergen: allergen ?? NONE,
-    isNew: !!recipe && plannedNew(meal, log) && !hold && !onRecord,
+    isNew: !!recipe && plannedNew(meal, log, parts) && !hold && !onRecord,
     oneTap: !!known && !hold && !onRecord && asLogged,
     ...(meal.which ? { which: meal.which } : {}),
   };

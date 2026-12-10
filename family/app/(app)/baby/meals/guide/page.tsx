@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { allergenOptions, ideasOf, mealsGate, readMealLog } from "@/lib/server/meals";
+import { allergenOptions, ideasOf, mealsGate, readMealLog, watchFor } from "@/lib/server/meals";
 import { PageHeader } from "@/components/PageHeader";
 import { Fold } from "@/components/Fold";
 import { Icon } from "@/components/Icon";
@@ -39,7 +39,8 @@ export default async function FoodGuidePage() {
   const gate = await mealsGate({ sub: true });
   const { summary, ideas, band } = gate;
   if (!ideas || !band) redirect("/baby/meals");
-  const log = await readMealLog(gate);
+  // Widened by the new-food watch's holds (rule 19), as on Meals and the plan: a food a sign holds back is not offered.
+  const log = watchFor(gate, await readMealLog(gate)).log;
   const guide = GUIDE[band];
   const status = log ? allergenStatus(log, allergenOptions(gate)) : null;
   const hold = log ? holdsNew(log, summary.subject.profile?.allergies) : true;

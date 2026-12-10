@@ -26,13 +26,20 @@ export type WeekRow = PlanRow & { fact: PlanFact | null };
 export type WeekDay = { date: string; rows: WeekRow[] };
 
 /** One idea offered in the day's sheet: what a tap stores (lib/food/guide.ts `mealOfRecipe`). */
-export type IdeaChip = { id: string; title: string; allergen: string | null; /** Only for a first taste of an allergen: the days it is not offered on, too close to another first taste (lib/food/guide.ts `gapDays`). */ notOn?: string[] };
+export type IdeaChip = { id: string; title: string; allergen: string | null; /** For a first taste of an allergen, or with the new-food watch on for an idea with a new part: the days it is not offered on (lib/food/guide.ts `gapDays`, `newFoodNotOn`). */ notOn?: string[] };
 /**
  * What a parent is handed where the ideas are on (docs/HEALTH_CLAIMS.md; off unless MEAL_IDEAS
  * is set): a few ideas for the day's sheet, and meals proposed for the week's empty rows
  * (lib/food/guide.ts `fillWeek`), both worked out on the server from her log.
  */
-export type PlanIdeas = { chips: IdeaChip[]; fill: Proposal[] };
+export type PlanIdeas = {
+  chips: IdeaChip[];
+  fill: Proposal[];
+  /** The new-food watch's line under the week (P34, P33): "Next new food: Saturday. One new food at a time.", or null. */
+  newFood?: { line: string } | null;
+  /** The days W7 goes under in the day's sheet (P34), with its text; null with the watch off. */
+  twoNewDays?: { dates: string[]; text: string } | null;
+};
 
 const NOT_SAVED = "Could not save the plan. Try again.";
 /** The day a tap in its sheet would save was changed on another phone since this page drew it. */
@@ -522,9 +529,11 @@ export function MealPlanWeek({
         {days.length > 1 && <ul className={`card flex flex-col overflow-hidden p-0 ${labels ? "agenda" : ""}`}>{days.slice(1).map((day, k) => dayRows(day, k + 1))}</ul>}
         {!parent && <p className="muted px-1 text-sm">A parent sets the plan.</p>}
         {/* One plain button, only while a row is empty and something fits it, and the helper's quiet one under it: one block.
-            Both wait while a save is out or the page is read again: what they offer is for the week the server holds. */}
-        {parent && (proposals.length > 0 || !!ask) && (
+            Both wait while a save is out or the page is read again: what they offer is for the week the server holds.
+            The new-food watch's line (the next new food's day) heads the same block: it is what Fill keeps to. */}
+        {parent && (proposals.length > 0 || !!ask || !!ideas?.newFood) && (
           <div data-block className="flex flex-col gap-3">
+            {ideas?.newFood && <p className="muted px-1 text-sm">{ideas.newFood.line}</p>}
             {proposals.length > 0 && (
               <button type="button" className="btn w-full" disabled={Object.keys(changes).length > 0 || refreshing} onClick={openFill}>
                 Fill the week
@@ -557,6 +566,8 @@ export function MealPlanWeek({
       )}
       {parent && open && sheetDay && (
         <Sheet title={`${dayLabel(sheetDay.date, today)}${open.adding ? " · another meal" : sheetRow?.which ? ` · ${sheetRow.which}` : ""}`} onClose={close}>
+          {/* W7 (P34), with the new-food watch on: this day holds a meal with two new foods, or a new food inside a running watch. */}
+          {ideas?.twoNewDays?.dates.includes(sheetDay.date) && <p className="text-sm">{ideas.twoNewDays.text}</p>}
           {chips.length > 0 && (
             <div className="flex flex-wrap gap-2" role="group" aria-label="Foods logged">
               {chips.map((c) => {

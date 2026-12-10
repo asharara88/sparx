@@ -7,7 +7,7 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { allergenReacted, CLEAN_AFTER_DAYS, CLEAN_AFTER_HOURS, cleanMeal, foodKey, foodLog, foodMatches, foodOf, mealTitle, mealWord, reactionAfter, reactionFor, reactionLine, reactionOf, reactionWord, refusedMeal, tummyOf, type LogMeal } from "./log.ts";
+import { allergenReacted, CLEAN_AFTER_DAYS, CLEAN_AFTER_HOURS, cleanMeal, foodKey, foodLog, keepReactionSeen, likeWord, reactionTime, foodMatches, foodOf, mealTitle, mealWord, reactionAfter, reactionFor, reactionLine, reactionOf, reactionWord, refusedMeal, tummyOf, type LogMeal } from "./log.ts";
 import { prefill } from "./plan.ts";
 import { allergenIn } from "./guide.ts";
 import { addDays, fromLocalInput } from "../time.ts";
@@ -83,7 +83,8 @@ test("counts, first and last: each food and each allergen once, newest first, as
 });
 
 test("nothing logged: an empty log, and None is never an allergen", () => {
-  assert.deepEqual(log([]), { foods: [], allergens: [], reactions: [], meals: 0, complete: true });
+  // `facts`: the meals read, for the new-food watch (none here).
+  assert.deepEqual(log([]), { foods: [], allergens: [], reactions: [], meals: 0, complete: true, facts: [] });
   const l = log([meal(1, "12:00", { food: "Pear", allergen: "None" }), meal(2, "12:00", { food: "Rice", allergen: "none" }), meal(3, "12:00", { food: "Oats", allergen: "" })]);
   assert.deepEqual(l.allergens, []);
   assert.equal(l.foods.length, 3);
@@ -368,4 +369,53 @@ test("a refused meal never puts an allergen in her log, and a later reaction doe
   assert.equal(allergenIn(l, "Egg"), false, "so for the guide egg is not in her log: its ideas stay held while new allergens are");
   assert.equal(egg.reacted, false);
   assert.deepEqual(l.reactions[0].also, [{ food: "Banana", allergen: null }], "the rash counts against the banana she ate, not the egg she refused");
+});
+
+// ---- a sign from the new-food watch (migration 7210) -------------------------------------------
+
+test("reactionTime: reaction_seen.at when the meal has a reaction and it is a time from the meal to now; else the meal's", () => {
+  const mealAt = at(2, "07:40");
+  const seen = at(0, "09:00");
+  assert.equal(reactionTime({ reaction: "Rash", reaction_seen: { at: seen, signs: 1 } }, mealAt, NOW), seen);
+  assert.equal(reactionTime({ reaction: "None", reaction_seen: { at: seen, signs: 1 } }, mealAt, NOW), mealAt, "no reaction: the meal's");
+  assert.equal(reactionTime({ reaction: "Rash", reaction_seen: { at: at(3), signs: 1 } }, mealAt, NOW), mealAt, "before the meal: ignored");
+  assert.equal(reactionTime({ reaction: "Rash", reaction_seen: { at: at(-1), signs: 1 } }, mealAt, NOW), mealAt, "in the future: ignored");
+  assert.equal(reactionTime({ reaction: "Rash", reaction_seen: { at: "not a time" } }, mealAt, NOW), mealAt, "not a time: ignored");
+  assert.equal(reactionTime({ reaction: "Rash", reaction_seen: { signs: 2 } }, mealAt, NOW), mealAt, "a noted sign has no time of its own");
+  assert.equal(reactionTime({ reaction: "Rash" }, mealAt, NOW), mealAt);
+});
+
+test("a sign seen today on an older meal: `at`, `also`, `open` and the order all use when it was seen", () => {
+  const zucchini = meal(2, "07:40", { food: "Zucchini", reaction: "Rash", reaction_seen: { at: at(0, "09:00"), signs: 1 } });
+  const egg = meal(0, "07:00", { food: "Egg", allergen: "Egg" });
+  const older = meal(4, "08:00", { food: "Pear" });
+  const banana = meal(1, "08:00", { food: "Banana", reaction: "Vomiting" });
+  const l = log([zucchini, egg, older, banana]);
+  assert.equal(l.reactions[0].entryId, zucchini.id, "newest by when it was seen");
+  assert.equal(l.reactions[0].at, at(0, "09:00"));
+  assert.deepEqual(l.reactions[0].also.map((m) => m.food), ["Egg"], "today's egg is held; Pear, settled days before, is not");
+  assert.equal(reactionLine(l.reactions[0], TODAY, TZ), "Rash after zucchini, today", "though the meal was two days ago");
+  const plain = log([meal(2, "07:40", { food: "Zucchini", reaction: "Rash" }), meal(0, "07:00", { food: "Egg" })]);
+  assert.deepEqual(plain.reactions[0].also, [], "a meal with no reaction_seen reads as before");
+});
+
+test("facts: the meals read, oldest first, with refused, the reaction, its time and whether a sign is on it", () => {
+  const a = meal(1, "08:00", { food: "Pear", went: "Refused" });
+  const b = meal(0, "08:00", { food: "Zucchini", reaction: "Rash", reaction_seen: { at: at(0, "09:00"), signs: 1 } });
+  const l = log([b, a]);
+  assert.deepEqual(l.facts!.map((f) => [f.id, f.food, f.refused, f.reaction, f.signed]), [[a.id, "Pear", true, "", false], [b.id, "Zucchini", false, "Rash", true]]);
+  assert.equal(l.facts![1].rt, Date.parse(at(0, "09:00")));
+});
+
+test("keepReactionSeen: the full form keeps the sign whatever the reaction became; the database drops it on None", () => {
+  const before = { food: "Zucchini", reaction: "Rash", reaction_seen: { at: at(0), signs: 1 } };
+  assert.deepEqual(keepReactionSeen(before, { food: "Zucchini", reaction: "Rash", amount: "A taste" }), { food: "Zucchini", reaction: "Rash", amount: "A taste", reaction_seen: { at: at(0), signs: 1 } });
+  assert.deepEqual(keepReactionSeen(before, { food: "Zucchini", reaction: "Swelling" }).reaction_seen, { at: at(0), signs: 1 }, "whatever it changed to");
+  assert.deepEqual(keepReactionSeen(before, { food: "Zucchini", reaction: "None" }), { food: "Zucchini", reaction: "None", reaction_seen: { at: at(0), signs: 1 } }, "kept, so the guard lets the save through and drops it itself");
+  assert.deepEqual(keepReactionSeen({ food: "Pear" }, { food: "Pear", reaction: "Rash" }), { food: "Pear", reaction: "Rash" });
+});
+
+test("likeWord lives here now: one word, give or take its ending", () => {
+  assert.ok(likeWord("zucchini", "zucchinis") && likeWord("strawberry", "strawberries") && likeWord("tomato", "tomatoes"));
+  assert.ok(!likeWord("pea", "pear") && !likeWord("potato", "sweet"));
 });

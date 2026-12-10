@@ -4,13 +4,14 @@ import { createClient } from "@/lib/supabase/server";
 import { meOnce } from "@/lib/server/me";
 import type { CalendarMeal, EntryType, HomeSummary, Me, RpcError } from "@/lib/types";
 import { can } from "@/lib/types";
-import { todayYmd } from "@/lib/time";
+import { addDays, todayYmd } from "@/lib/time";
 import { ageInDays, stageFor, type Stage } from "@/lib/stage";
 import { ageDays } from "@/lib/norms";
 import { milkTab, readDay } from "@/lib/day";
 import { eatsNow } from "@/lib/food-day";
 import { foodLog, type FoodLog, type LogMeal } from "@/lib/food/log";
-import { guideBand, ideasLevel, readsIdeaRows, seesIdeas, type IdeasLevel } from "@/lib/food/guide";
+import { foodWatchOn, guideBand, ideasLevel, readsIdeaRows, seesIdeas, underOne, watchOn, type IdeasLevel } from "@/lib/food/guide";
+import { cardWordsOf, holdWindows, readWatch, watchesOf, widenHolds, WATCH_KEEP_DAYS, type Watch } from "@/lib/food/watch";
 import { calendarMeals } from "@/lib/food/plan";
 import { recipesFor, type IdeaFrom, type Recipe } from "@/lib/food/recipes";
 import { homeSummary } from "@/lib/server/child";
@@ -57,6 +58,12 @@ export type MealsGate = {
   ideaRows: boolean;
   /** MEAL_IDEAS as the server holds it: who the ideas are for ("parents" first, then "all"). */
   ideasFor: IdeasLevel;
+  /**
+   * The new-food watch runs for this child (lib/food/guide.ts `watchOn`): FOOD_WATCH=1, MEAL_IDEAS
+   * set (the home's level, not the viewer's, so carers get it), under 12 months today or 4 days
+   * ago, and a Meal type. Meals, Home and the plan ask this one rule.
+   */
+  watch: boolean;
 };
 
 /**
@@ -97,15 +104,15 @@ export async function mealsGate(opts: { /** A screen behind one of Meals' doors,
   if (!summary.ok) redirect("/");
   const now = Date.now();
   const view = mealsView(me, summary, today, tz, now);
-  const { stage, mealType, milk, meals, plan, parent, band, ideas, ideaRows, ideasFor } = view;
+  const { stage, mealType, milk, meals, plan, parent, band, ideas, ideaRows, ideasFor, watch } = view;
   if (!meals) redirect("/baby/milk");
   // Past the line above Meals opens, so `!plan` is a home with no Meal type: the doors have nothing to show.
   if (opts.sub && !plan) redirect("/baby/meals");
-  return { supabase, me, summary, tz, today, now, stage, mealType, milk, canAdd: can(me, "lana", "add"), canEdit: can(me, "lana", "edit"), canDelete: can(me, "lana", "delete"), parent, band, ideas, ideaRows, ideasFor };
+  return { supabase, me, summary, tz, today, now, stage, mealType, milk, canAdd: can(me, "lana", "add"), canEdit: can(me, "lana", "edit"), canDelete: can(me, "lana", "delete"), parent, band, ideas, ideaRows, ideasFor, watch };
 }
 
 /** What `mealsGate` decides of a child for a viewer, as values: `meals` and `plan` are where it would redirect (`mealsPlace`). */
-export type MealsView = Pick<MealsGate, "stage" | "mealType" | "milk" | "parent" | "band" | "ideas" | "ideaRows" | "ideasFor"> & { meals: boolean; plan: boolean };
+export type MealsView = Pick<MealsGate, "stage" | "mealType" | "milk" | "parent" | "band" | "ideas" | "ideaRows" | "ideasFor" | "watch"> & { meals: boolean; plan: boolean };
 
 /**
  * The gate's own reading, with no redirect: Meals' screens and "Change the week"
@@ -121,7 +128,15 @@ export function mealsView(me: Me, summary: HomeSummary, today: string, tz: strin
   const ideasFor = ideasLevel(process.env.MEAL_IDEAS);
   const ideas = !!mealType && seesIdeas(ideasFor, parent, band);
   const ideaRows = ideaRowsFor(mealType, parent);
-  return { stage, mealType, milk, meals, plan, parent, band, ideas, ideaRows, ideasFor };
+  const watch = watchGate(summary, ideasFor, !!mealType, now, tz);
+  return { stage, mealType, milk, meals, plan, parent, band, ideas, ideaRows, ideasFor, watch };
+}
+
+/** The watch's gate (rule 1) for a child, as `mealsView` and Home read it: under 12 months today or 4 days ago. */
+export function watchGate(summary: HomeSummary, level: IdeasLevel, hasMealType: boolean, now: number, tz: string): boolean {
+  const birth = summary.subject.birth_date;
+  const young = underOne(ageInDays(birth, now, tz)) || underOne(ageInDays(birth, now - 4 * 86_400_000, tz));
+  return watchOn(foodWatchOn(process.env.FOOD_WATCH), level, young, hasMealType);
 }
 
 /**
@@ -200,4 +215,30 @@ export async function readMealLog(g: Pick<MealsGate, "supabase" | "summary" | "m
     reactionRows = reacted as LogMeal[];
   }
   return foodLog(rows as LogMeal[], reactionRows, allergenOptions(g), g.today, g.tz, g.now, { complete });
+}
+
+/** The first day she is 12 months by `underOne` (366 days after her birth date), or null with no birth date: meals from it start no watch. */
+export function firstBirthdayOf(birth: string | null | undefined): string | null {
+  return birth ? addDays(birth, 366) : null;
+}
+
+/** Her newest meal is recent enough that a watch could still be live (`WATCH_KEEP_DAYS`): Home and Meals read the log only then. */
+export function watchMayLive(summary: HomeSummary, now: number): boolean {
+  const last = summary.last?.["lana.meal"]?.occurred_at;
+  return !!last && now - Date.parse(last) < WATCH_KEEP_DAYS * 86_400_000;
+}
+
+/**
+ * The watches for this child, or [] (rule 1, rule 2, no Meal type), and the log widened by
+ * `widenHolds` (rule 19). No database call: the log is the caller's, the stored part is the row's
+ * settings, the card words its profile.
+ */
+export function watchFor(g: Pick<MealsGate, "summary" | "today" | "tz" | "now" | "mealType" | "watch">, log: FoodLog | null): { watches: Watch[]; log: FoodLog | null } {
+  if (!g.watch || !g.mealType || !log) return { watches: [], log };
+  const subject = g.summary.subject;
+  const stored = readWatch(subject.settings);
+  const firstBirthday = firstBirthdayOf(subject.birth_date);
+  const watches = watchesOf(log, stored, subject.id, g.today, g.tz, g.now, { cardWords: cardWordsOf(subject.profile?.allergies), firstBirthday });
+  // The holds read every window, not only the ones still shown: a sign keeps holding an older food back.
+  return { watches, log: widenHolds(log, holdWindows(log, stored, g.tz, { firstBirthday })) };
 }

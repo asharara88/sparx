@@ -6,7 +6,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { ALLERGEN_UNPLACED, allergenIn, weekBreaks, allergenStatus, buyList, carrierLogged, fillWeek, firstByName, FOODS_BEFORE_ALLERGENS, gapDays, GUIDE_READER, GUIDE_SOURCE, guideBand, guideSentences, held, heldBack, holdsNew, IDEA_GAP, ideasLevel, mealOfRecipe, namesAllergy, nearReaction, NEW_ALLERGEN_GAP_DAYS, noChip, pointsAt, reactedAllergens, reactionOn, readsIdeaRows, ruledOut, seesIdeas, underOne, unplaced } from "./guide.ts";
+import { ALLERGEN_UNPLACED, allergenIn, weekBreaks, allergenStatus, buyList, carrierLogged, fillWeek, firstByName, FOODS_BEFORE_ALLERGENS, gapDays, GUIDE_READER, GUIDE_SOURCE, guideBand, guideSentences, held, heldBack, holdsNew, IDEA_GAP, ideasLevel, mealOfRecipe, namesAllergy, nearReaction, NEW_ALLERGEN_GAP_DAYS, noChip, pointsAt, reactedAllergens, reactionOn, readsIdeaRows, ruledOut, seesIdeas, underOne, unplaced, foodWatchOn, watchOn, watchLines, newFoodNotOn } from "./guide.ts";
+import { newParts } from "./watch.ts";
 import { foodKey, foodLog, type FoodLog, type LogMeal } from "./log.ts";
 import { applyFill, planWeek, prefill, readPlan, type MealPlan, type PlanMeal, type Proposal } from "./plan.ts";
 import { recipeById, recipesFor, RECIPES } from "./recipes.ts";
@@ -1181,4 +1182,57 @@ test("weekBreaks and fillWeek are one set of rules: no row Fill proposes is ever
     for (const p of ps) assert.equal(named.some((b) => b.date === p.date && b.row === p.row), false, `week ${i}: ${p.date} row ${p.row} ${p.meal.food} is named ${JSON.stringify(named.filter((b) => b.date === p.date))}`);
   }
   assert.ok(proposed > 300, `the walk proposed ${proposed} meals`);
+});
+
+// ---- the new-food watch (docs/HEALTH_CLAIMS.md, P30 to P34) -----------------------------------
+
+test("every sentence of the new-food watch is in docs/HEALTH_CLAIMS.md as its own cell, and none says she or he", () => {
+  for (const s of watchLines()) {
+    assert.ok(REGISTER.includes(`| ${s} |`), `not in the register: ${s}`);
+    assert.ok(!/\b(she|her|he|him|his)\b/i.test(s), s);
+  }
+});
+
+test("foodWatchOn: only 1 is on; watchOn needs both switches, a child under 12 months and the Meal type", () => {
+  for (const raw of [undefined, "", "0", "true", "on"]) assert.equal(foodWatchOn(raw), false, String(raw));
+  assert.ok(foodWatchOn("1") && foodWatchOn(" 1 "));
+  assert.equal(watchOn(false, "parents", true, true), false, "FOOD_WATCH off, MEAL_IDEAS on");
+  assert.equal(watchOn(true, "off", true, true), false, "MEAL_IDEAS unset");
+  assert.equal(watchOn(true, "parents", true, true), true);
+  assert.equal(watchOn(true, "all", true, true), true);
+  assert.equal(watchOn(true, "parents", underOne(140), true), true, "20 weeks");
+  assert.equal(watchOn(true, "parents", underOne(null), true), true, "no birth date");
+  assert.equal(watchOn(true, "parents", underOne(400), true), false, "13 months");
+  assert.equal(watchOn(true, "parents", true, false), false, "no Meal type");
+});
+
+test("weekBreaks with the watch on: a new food before the next new food's day is `watch`; 2 days apart `running`; 3 days apart nothing", () => {
+  const brk = (days: Record<string, PlanMeal[]>, newFrom: string) => weekBreaks(week(days), STEADY, SIX, TZ, newFrom).map((b) => `${b.date.slice(8)} ${b.rule}`).sort();
+  assert.deepEqual(brk({ [day(1)]: [{ food: "Pear" }] }, day(2)), [`${day(1).slice(8)} watch`]);
+  assert.ok(brk({ [day(2)]: [{ food: "Pear" }], [day(4)]: [{ food: "Kiwi" }] }, day(0)).some((b) => b.endsWith("running")));
+  assert.deepEqual(brk({ [day(2)]: [{ food: "Pear" }], [day(5)]: [{ food: "Kiwi" }] }, day(0)), []);
+  assert.ok(brk({ [day(2)]: [{ food: "Pear and kiwi" }] }, day(0)).some((b) => b.endsWith("new")), "two new foods in one meal");
+});
+
+test("fillWeek with the watch on: no new food before the next new food's day, 3 days apart, never two in one meal", () => {
+  const newFrom = day(2);
+  const ps = fillWeek(week(), SIX, STEADY, { hold: holdsNew(STEADY, ""), tz: TZ, newFrom });
+  const fresh = ps.filter((p) => newParts(p.meal.food, STEADY).length > 0);
+  assert.ok(fresh.every((p) => p.date >= newFrom), "none before it");
+  assert.ok(fresh.every((p) => newParts(p.meal.food, STEADY).length === 1), "one new part a meal");
+  const dates = [...new Set(fresh.map((p) => p.date))].sort();
+  for (let i = 1; i < dates.length; i++) assert.ok(Date.parse(dates[i]) - Date.parse(dates[i - 1]) >= 3 * 86_400_000, `${dates[i - 1]} and ${dates[i]}`);
+  const days: Record<string, PlanMeal[]> = {};
+  for (const p of ps) (days[p.date] ??= []).push(p.meal);
+  assert.deepEqual(weekBreaks(week(days), STEADY, SIX, TZ, newFrom), [], "and weekBreaks names none of it");
+});
+
+test("newFoodNotOn: an idea with a new part waits for the next new food's day and keeps 3 days from another; one with none never waits", () => {
+  const idea = SIX.find((r) => !r.allergen && newParts(r.title, STEADY).length > 0)!;
+  const notOn = newFoodNotOn(idea, STEADY, { v: 1, days: {} }, TODAY, day(3), TZ);
+  assert.deepEqual(notOn, [day(0), day(1), day(2)]);
+  const planned = newFoodNotOn(idea, STEADY, { v: 1, days: { [day(4)]: [{ food: "Kiwi" }] } }, TODAY, day(0), TZ);
+  assert.ok(planned.includes(day(3)) && planned.includes(day(5)) && !planned.includes(day(1)));
+  const known = { ...idea, title: "Carrot" };
+  assert.deepEqual(newFoodNotOn(known, STEADY, { v: 1, days: {} }, TODAY, day(3), TZ), []);
 });

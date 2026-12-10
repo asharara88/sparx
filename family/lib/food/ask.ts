@@ -73,6 +73,8 @@ export type AskInput = {
   allergens: string[];
   /** The child's card's Allergies line (profile.allergies), the family's own words. */
   cardAllergies: unknown;
+  /** The next new food's day with the new-food watch on (lib/food/watch.ts `nextNewFood`); null with it off. Fill's limits then count new foods by parts, 3 days apart, from that day (lib/food/guide.ts `weekBreaks`). */
+  newFrom?: string | null;
 };
 
 /** What every question of a state asks of her log, worked out once per input. */
@@ -117,7 +119,7 @@ function pickOf(meal: PlanMeal, input: AskInput): AskPick | "held" | "allergen" 
     if (!c.offered.has(r.id) || notYet(r.title)) return "held";
     const m = mealOfRecipe(r);
     if (!c.rules.mayHold(m).every((a) => c.kept.has(a))) return "allergen";
-    return { meal: m, isNew: plannedNew(m, input.log), recipe: true };
+    return { meal: m, isNew: plannedNew(m, input.log, input.newFrom != null), recipe: true };
   }
   const key = foodKey(meal.food);
   const f = c.rules.again.find((x) => x.key === key);
@@ -126,7 +128,7 @@ function pickOf(meal: PlanMeal, input: AskInput): AskPick | "held" | "allergen" 
   const m = c.rules.mealOfFood(f);
   if (own && !c.rules.allergensOf(m).includes(own)) return "allergen";
   if (m.recipe) return pickOf(m, input);
-  return { meal: m, isNew: plannedNew(m, input.log), recipe: false };
+  return { meal: m, isNew: plannedNew(m, input.log, input.newFrom != null), recipe: false };
 }
 
 /** The meal as the helper may place it, or null. */
@@ -177,7 +179,7 @@ export function askState(input: AskInput): AskState {
   if (log.foods.length < FOODS_BEFORE_ALLERGENS) return { ...state, off: "starters" };
   const options = optionsOf(input);
   if (options.length === 0) return { ...state, off: "none" };
-  const fresh = weekNew(week, log, input.ideas, input.tz);
+  const fresh = weekNew(week, log, input.ideas, input.tz, input.newFrom ?? undefined);
   const days: AskDay[] = [];
   const fixed: AskFixed[] = [];
   week.forEach((day, d) => {
@@ -195,7 +197,7 @@ export function askState(input: AskInput): AskState {
       if (fresh.rows[d][row]) also.new += 1;
     });
     // Today, what was first eaten today counts too, as Fill counts it: the day after takes no new food.
-    if (d === 0) also.new += firstLoggedOn(log, day.date, input.tz);
+    if (d === 0) also.new += input.newFrom != null ? Math.max(0, fresh.count[0] - fresh.rows[0].filter(Boolean).length) : firstLoggedOn(log, day.date, input.tz);
     fixed.push({ d, date: day.date, now: placed.filter((n) => n > 0), also });
   });
   if (!days.some((x) => x.now.length > 0)) return { ...state, options, days, fixed, off: "empty" };
@@ -316,7 +318,7 @@ export function readAnswer(text: string): AskAnswer | null {
 }
 
 /** Why an answer was refused: the first rule it broke. */
-export type AskCheckCode = "day" | "rows" | "option" | "allergen" | "held" | "new" | "running" | "twice" | "save";
+export type AskCheckCode = "day" | "rows" | "option" | "allergen" | "held" | "new" | "running" | "twice" | "watch" | "save";
 
 const RECIPE_ID = /^[a-z][a-z0-9-]{1,39}$/;
 
@@ -379,8 +381,9 @@ export function checkAnswer(state: AskState, input: AskInput, answer: AskAnswer)
   }
   const after = planWeek({ v: 1, days }, input.today, planRows(input.ageDays), false);
   const id = (b: { rule: string; date: string; food: string }) => `${b.rule}|${b.date}|${b.food}`;
-  const had = new Set(weekBreaks(state.week, input.log, input.ideas, input.tz).map(id));
-  for (const b of weekBreaks(after, input.log, input.ideas, input.tz)) {
+  const newFrom = input.newFrom ?? undefined;
+  const had = new Set(weekBreaks(state.week, input.log, input.ideas, input.tz, newFrom).map(id));
+  for (const b of weekBreaks(after, input.log, input.ideas, input.tz, newFrom)) {
     if (putIn.get(b.date)?.has(b.food) || !had.has(id(b))) return { ok: false, code: b.rule };
   }
 

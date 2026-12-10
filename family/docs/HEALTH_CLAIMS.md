@@ -9,8 +9,11 @@ paediatrician has read it").
 read it, on which day, and whether any line was to change are not written here yet: the last
 column of the table still reads as it did on 4 December, and wants the reader's name against
 each row. That review was of the register as it stood on main then (24 rows, P1 to P24). The
-rules below, rows P25 to P29, the questions and every line changed since 7 December came after
+rules below, rows P25 to P34, the questions and every line changed since 7 December came after
 it and **have not been read by anyone**: they want the same reading before the switch goes on.
+P19 changed after the review of 9 December (with the watch on: one new food every 3 days, and
+the watch's limits) and wants reading again. The new-food watch (P30 to P34) has its own switch, `FOOD_WATCH`, and
+stays off until P30 to P34 are read; setting `MEAL_IDEAS` does not turn it on.
 The food guide and
 the meal ideas are built and switched off. They are shown only when `MEAL_IDEAS` is set on the
 server (Vercel, Environment Variables): `parents` shows them to a home's parents, `all` to
@@ -19,7 +22,7 @@ everyone who sees the plan; unset, or any other word, shows them to nobody. Mido
 Until a reader signs the rows, the guide and every idea's page say so in one line (P28).
 
 **What to read, in this order.** "What the app decides on its own": the rules, in plain
-sentences. "Questions for the reader": what is yours to rule on. Then the 29 rows, the same
+sentences. "Questions for the reader": what is yours to rule on. Then the 34 rows, the same
 rows against the pages that were opened, every sentence as its screen shows it, and the 23
 ideas in full.
 
@@ -36,6 +39,9 @@ ideas in full.
   opened pages"). That reading held its lines to the pages, not ours. It shows which page
   speaks to a row. It does not show that our sentence says what the page says. No page was
   opened for this register on 7 December either.
+- On 10 December 2026, the words of the saved pages were read against our own sentence for
+  the new-food watch's five rows (P30 to P34), by one reader and by no paediatrician: they
+  are the first rows read that way.
 
 The reader checks each row against the page.
 
@@ -106,7 +112,9 @@ An allergen stands in one of three places, and each rule names the one it means.
    None, Rash, Vomiting, Swelling or Other. A reaction is always saved on a Meal entry, and
    the entry always asks what was eaten. So a reaction logged alone carries whatever was typed
    there ("Rash"), which the app reads as a food it does not know (rule 8); an entry with no
-   food is read the same way. A note, a nappy or a feed is never read. Breast and formula feeds
+   food is read the same way. A note, a diaper or a feed is never read. A sign saved from the
+   new-food watch is the meal's "Any reaction" answer like any other (P30); its time is when
+   it was seen. Breast and formula feeds
    are not meals, so they never count milk as tried. The health card's Allergies line is read
    too: any words but "None", "None known", "N/A" and the like hold every idea with a new
    allergen, as a reaction does (rule 4). **Ours.**
@@ -116,14 +124,19 @@ An allergen stands in one of three places, and each rule names the one it means.
 3. **The meals a reaction counts against** (P10). A reaction counts against the meal it was
    saved on, and against every earlier meal that had not settled when it came. A first egg at
    08:00 and a rash saved at 10:30, logged alone (rule 2) or on "Banana", is a reaction on
-   record after egg: the card says "A reaction on record: egg." By the meal's hour this reaches
-   back 12 to 24 hours, never further. The same rash saved the next morning does not count
+   record after egg: the card says "A reaction on record: egg." By the hour of the reaction (the
+   meal's, or, for a sign saved from the new-food watch, when it was seen, kept on the meal: an
+   edit that keeps the reaction keeps it) this reaches back 12 to 24 hours, never further. A
+   sign saved while foods are being watched also counts against the first meal of each of
+   those watches. The same rash saved the next morning does not count
    against that egg. Every food in that reach is held, a plain one too, whatever its name:
    a pear at 08:00, or "PB", is held after a rash on banana at 10:30. A meal eaten after the
    reaction is not touched.
    **Ours**: no page gives the hours.
 4. **What a reaction holds** (P9). For good. The app never lifts a hold by itself, and a later
-   clean meal does not lift it; only changing or deleting the entry does. Three things are
+   clean meal does not lift it; only changing or deleting the entry does. A sign saved from the
+   new-food watch is a reaction like any other: after one, no first taste is offered, for good,
+   and after a food the app cannot place, nothing with an allergen is proposed (rule 8). Three things are
    held. First, the food it followed, foods with a like name, and every food it counts against
    (rule 3). A like name is read wide here, by its first letters: "Pear" is held after a rash
    on "Peas" or on "Peanut butter". A word of one or two letters is read whole: "PB" is held
@@ -174,7 +187,9 @@ An allergen stands in one of three places, and each rule names the one it means.
    again as the day's sheet or "Plan it" opens; a first taste logged on another phone while
    that sheet stays open is not seen until it is opened again. "Fill the week" alone has three more rules:
    a first taste only as the day's first meal, only once three foods are in her log, and one
-   new food a day at most, never on two days running. **Ours**: in the other reading 3 is the
+   new food a day at most, never on two days running; with the new-food watch on, none within
+   2 days of another new food (one every 3 days), none before the next new food's day (P30)
+   and never a meal with two new foods (P34). **Ours**: in the other reading 3 is the
    low end of the AAP's and the Dubai leaflet's "3 to 5 days"; the NHS gives no number.
 7. **What "Fill the week" never brings back** (P19, P25). "Fill the week" proposes her own
    logged foods again, and ideas for her age. It never proposes a food a reaction holds (rule
@@ -253,7 +268,10 @@ An allergen stands in one of three places, and each rule names the one it means.
    food with a reaction on record after that very food. **Ours.**
 10. **Who sees it, and the line that says it is unread** (P28). Nothing of the guide or the
     ideas shows while `MEAL_IDEAS` is unset. Set to `parents`, a home's parents see the
-    guide, the ideas and "Fill the week". Carers see none of them: a meal a parent planned
+    guide, the ideas and "Fill the week". Carers see none of them, except the new-food watch:
+    its sheet (P31 to P33, P34's two-foods line and the reader line), Home's watch line and
+    reaction line, and Meals' watch row, so that whoever is with her can tick it (P30), once
+    the watch's own switch is on. A meal a parent planned
     from an idea reads "Nothing planned" to a carer and is left off the carer's Calendar, and
     the parent's plan says "Only parents see a meal planned from an idea, for now." Set to
     `all`, everyone who sees the plan sees the guide and the ideas; "Fill the week" stays a
@@ -267,7 +285,8 @@ An allergen stands in one of three places, and each rule names the one it means.
     yet read by a paediatrician." **Ours.**
 11. **What the app does not do.** It does not ask about eczema. It does not correct a baby's
     age for an early birth. The guide and the ideas do not say to watch a baby after a first
-    taste, what a reaction looks like, or when to call an ambulance: "{Name}'s foods" lists
+    taste, what a reaction looks like, or when to call an ambulance; the new-food watch does,
+    for 3 days after each new food (P30 to P33). "{Name}'s foods" lists
     her reactions with the way to the Emergency card, and saving a meal with a reaction shows
     no more than saving any meal. It never stops a person: any food can be typed on the plan
     and any meal logged. Each is a question below.
@@ -286,6 +305,10 @@ An allergen stands in one of three places, and each rule names the one it means.
     it puts in breaks one, or if the changed week breaks one that it did not break before (a
     day cleared can make a later one new). Nothing is saved until the parent takes the days,
     and they can be put back. **Ours.**
+13. **Clean and watched** (P10, P30). Different words. An allergen can be tried after one
+    clean meal and not yet watched; a food can be watched and its allergen not tried. The
+    watch never makes an allergen tried, and a clean meal never marks a food watched.
+    **Ours.**
 
 Whose rule each row is:
 
@@ -293,7 +316,7 @@ Whose rule each row is:
 |---|---|
 | From a source | P1 (around 6 months), P2, P3, P4, P5 (one meal to start, three from 10 months), P6, P7 (keep it in), P8 (egg and peanut early), P9 (ask the doctor first), P11 to P18, P22 |
 | Ours, on top of a source | P1 (day 168), P5 (two meals at 7 months), P7 (once a week), P8 (egg before peanut), P19 (the 3 of "3 to 5 days"), P23 |
-| Ours, on no page | P9 (all it holds, and for good), P10, P19 (the rest), P20, P21, P24 to P29 |
+| Ours, on no page | P9 (all it holds, and for good), P10, P19 (the rest), P20, P21, P24 to P30, the check times and the stricter line of P33 |
 
 The words a name is read by (rule 5a), in full. Whole words, give or take a final "s" or
 "es": "eggs" and "nuts" count; "eggplant", "coconut" and "butternut" do not.
@@ -400,13 +423,12 @@ are the other register's, copied letter for letter (see "How the rows were check
    «the BSACI leaflet: "Choose a day when your baby is well."»; and
    «"early in the day, at home" is on no opened page». Show an amount? Keep "early in the
    day"?
-9. **Watching, and what a reaction looks like** (no row). The guide and the ideas do not say
-   to watch a baby after a first taste, what a reaction looks like, or when to call an
-   ambulance. "{Name}'s foods" lists her reactions with the way to the Emergency card. Saving
-   a meal with Swelling or Vomiting shows no more than saving any meal. The other register
-   shows «Watch her after. A reaction can take up to 2 hours to show, sometimes days.» and the
-   signs that need an ambulance. Must the guide say these before it is switched on? Should
-   saving a reaction show the way to Emergency at once, to whoever logs it?
+9. **Watching, and what a reaction looks like** (P30 to P33). The new-food watch says it: what
+   to look for in the first 2 hours and over the next days (P31), the ambulance signs above
+   everything (P32), and what to do after a sign (P33). Are those lines right? The Log sheet
+   is unchanged by the watch: saving a meal with Swelling or Vomiting there shows no more than
+   saving any meal. Should saving a reaction show the way to Emergency at once, to whoever
+   logs it?
 10. **When a meal settles, and how far back a reaction reaches** (P10). A meal settles when
     its day is over and it is 12 hours old, and a reaction reaches back 12 to 24 hours. So a
     rash saved on banana the morning after a first egg at 08:00 does not count against the egg,
@@ -502,7 +524,7 @@ are the other register's, copied letter for letter (see "How the rows were check
     guide and no ideas, and a meal a parent planned from an idea reads "Nothing planned" on
     the carer's plan and is left off the carer's Calendar. The carer may be the one who feeds
     the baby that day. Should a carer see the meal's name, with "Log it"? Its page too? Or
-    nothing, as now?
+    nothing, as now? Carers do see the new-food watch (question 32).
 23. **The helper's solids skill** (not behind the switch). The helper already answers
     questions about solids, for anyone who may use it, and is told: "Common allergens (egg,
     peanut, dairy, wheat, fish) early and often once solids start, one new one at a time,
@@ -511,7 +533,44 @@ are the other register's, copied letter for letter (see "How the rows were check
 24. **The line "Not yet read by a paediatrician."** (P28). It stands on the guide and on
     every idea's page until this register is read. It is taken out by hand. Say what should
     stand there after: your name and the date, or nothing.
-25. **Every row marked "Ours"** (P10, P19 to P21, P23 to P29, and the parts of P1, P5, P7, P8
+28. **Watch days for a food that is not an allergen** (P30). 3 is ours; AAP 3 to 5, "at least
+    a day" and "several days"; BSACI only "not 2 new foods on the same day"; NHS none. The
+    Dubai leaflet: "no more than one new food every three to five days" and "Continue with
+    that one food for 3-7 days before introducing another new food". Counted in home days.
+    Should the food be given again on days 2 and 3 before it counts as watched?
+29. **The checks** (P30). 2 hours, 18:00 that day for a meal by 14:00, 18:00 on days 2 and 3;
+    a tick covers the 24 hours before it. Enough, or too strict?
+30. **Every sign is a reaction, for good** (P31, P9). A rash round the mouth from tomato, a
+    vaccine fever or an eczema flare saved as a sign holds every first taste for good (rule 4).
+    BSACI: "Delayed-type allergy cannot trigger anaphylaxis", "you can try giving the food
+    again 1-2 weeks later". Keep every sign a reaction, or save the "later" signs to the note
+    only? Keep, add or drop which signs (left to the ambulance line: swollen lips, cough,
+    wheeze; left out: crying, food refusal, blood in the stool, constipation)?
+31. **Loose stool, twice** (P31, rule 2). "Tummy after: Loose stool" on a meal is not a
+    reaction; the watch's "Loose stool, much more often than usual." is. Should the two meet:
+    one held, both, or neither?
+32. **Carers and the watch** (P30 to P34, rule 10). Carers see these lines and tick once the
+    watch's own switch is on. "Ask the doctor": should a carer read "tell the parents"? The
+    lines are English only; the simple screen shows no watch; Home shows only the child on
+    screen, so a check due for a twin not on screen shows nowhere on Home. DHA: "Monitor your
+    baby's nutrition yourself, and do not depend on the caregiver."
+33. **How urgent a sign is** (P31 to P33). AAP's Symptom Checker says "Go to ER Now" for hives
+    all over, major face swelling or vomiting within 2 hours of a high-risk food (nuts, fish,
+    shellfish, eggs); BSACI calls the same "Mild-moderate symptoms ... not dangerous"; skin
+    and gut signs together within 2 hours is how anaphylaxis is often described. The app ships
+    the stricter line for a sign in the first 2 hours, or two signs together (P33). May it be
+    softened to "ask the doctor", and for which signs?
+34. **What "watched" may say** (P30). "watched 3 days" and "watched 3 days, nothing logged"
+    are records of checks, not a test; the sheet's ready state says "It is not an allergy
+    test." Enough, or say it elsewhere too?
+35. **A mix: one food or several** (P30, P34, P19). Split at commas, "and", "with"; some idea
+    titles do not name their foods ("Soft-cooked vegetable sticks"). Fill now plans one new
+    food every 3 days and never two new parts in one meal.
+36. **The wait after a reaction** (P33). 3 days from the day a reaction was seen; then the
+    plan names a day again. Longer, or until the doctor says?
+37. **Watching again** (P30). A food she has had but not watched is watched again in its next
+    mix; a food whose watch saw a reaction, whenever she has it. Right?
+25. **Every row marked "Ours"** (P10, P19 to P21, P23 to P30, and the parts of P1, P5, P7, P8
     and P9 that are ours): accept or change each. Most have a question above.
 26. **The helper is stricter than "Fill the week"** (P29). It offers nothing while the card
     names an allergy or a reaction cannot be placed, where "Fill the week" still fills the
@@ -568,6 +627,9 @@ The other pages that reading opened and "The rows against the opened pages" name
 | Dubai Health Authority, Infant Nutrition leaflet (2022) | https://www.dha.gov.ae/uploads/102022/Infant%20Nutrition_EN20221055173.pdf |
 | WHO, Child health and development (questions and answers, 2011) | https://www.who.int/news-room/questions-and-answers/item/child-health-and-development |
 | WHO, Infant and young child feeding (fact sheet) | https://www.who.int/news-room/fact-sheets/detail/infant-and-young-child-feeding |
+| NHS, Anaphylaxis | https://www.nhs.uk/conditions/anaphylaxis/ |
+| AAP (healthychildren.org), Causes of vomiting in infants and children | https://www.healthychildren.org/English/health-issues/conditions/abdominal/pages/Infant-Vomiting.aspx |
+| AAP (healthychildren.org), Symptom Checker: Food Allergy | https://www.healthychildren.org/English/tips-tools/Symptom-Checker/IFrame/Pages/symptomviewer.aspx?symptom=Food+Allergy |
 
 The rest of its 46 pages are not named here: no line of theirs was set beside a row.
 
@@ -596,7 +658,7 @@ say of each row is in the next table.
 | P16 | Fish: every bone out; no shark, swordfish or marlin. | NHS avoid | No |
 | P17 | Breast milk or formula stays the main drink until 12 months. | NHS 10 to 12 | No |
 | P18 | On the "Not yet" list without an idea of their own: mould-ripened and unpasteurised cheese, and rice drinks. | NHS avoid | No |
-| P19 | The rules of "Fill the week" that no source gives: one new food a day at most, and not on two days running (a new food a parent planned for the day after counts, and a row stays empty before the rule is broken); a new allergen only as the day's first meal, at least 3 days from any other new one, and only once three foods are in her log; an allergen counts as "in" once a meal with it is clean (P10), and until then it is not planned again; nothing logged today is proposed again for today. "New" is a food not logged under this name, or a meal whose allergen is not in her log; a food or an allergen first logged today or yesterday is that day's new thing. A food she logged is proposed again only when every allergen it carries is in: all it was ever logged with, and the allergen of the idea it is named after ("Plain yoghurt" logged with soy carries both, so it is not proposed as either). An idea whose name is near a reaction on record is not proposed. A food's name is read too (P25): a food whose name may hold an allergen that is not in ("Peanut butter toast" saved with "None", or typed on the plan) is a first taste on its day for the 3 days, and is not proposed again as an ordinary food; an allergen saved only with a food whose name sets it aside ("Egg yolk") is not in, and its first taste is still to come, never while that meal is too new to be clean; after such a meal the first meal that counts ("Scrambled egg") is a first taste on its own day for the 3 days; a food the "Not yet" list rules out is never proposed; and while a reaction cannot be placed (P26) nothing with an allergen is proposed at all. (The CDC says to wait 3 to 5 days between new foods; the NHS gives no number. The CDC page was found by search and never opened; the pages that were opened are in the next table.) The three foods and the day's first meal are rules of "Fill the week" alone: an idea's chip and "Plan it" do not ask for them (question 5). | Ours | No |
+| P19 | The rules of "Fill the week" that no source gives: one new food a day at most, and not on two days running; with the new-food watch on, none within 2 days of another new food (one every 3 days), none before the next new food's day (P30) and never a meal with two new foods (P34) (a new food a parent planned for the day after counts, and a row stays empty before the rule is broken); a new allergen only as the day's first meal, at least 3 days from any other new one, and only once three foods are in her log; an allergen counts as "in" once a meal with it is clean (P10), and until then it is not planned again; nothing logged today is proposed again for today. "New" is a food not logged under this name (with the new-food watch on, a food with a part not in her log), or a meal whose allergen is not in her log; a food or an allergen first logged today or yesterday is that day's new thing. A food she logged is proposed again only when every allergen it carries is in: all it was ever logged with, and the allergen of the idea it is named after ("Plain yoghurt" logged with soy carries both, so it is not proposed as either). An idea whose name is near a reaction on record is not proposed. A food's name is read too (P25): a food whose name may hold an allergen that is not in ("Peanut butter toast" saved with "None", or typed on the plan) is a first taste on its day for the 3 days, and is not proposed again as an ordinary food; an allergen saved only with a food whose name sets it aside ("Egg yolk") is not in, and its first taste is still to come, never while that meal is too new to be clean; after such a meal the first meal that counts ("Scrambled egg") is a first taste on its own day for the 3 days; a food the "Not yet" list rules out is never proposed; and while a reaction cannot be placed (P26) nothing with an allergen is proposed at all. (The CDC says to wait 3 to 5 days between new foods; the NHS gives no number. The CDC page was found by search and never opened; the pages that were opened are in the next table.) The three foods and the day's first meal are rules of "Fill the week" alone: an idea's chip and "Plan it" do not ask for them (question 5). | Ours | No |
 | P20 | Cooking times and the tests for "done" in the ideas: vegetables until very soft, chicken cooked through with no pink, fish white all through and flaking. Ordinary kitchen practice; no page was read for the minutes. | Ours | No |
 | P21 | Cooked food is served lukewarm, not hot. Ordinary practice; no page was read for it. An idea that is not cooked, or is left to cool, does not say it. | Ours | No |
 | P22 | A new allergen goes in on a day with no illness. Common advice from allergy clinics; it was not found on the NHS pages named here. The other reading found it in a BSACI leaflet (next table). | Ours; a BSACI leaflet, by the other reading | No |
@@ -606,7 +668,12 @@ say of each row is in the next table.
 | P26 | A reaction that cannot be placed: it was saved with no allergen picked, and one of the meals it counts against (P10) was saved with no allergen, is none of the ideas, and has a name that does not tell what was in it. Every word of the name is read, a short one too, a number apart. It does not tell when it has no food; no word that is a plain food the ideas know or a word of P25's list ("Red pepper", "First taste", "Sweets", and whatever was typed for a reaction logged alone, "Rash": the Meal entry always asks what was eaten); beside such a word, one that is neither, nor a word of how a food is made or served ("Toast with jam", "PB toast": the toast does not place what "PB" may be); a dish (a pancake: its name does not tell all that is in it); or fingers or sticks of fish or chicken, whose crumb may hold wheat, egg and milk ("Fish fingers"; "Toast fingers" and "Carrot sticks" are placed). The plain foods it knows are the ideas' own (apple, banana, carrot, pear, potato, chicken and the like; in full under "What the app decides on its own"): "Mango", "Tomato", "Orange", "Rice", "Porridge" and "Peas" saved with "None" cannot be placed either (question 13). A reaction saved with its allergen picked is placed by that pick, whatever else was eaten that day; the earlier meals still count for what it holds (P9, P10). It may have been to anything in that meal, so while it is on record "Fill the week" plans nothing with an allergen, no allergen idea is offered or planned from its page, her own foods that carry or name an allergen have no chip on the day's sheet, nothing that carries or names an allergen is saved in one tap, the Allergens card says of no allergen that it has no reaction on record (P24), and the guide says why in one line. A meal that is only held this way keeps its row and its place on the list to buy (P9). For good, as every hold here: only a changed entry places it, by an allergen picked on the reaction's own entry, or by the food named, or the allergen picked, on the meal whose name does not tell. | Ours | No |
 | P27 | The 3 days between first tastes of allergens (P19) hold wherever the app proposes or offers a first taste, not only in "Fill the week": the day's sheet offers an allergen idea that is not in her log only on a day 3 days or more from every other first taste, logged or planned (a food whose name may hold such an allergen counts, P25; so does the first meal that counts after one whose name set the allergen aside, "Scrambled egg" after "Egg yolk"), and "Plan it" on the idea's page shows a day nearer than that as "too soon": it cannot be tapped, and one line under the days says why. On the day's sheet the idea is not among the chips on such a day, and no line says so. A first taste on Monday leaves out the two days before it and the two after: Thursday is offered. Under 12 months, also before 24 weeks and with no birth date (as the "Not yet" reading, P25), the day's sheet has no chip of a food of hers whose name may hold an allergen that is not in her log ("Peanut butter toast" saved with "None"): a tap on a chip would plan a first taste on any day. From 12 months, where the 3 days end with the guide, the chip is back ("Toast" always saved with "None"). What a person types on the plan is not held to the 3 days, though it then counts as a first taste for the days around it (question 6). If the week changed between the reading and the tap, nothing is saved and the week is read again. Her log is read again as the day's sheet or "Plan it" opens for a first taste; what another phone logs while that sheet stays open is not seen until it is opened again. | Ours | No |
 | P28 | Until a paediatrician has read this register, the guide's last line and every idea's page say that none has. The line goes when the last column of these rows says yes: by hand, in a change to the code (question 24). | Ours | No |
-| P29 | "Change the week" (a parent asks the helper in a few words; the examples "No fish", "No fish this week.", "No new foods" and "No new foods this week."): it shows only where the ideas show, to a parent, and not while her log is incomplete, the card names an allergy, a reaction cannot be placed (P26), or fewer than 3 foods are in her log. The helper answers only with numbers from a list the server makes: the ideas "Fill the week" may use (no first taste, nothing held, P9, P25, P26), and her own foods with no reaction on record and nothing holding them, each with at least one settled meal with no reaction (P10), every allergen it carries or may hold kept in (P7), none on the "Not yet" list (P25), at most 30 of them. It never changes today, a day with a first taste, a typed food that is not in her log, a row whose allergen is not the food's own, or a day of more than 3 meals; they are given to it as counts only. Every meal it puts in is read against these rules again, and the changed week against the limits of "Fill the week" (P19: one new food a day, no new food two days running, a food once a day): the answer is refused whole if a meal it put in breaks one, or if the week breaks one it did not break before (clearing a day can make a later meal new). A day a parent planned past a limit and the helper leaves alone stays as it is. Nothing is saved until the parent takes the days ("Use these days"), and "Undo" puts them back. Her name, her birth date, the card, her reactions and the dates never leave the server; the helper reads the parent's words, the list's names and the weekdays. | Ours | No |
+| P29 | "Change the week" (a parent asks the helper in a few words; the examples "No fish", "No fish this week.", "No new foods" and "No new foods this week."): it shows only where the ideas show, to a parent, and not while her log is incomplete, the card names an allergy, a reaction cannot be placed (P26), or fewer than 3 foods are in her log. The helper answers only with numbers from a list the server makes: the ideas "Fill the week" may use (no first taste, nothing held, P9, P25, P26), and her own foods with no reaction on record and nothing holding them, each with at least one settled meal with no reaction (P10), every allergen it carries or may hold kept in (P7), none on the "Not yet" list (P25), at most 30 of them. It never changes today, a day with a first taste, a typed food that is not in her log, a row whose allergen is not the food's own, or a day of more than 3 meals; they are given to it as counts only. Every meal it puts in is read against these rules again, and the changed week against the limits of "Fill the week" (P19: one new food a day, no new food two days running, or with the new-food watch on none within 2 days of another, a food once a day): the answer is refused whole if a meal it put in breaks one, or if the week breaks one it did not break before (clearing a day can make a later meal new). A day a parent planned past a limit and the helper leaves alone stays as it is. Nothing is saved until the parent takes the days ("Use these days"), and "Undo" puts them back. Her name, her birth date, the card, her reactions and the dates never leave the server; the helper reads the parent's words, the list's names and the weekdays. | Ours | No |
+| P30 | The new-food watch (in plain sentences): a food new to her log, eaten before 12 months, is watched for 3 home days from its first meal she ate; checks 2 hours after it, at 18:00 that day for a meal by 14:00, and at 18:00 on days 2 and 3; a tick covers the 24 hours before it, a check no tick covered is missed and the food is not marked watched (the first tick saved for her also covers the checks before it); a food is split into its parts at commas, "and", "with", "+", "&" and "/"; checks and signs can be saved until 18:00 on day 4; a parent marks it watched once every check is covered, day 3 is over and no reaction was logged on any meal in that time, and the app then says "It is not an allergy test."; a sign is saved as the reaction on the first meal of the newest running watch, timed when it was seen, with a line in its note, and counts against every food being watched at that time; the next new food waits until the day after day 3 of a watch of a new food, or 3 days after a reaction; "Fill the week" and "Change the week" place at most one new food every 3 days; a meal of watched foods starts no watch, a mix with a food she has had but not watched starts its watch, and so does a food whose last watch saw a reaction; a refused meal starts none; a re-watch of a food she has had holds no new food back. It has its own switch and shows only where the guide's switch is on too, to carers too. Allergens keep P9, P10, P19, P25 and P26. | Ours (3 is the low end of AAP's and the Dubai leaflet's "3 to 5 days"; the check times are ours) | No |
+| P31 | What to look for after a new food: in the first 2 hours, hives or a red, itchy rash, a swollen face or eyes, being sick; later and over the next days, being sick again and again or reflux worse, loose stool much more often than usual, eczema much worse than usual or new red, itchy skin. Each is saved as a reaction (Rash, Swelling, Vomiting, Other). | NHS allergies; NHS, Food allergy; BSACI and BDA booklet; AAP, When to introduce egg…; AAP, Symptom Checker: Food Allergy; AAP, Causes of vomiting | No |
+| P32 | The ambulance signs, shown above everything on the watch sheet: lips or tongue suddenly swollen, struggling to breathe, limp or floppy. | NHS allergies; NHS, Anaphylaxis | No |
+| P33 | After a sign: stop that food and ask the doctor; being sick again and again: call the doctor now; a sign in the first 2 hours after the food, or two different signs within 2 hours: "Soon after the food, or two signs together: call the doctor now, or an ambulance for any sign at the top." (the stricter line ships until question 33 is answered); on the plan, for 3 days after a reaction seen in a watch, "Reaction logged: ask the doctor." instead of the next new food's day. | NHS allergies; AAP, Causes of vomiting; AAP, Symptom Checker: Food Allergy; BSACI and BDA booklet | No |
+| P34 | One new food at a time; two new foods at once leave a reaction with no known cause. | AAP, When to introduce egg…; AAP, When can babies start solid foods?; AAP, Breastfeeding and solid foods; AAP, Food allergies in children; Dubai Health Authority leaflet; BSACI and BDA booklet | No |
 
 ## The rows against the opened pages
 
@@ -648,6 +715,11 @@ that row, or for that part of it.
 | P27 | AAP (healthychildren.org), When can babies start solid foods?: https://www.healthychildren.org/English/ages-stages/baby/feeding-nutrition/Pages/Starting-Solid-Foods.aspx<br>Dubai Health Authority, Infant Nutrition leaflet (2022): https://www.dha.gov.ae/uploads/102022/Infant%20Nutrition_EN20221055173.pdf<br>AAP (healthychildren.org), When to introduce egg, peanut butter and other common food allergens: https://www.healthychildren.org/English/healthy-living/nutrition/Pages/when-to-introduce-egg-peanut-butter-and-other-common-food-allergens-to-your-baby-food-allergy-prevention-tips.aspx<br>AAP (healthychildren.org), Breastfeeding and solid foods: working together: https://www.healthychildren.org/English/ages-stages/baby/breastfeeding/Pages/Working-Together-Breastfeeding-and-Solid-Foods.aspx<br>BSACI and BDA, Preventing food allergy in your baby (parents' booklet, May 2018): https://www.bsaci.org/wp-content/uploads/2020/02/pdf_Infant-feeding-and-allergy-prevention-PARENTS-FINAL-booklet.pdf | Its P1 (marked "page opened, 2 December 2026"): «NHS gives no number.» The rest as P19. | No page for where the three days hold: the app's own. |
 | P28 | None. | Nothing. | No page: the app's own line. That register's screens end with the same words. |
 | P29 | None. | Nothing. | Not opened: the app's own. The helper is held to the rules of P7, P9, P10, P19, P25 and P26, each with its own entry here. |
+| P30 | AAP (healthychildren.org), When can babies start solid foods?: https://www.healthychildren.org/English/ages-stages/baby/feeding-nutrition/Pages/Starting-Solid-Foods.aspx<br>Dubai Health Authority, Infant Nutrition leaflet (2022): https://www.dha.gov.ae/uploads/102022/Infant%20Nutrition_EN20221055173.pdf | AAP solids: «Introduce one "single-ingredient" new food from any food group every 3 to 5 days.» DHA: «Introducing a new food at a rate of no more than one new food every three to five days.» These pages were opened and saved on 2 December 2026 for the other register; their words are copied here letter for letter. | The 3 days are the low end of "3 to 5"; the checks, their times and everything else of the watch are the app's own. |
+| P31 | NHS, Food allergies in babies and young children: https://www.nhs.uk/baby/weaning-and-feeding/food-allergies-in-babies-and-young-children/<br>NHS, Food allergy: https://www.nhs.uk/conditions/food-allergy/<br>BSACI and BDA, Preventing food allergy in your baby (parents' booklet, May 2018): https://www.bsaci.org/wp-content/uploads/2020/02/pdf_Infant-feeding-and-allergy-prevention-PARENTS-FINAL-booklet.pdf<br>AAP (healthychildren.org), When to introduce egg, peanut butter and other common food allergens: https://www.healthychildren.org/English/healthy-living/nutrition/Pages/when-to-introduce-egg-peanut-butter-and-other-common-food-allergens-to-your-baby-food-allergy-prevention-tips.aspx<br>AAP (healthychildren.org), Symptom Checker: Food Allergy: https://www.healthychildren.org/English/tips-tools/Symptom-Checker/IFrame/Pages/symptomviewer.aspx?symptom=Food+Allergy<br>AAP (healthychildren.org), Causes of vomiting in infants and children: https://www.healthychildren.org/English/health-issues/conditions/abdominal/pages/Infant-Vomiting.aspx | NHS babies: «a red, itchy rash», «swollen lips or face», «feeling or being sick», «tummy pain, diarrhoea or constipation», «worsening of eczema symptoms». NHS Food allergy: «itchy skin or a raised rash ( hives )», «swelling of the lips, face and eyes ( angioedema )». BSACI: «Itchy skin rash e.g. "hives", urticaria», «Swollen lips, face or eyes», «Abdominal pain, vomiting»; delayed type: «Skin reddening or itch over body», «Worsening eczema», «Loose/frequent stools (more than 6-8 times per day)», «Recurrent abdominal pain, worsening vomiting/reflux». AAP: «watch for any allergic reactions such as diarrhea, rash or vomiting». AAP Symptom Checker: «Hives all over and swelling of the face are the most common symptoms.», «Major face swelling (not just lips)», «Vomiting and diarrhea». AAP vomiting (FPIES): «It causes episodes of severe, repeated vomiting, followed by diarrhea, starting several hours after eating the food that triggered it.» These pages were opened and saved on 2 December 2026 for the other register; their words are copied here letter for letter. | "much worse than usual" (eczema) and "much more often than usual" (stool) are ours, so a skin or a stool that comes and goes is not read as a reaction. Swollen lips are left to P32 on purpose. |
+| P32 | NHS, Food allergies in babies and young children: https://www.nhs.uk/baby/weaning-and-feeding/food-allergies-in-babies-and-young-children/<br>NHS, Anaphylaxis: https://www.nhs.uk/conditions/anaphylaxis/ | The other register's ambulance line, from these two pages: swelling of the lips or tongue, struggling to breathe, a baby limp or floppy. These pages were opened and saved on 2 December 2026 for the other register; their words are copied here letter for letter. | Our sentence puts the three in one line, above everything on the sheet. |
+| P33 | NHS, Food allergies in babies and young children: https://www.nhs.uk/baby/weaning-and-feeding/food-allergies-in-babies-and-young-children/<br>AAP (healthychildren.org), Causes of vomiting in infants and children: https://www.healthychildren.org/English/health-issues/conditions/abdominal/pages/Infant-Vomiting.aspx<br>AAP (healthychildren.org), Symptom Checker: Food Allergy: https://www.healthychildren.org/English/tips-tools/Symptom-Checker/IFrame/Pages/symptomviewer.aspx?symptom=Food+Allergy<br>BSACI and BDA, Preventing food allergy in your baby (parents' booklet, May 2018): https://www.bsaci.org/wp-content/uploads/2020/02/pdf_Infant-feeding-and-allergy-prevention-PARENTS-FINAL-booklet.pdf | AAP vomiting: «call your pediatrician immediately if they occur: ... Strenuous, repeated vomiting ... Signs or symptoms of dehydration»; FPIES: «Vomiting and diarrhea from FPIES can lead to dehydration, so intravenous (IV) fluids may be needed.» AAP Symptom Checker: "Go to ER Now" for hives all over, major face swelling or vomiting within 2 hours of a high-risk food. BSACI: «Mild-moderate symptoms» are «not dangerous». These pages were opened and saved on 2 December 2026 for the other register; their words are copied here letter for letter. | The stricter line (a sign in the first 2 hours, or two signs together) and the 3 days after a reaction are ours (questions 33 and 36). |
+| P34 | AAP (healthychildren.org), When to introduce egg, peanut butter and other common food allergens: https://www.healthychildren.org/English/healthy-living/nutrition/Pages/when-to-introduce-egg-peanut-butter-and-other-common-food-allergens-to-your-baby-food-allergy-prevention-tips.aspx<br>AAP (healthychildren.org), When can babies start solid foods?: https://www.healthychildren.org/English/ages-stages/baby/feeding-nutrition/Pages/Starting-Solid-Foods.aspx<br>AAP (healthychildren.org), Breastfeeding and solid foods: working together: https://www.healthychildren.org/English/ages-stages/baby/breastfeeding/Pages/Working-Together-Breastfeeding-and-Solid-Foods.aspx<br>AAP (healthychildren.org), Food allergies in children: https://www.healthychildren.org/English/healthy-living/nutrition/Pages/Food-Allergies-in-Children.aspx<br>Dubai Health Authority, Infant Nutrition leaflet (2022): https://www.dha.gov.ae/uploads/102022/Infant%20Nutrition_EN20221055173.pdf<br>BSACI and BDA, Preventing food allergy in your baby (parents' booklet, May 2018): https://www.bsaci.org/wp-content/uploads/2020/02/pdf_Infant-feeding-and-allergy-prevention-PARENTS-FINAL-booklet.pdf | AAP allergens: «Give your baby one new food at a time, and wait at least a day before starting another.» AAP solids: «Introduce one "single-ingredient" new food from any food group every 3 to 5 days.» AAP breastfeeding: «Introduce only one new food at a time and wait several days before you add another new food.» AAP food allergies: «This can be tricky if the meal had lots of ingredients.» DHA: «Introduce one type of food each time, do not mix many foods in one meal.» and «to easily identify the cause of food allergy if one should occur». BSACI: «Introduce each new food one at a time (don't give 2 new foods on the same day)». These pages were opened and saved on 2 December 2026 for the other register; their words are copied here letter for letter. | NHS asks it for allergens only (P19). |
 
 ## The guide's sentences
 
@@ -715,6 +787,32 @@ Meal entry's words ("A reaction on record: egg."). They are facts, not advice:
 | Logged, no reaction on record: | P24, P10 |
 | Logged, too soon to say: | P24, P10 |
 | Not logged yet: | P24 |
+
+## The new-food watch's sentences
+
+As the watch's sheet and the plan show them (`watchLines()` in `lib/food/guide.ts`). State words
+("Zucchini · watching", "Nothing seen", "Mark as watched") are not health text and are not
+listed. "Not yet read by a paediatrician." ends the sheet too (P28, above).
+
+| Sentence | Row |
+|---|---|
+| Lips or tongue suddenly swollen, struggling to breathe, limp or floppy: call an ambulance. | P32 |
+| In the first 2 hours | P31 |
+| Later, and over the next days | P31 |
+| Hives or a red, itchy rash. | P31 |
+| Swollen face or eyes. | P31 |
+| Being sick. | P31 |
+| Being sick again and again, or reflux worse. | P31 |
+| Loose stool, much more often than usual. | P31 |
+| Eczema much worse than usual, or new red, itchy skin. | P31 |
+| Another sign | P31 |
+| Two foods at once: if there is a reaction, you will not know which. | P34 |
+| Stop that food and ask the doctor. | P33 |
+| Being sick again and again: call the doctor now. | P33 |
+| Soon after the food, or two signs together: call the doctor now, or an ambulance for any sign at the top. | P33 |
+| It is not an allergy test. | P30 |
+| Reaction logged: ask the doctor. | P33 |
+| One new food at a time. | P34 |
 
 ## The ideas
 
