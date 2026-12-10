@@ -194,3 +194,26 @@ export function leftError(done: number, left: number): string | undefined {
   if (left <= 0) return undefined;
   return `${done} of ${done + left} homes were backed up. The time ran out before the other ${left}.`;
 }
+
+/** A run's stamp, as its folder is named: run-YYYY-MM-DD-HH-MM (UTC), so stamps sort by time. */
+export function runStamp(at: Date): string {
+  return at.toISOString().slice(0, 16).replace(/[:T]/g, "-");
+}
+
+/** How old a run folder with no record must be before it is taken for a run that failed or was stopped. */
+export const PARTIAL_AFTER_MS = 6 * 60 * 60 * 1000;
+
+/**
+ * The run folders of one home that a backup left behind: no row in `backups` (a run that failed
+ * or was stopped writes none), and older than PARTIAL_AFTER_MS, so a "Back up now" still under
+ * way is never taken. `entries` is the listing of the home's folder; `recorded` the paths its
+ * rows name (home-<id>/run-<stamp>). Anything that is not a run folder is left alone.
+ */
+export function partialRuns(home: string, entries: readonly { name: string }[], recorded: readonly string[], now: Date): string[] {
+  const before = `run-${runStamp(new Date(now.getTime() - PARTIAL_AFTER_MS))}`;
+  const kept = new Set(recorded);
+  return entries
+    .map((e) => e.name)
+    .filter((n) => /^run-\d{4}-\d\d-\d\d-\d\d-\d\d$/.test(n) && n < before && !kept.has(`home-${home}/${n}`))
+    .map((n) => `home-${home}/${n}`);
+}
