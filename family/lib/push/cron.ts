@@ -24,7 +24,7 @@ import { draftPlan } from "@/lib/plan/draft";
 import { memberClient, serviceClient } from "@/lib/server/member";
 import { childName, childPronouns, kids } from "@/lib/names";
 import { notifyMember, plain } from "./send";
-import { headsUpFor, headsUpNotice, headsUpOn } from "@/lib/stretch-heads-up";
+import { headsUpFor, headsUpNotice, headsUpOn, noticesWanted } from "@/lib/stretch-heads-up";
 import { calendarFrom } from "@/lib/leaps";
 
 /**
@@ -289,8 +289,9 @@ export async function runDaily(): Promise<CronReport> {
       }
 
       // 2d. What to Expect, step 1: a parent hears a few days ahead of a tough stretch, once
-      // per child and stretch (lib/stretch-heads-up.ts; off unless STRETCH_HEADS_UP is set).
-      if (me.member.role_id === "admin" && can(me, "lana", "view") && headsUpOn(process.env, !!me.platform)) {
+      // per child and stretch (lib/stretch-heads-up.ts; off unless STRETCH_HEADS_UP is set, and for a
+      // parent who turned stretch notices off for herself).
+      if (me.member.role_id === "admin" && can(me, "lana", "view") && headsUpOn(process.env, !!me.platform) && noticesWanted(me.member)) {
         const sum = await summaryOnce();
         const birth = sum?.ok ? sum.subject.birth_date : null;
         // Counted from the due date for a baby born early (step 4).

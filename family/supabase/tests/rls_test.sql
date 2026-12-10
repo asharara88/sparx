@@ -6401,5 +6401,23 @@ select pg_temp.assert(not has_function_privilege('anon', 'public.assistant_brief
 rollback;
 select set_config('request.jwt.claims', '', false);
 
-\echo 'All Step 1 to 6 database checks passed (view-as, adoptions, finishing, perf, chat, vaccines, end_if, milk, parity, smart care, coach, skills, week, helper skills, entry checks, memory, sprouty, timers, preview guards, signed out, end once, many homes, definer scope, home ops, homes per account, home on screen, invite links, helper cards, diaper, family words, milk past its time, after the first birthday, the child''s facts, the answer follows the member, the family''s day, the meal plan, before others join, more children, photo privacy, start codes and the password step, the vaccine card, photo capture, past photos, who sees the photos, the note limit, the text limits, a story per child, the day''s list whole).'
+-- 7200: a parent's own off switch for the stretch notices. On by default; hers alone.
+begin;
+select pg_temp.act_as(:the_pumper);
+set local role authenticated;
+select pg_temp.assert(((public.me())->'member'->>'stretch_notices')::boolean, 'stretch notices are on until she says otherwise');
+select pg_temp.assert((public.me_stretch_notices_set(null))->>'ok' = 'false', 'the switch takes on or off, not nothing');
+select pg_temp.assert((public.me_stretch_notices_set(false))->>'ok' = 'true' and not ((public.me())->'member'->>'stretch_notices')::boolean, 'she turns them off, and her row says so');
+reset role;
+select pg_temp.assert((select count(*) from public.members where stretch_notices = false) = 1, 'only her row changed');
+select pg_temp.preview_as(:an_admin, :the_pumper); select set_config('fam.m.member', '', true), set_config('fam.m.preview', '', true);
+set local role authenticated;
+select pg_temp.assert((public.me_stretch_notices_set(true))->>'ok' = 'false', 'an admin viewing as her cannot turn them back on for her');
+reset role;
+select pg_temp.assert(not (select stretch_notices from public.members where id = :the_pumper), 'and they stay off');
+select pg_temp.assert(not has_function_privilege('anon', 'public.me_stretch_notices_set(boolean)', 'execute'), 'anon cannot call it');
+rollback;
+select set_config('request.jwt.claims', '', false);
+
+\echo 'All Step 1 to 6 database checks passed (view-as, adoptions, finishing, perf, chat, vaccines, end_if, milk, parity, smart care, coach, skills, week, helper skills, entry checks, memory, sprouty, timers, preview guards, signed out, end once, many homes, definer scope, home ops, homes per account, home on screen, invite links, helper cards, diaper, family words, milk past its time, after the first birthday, the child''s facts, the answer follows the member, the family''s day, the meal plan, before others join, more children, photo privacy, start codes and the password step, the vaccine card, photo capture, past photos, who sees the photos, the note limit, the text limits, a story per child, the day''s list whole, the stretch switch).'
 select count(*) as audit_rows, sum(case when allowed then 0 else 1 end) as denied from public.audit_log;

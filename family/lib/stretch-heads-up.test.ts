@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { catchLine, FIRSTS_TO_CATCH, firstSentence, headsUpFor, headsUpNotice, headsUpOn, stretchDates, stretchEnded, stretchEndedThisWeek, stretchStarted, usualLength, whenWords } from "./stretch-heads-up.ts";
+import { catchLine, FIRSTS_TO_CATCH, firstSentence, headsUpFor, headsUpNotice, headsUpOn, noticesWanted, stretchDates, stretchEnded, stretchEndedThisWeek, stretchStarted, usualLength, whenWords } from "./stretch-heads-up.ts";
 import { BANDS } from "./leaps.ts";
 
 test("off unless switched on; the first home first, then all", () => {
@@ -112,4 +112,11 @@ test("a baby born six weeks early gets each heads-up six weeks later (step 4)", 
   assert.ok(heard > 20, "the term baby hears of several stretches");
   // Before the due date she is ahead of nothing.
   assert.equal(at(early, addDays(born, 30)), null);
+});
+
+test("noticesWanted: on unless she turned stretch notices off (migration 7200)", () => {
+  assert.equal(noticesWanted({ stretch_notices: true }), true);
+  assert.equal(noticesWanted({}), true);
+  assert.equal(noticesWanted({ stretch_notices: null }), true);
+  assert.equal(noticesWanted({ stretch_notices: false }), false);
 });

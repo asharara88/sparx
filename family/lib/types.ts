@@ -22,6 +22,8 @@ export interface Member {
   /** Work hours on work days, "08:30:00"; the bottle countdown and the assistant use them. */
   work_from?: string | null;
   work_to?: string | null;
+  /** What to Expect's notices about tough stretches, her own switch (migration 7200); false is off. */
+  stretch_notices?: boolean;
   /** Bigger text; null means "the role decides" (carers and staff get it). */
   large_text?: boolean | null;
   /** Which photos they see (migration 7140); null means the role decides. See lib/photo-rules.ts. */
