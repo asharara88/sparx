@@ -24,7 +24,7 @@ import { kids } from "../names.ts";
 import type { FoodLog } from "./log.ts";
 import { readPlan } from "./plan.ts";
 import type { Recipe } from "./recipes.ts";
-import { cardWordsOf, nextNewFood, readWatch, watchesOf, widenHolds } from "./watch.ts";
+import { cardWordsOf, holdWindows, nextNewFood, readWatch, watchesOf, widenHolds } from "./watch.ts";
 import { askState, checkAnswer, cleanWish, readAnswer, type AskCheckCode, type AskInput, type AskState } from "./ask.ts";
 import { ASK_NOT_HERE, type AskReply } from "./ask-types.ts";
 
@@ -153,8 +153,9 @@ export async function runAsk(tap: AskTap, deps: AskDeps): Promise<AskReply> {
   // With the new-food watch on: its holds widen the log (rule 19), and new foods wait for the next new food's day (rule 30).
   let newFrom: string | null = null;
   if (view.watch) {
-    const watches = watchesOf(log, readWatch(settings), summary.subject.id, view.today, view.tz, view.now ?? Date.now(), { cardWords: cardWordsOf(summary.subject.profile?.allergies), firstBirthday: view.firstBirthday ?? null });
-    log = widenHolds(log, watches);
+    const stored = readWatch(settings);
+    const watches = watchesOf(log, stored, summary.subject.id, view.today, view.tz, view.now ?? Date.now(), { cardWords: cardWordsOf(summary.subject.profile?.allergies), firstBirthday: view.firstBirthday ?? null });
+    log = widenHolds(log, holdWindows(log, stored, view.tz, { firstBirthday: view.firstBirthday ?? null }));
     newFrom = nextNewFood(watches, view.today, view.tz).day;
   }
   const input: AskInput = {

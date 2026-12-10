@@ -11,7 +11,7 @@ import { milkTab, readDay } from "@/lib/day";
 import { eatsNow } from "@/lib/food-day";
 import { foodLog, type FoodLog, type LogMeal } from "@/lib/food/log";
 import { foodWatchOn, guideBand, ideasLevel, readsIdeaRows, seesIdeas, underOne, watchOn, type IdeasLevel } from "@/lib/food/guide";
-import { cardWordsOf, readWatch, watchesOf, widenHolds, WATCH_KEEP_DAYS, type Watch } from "@/lib/food/watch";
+import { cardWordsOf, holdWindows, readWatch, watchesOf, widenHolds, WATCH_KEEP_DAYS, type Watch } from "@/lib/food/watch";
 import { calendarMeals } from "@/lib/food/plan";
 import { recipesFor, type IdeaFrom, type Recipe } from "@/lib/food/recipes";
 import { homeSummary } from "@/lib/server/child";
@@ -236,6 +236,9 @@ export function watchMayLive(summary: HomeSummary, now: number): boolean {
 export function watchFor(g: Pick<MealsGate, "summary" | "today" | "tz" | "now" | "mealType" | "watch">, log: FoodLog | null): { watches: Watch[]; log: FoodLog | null } {
   if (!g.watch || !g.mealType || !log) return { watches: [], log };
   const subject = g.summary.subject;
-  const watches = watchesOf(log, readWatch(subject.settings), subject.id, g.today, g.tz, g.now, { cardWords: cardWordsOf(subject.profile?.allergies), firstBirthday: firstBirthdayOf(subject.birth_date) });
-  return { watches, log: widenHolds(log, watches) };
+  const stored = readWatch(subject.settings);
+  const firstBirthday = firstBirthdayOf(subject.birth_date);
+  const watches = watchesOf(log, stored, subject.id, g.today, g.tz, g.now, { cardWords: cardWordsOf(subject.profile?.allergies), firstBirthday });
+  // The holds read every window, not only the ones still shown: a sign keeps holding an older food back.
+  return { watches, log: widenHolds(log, holdWindows(log, stored, g.tz, { firstBirthday })) };
 }

@@ -78,11 +78,30 @@ export function WatchSheet({ view, onClose, notice, onSigned }: { view: WatchVie
   const sign = async (row: SignRow) => {
     // The phone's moment is kept for a send later; the live call sends none, so a phone clock
     // set wrong cannot have the sign refused (the database's clock is the moment).
+    // "Try again" after a save that did not reach the database sends the sign already kept, with
+    // its first moment, once (sendPending): a new copy each tap would save one sign twice.
+    const kept = pendingSigns(view.subjectId).find((k) => k.mealId === view.signMealId && k.row === row.id);
+    setSaving(true);
+    setErr(null);
+    if (kept) {
+      const sent = await sendPending(kept);
+      setSaving(false);
+      if (sent === "ok") {
+        setPicked(null);
+        setSigned({ short: kept.short, value: kept.value, at: kept.at });
+        setUndoUntil(Date.now() + 30_000);
+        for (const k of pendingSigns(view.subjectId)) void sendPending(k);
+        if (onSigned) onSigned();
+        else router.refresh();
+      } else if (sent === "refused") {
+        dropPending(kept);
+        setErr("This sign was not saved.");
+      } else setErr("Not saved yet. It is kept on this phone and sent when you are online.");
+      return;
+    }
     const at = new Date().toISOString();
     const p: PendingSign = { mealId: view.signMealId, subjectId: view.subjectId, value: row.value, short: row.short, row: row.id, at };
     keepPending(p);
-    setSaving(true);
-    setErr(null);
     const r = await call({ p_meal_id: view.signMealId, p_what: "sign", p_value: row.value, p_note: row.short, p_at: null });
     setSaving(false);
     if (r !== "offline" && r?.ok) {

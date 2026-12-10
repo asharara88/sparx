@@ -9,7 +9,7 @@ import { foodLog, type LogMeal } from "./log.ts";
 import { addDays, fromLocalInput } from "../time.ts";
 import {
   checksOf, foodParts, foodsWords, homeLine, isWatched, mealsLine, newParts, nextNewFood, pickWatch, readWatch, readyWatch, samePart,
-  seenWatch, signMealId, strictAfterSign, watchesOf, widenHolds, type StoredWatch, type Watch,
+  holdWindows, seenWatch, signMealId, strictAfterSign, watchesOf, widenHolds, type StoredWatch, type Watch,
 } from "./watch.ts";
 import { watchSheet } from "./guide.ts";
 import { keepPending, pendingSigns, dropPending, sendOnce, type PendingSign } from "./watch-pending.ts";
@@ -129,6 +129,17 @@ test("the overlapping carrot: a sign seen today lands on the newest running watc
   const wide = widenHolds(l, ws);
   const also = wide.reactions[0].also.map((m) => m.food);
   assert.ok(also.includes("Zucchini"), "zucchini is held with the carrot");
+});
+
+test("the overlapping carrot, a week on: the hold stays after both watches leave the screen", () => {
+  const z = meal(-2, "07:40", { food: "Zucchini" });
+  const c = meal(-1, "12:00", { food: "Carrot" });
+  const signed = { ...c, payload: { ...c.payload, reaction: "Rash", reaction_seen: { at: at(0, "09:00"), signs: 1 } } };
+  const later = Date.parse(at(9, "10:00"));
+  const l = logAt([z, signed], later);
+  assert.equal(watchesOf(l, EMPTY, "kid", addDays(TODAY, 9), TZ, later).length, 0, "neither watch is shown any more");
+  const wide = widenHolds(l, holdWindows(l, EMPTY, TZ));
+  assert.ok(wide.reactions[0].also.map((m) => m.food).includes("Zucchini"), "zucchini is still held with the carrot");
 });
 
 test("lapsed: no tick and day 3 over; ready and not marked after day 7", () => {

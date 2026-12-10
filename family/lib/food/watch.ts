@@ -281,6 +281,9 @@ function signInWindow(log: FoodLog, part: string, tz: string): boolean {
 /** A part is watched: its key is stored, no reaction on record meets it, and no sign was seen inside a watch of it. */
 const partWatched = (part: string, stored: StoredWatch, log: FoodLog, tz: string) => hasPart(stored.watched, part) && !reactionMeets(log, part) && !signInWindow(log, part, tz);
 
+/** A watch window for the holds: its first meal and when its window ends. */
+export type HoldWindow = Pick<Watch, "id" | "t0" | "wEnd">;
+
 type Built = { meal: MealFact; parts: string[]; holdsNew: boolean; twoNew: boolean; t0: number; d1: string; end3: number; wEnd: number; end7: number };
 
 /**
@@ -292,7 +295,11 @@ type Built = { meal: MealFact; parts: string[]; holdsNew: boolean; twoNew: boole
  * never from ticks, so pruned ticks change nothing. Ticks, signs and the parent's mark decide the
  * state only. Returned: the watches whose day 1 is within the last 7 days, oldest first.
  */
-export function watchesOf(log: FoodLog, stored: StoredWatch, subjectId: string, today: string, tz: string, now: number, opts: { cardWords?: string[]; firstBirthday?: string | null } = {}): Watch[] {
+/**
+ * Every watch window the log holds, however old (the loop behind `watchesOf`). `watchesOf` keeps
+ * the last WATCH_KEEP_DAYS of them to show; the holds of rule 19 (`widenHolds`) need them all.
+ */
+function buildWatches(log: FoodLog, stored: StoredWatch, tz: string, opts: { firstBirthday?: string | null } = {}): Built[] {
   if (!log.complete || !log.facts) return [];
   const facts = log.facts;
   const reactions = facts.filter((m) => m.reaction);
@@ -334,6 +341,19 @@ export function watchesOf(log: FoodLog, stored: StoredWatch, subjectId: string, 
     for (const p of parts) if (!hasPart(eaten, p)) eaten.push(p);
   }
 
+  return built;
+}
+
+/** Every watch window, settled or shown or not, as `widenHolds` reads them (rule 19). */
+export function holdWindows(log: FoodLog, stored: StoredWatch, tz: string, opts: { firstBirthday?: string | null } = {}): HoldWindow[] {
+  return buildWatches(log, stored, tz, opts).map((b) => ({ id: b.meal.id, t0: b.meal.at, wEnd: new Date(b.wEnd).toISOString() }));
+}
+
+export function watchesOf(log: FoodLog, stored: StoredWatch, subjectId: string, today: string, tz: string, now: number, opts: { cardWords?: string[]; firstBirthday?: string | null } = {}): Watch[] {
+  if (!log.complete || !log.facts) return [];
+  const facts = log.facts;
+  const reactions = facts.filter((m) => m.reaction);
+  const built = buildWatches(log, stored, tz, opts);
   const keep = built.filter((b) => b.d1 >= addDays(today, -(WATCH_KEEP_DAYS - 1)));
   const out: Watch[] = keep.map((b) => {
     const entry = stored.active[b.meal.id] ?? { ticks: [], signs: [] };
@@ -433,7 +453,7 @@ export function strictAfterSign(w: Watch, stored: StoredWatch): boolean {
  * of every watch whose window holds its time, settled or not. A second pass over the log, so
  * lib/food/log.ts needs no watch code.
  */
-export function widenHolds(log: FoodLog, watches: Watch[]): FoodLog {
+export function widenHolds(log: FoodLog, watches: HoldWindow[]): FoodLog {
   if (!log.facts || watches.length === 0) return log;
   const byId = new Map(log.facts.map((m) => [m.id, m]));
   let changed = false;
