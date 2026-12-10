@@ -1,9 +1,11 @@
 "use client";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import dynamic from "next/dynamic";
 import { supabaseBrowser } from "@/lib/supabase/client";
 import type { WatchView } from "@/lib/food/watch";
-import { WatchSheet } from "./WatchSheet";
+// The sheet loads when it opens, not with Meals: Meals' JavaScript budget (scripts/speed-check.mjs).
+const WatchSheet = dynamic(() => import("./WatchSheet").then((m) => m.WatchSheet), { ssr: false });
 
 /**
  * The new-food watch's one row on Meals' card (components/FoodDay.tsx `watch`): its words from
