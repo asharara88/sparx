@@ -7,7 +7,7 @@ import { ageDays } from "@/lib/norms";
 import { dayRange, fmtDate, todayYmd } from "@/lib/time";
 import type { EntryRow, Moment } from "@/lib/types";
 import { endDay, headsUpOn, stretchDates } from "@/lib/stretch-heads-up";
-import { FITS, nightsLine, reassureFor, sleepStretch } from "@/lib/stretch-reassure";
+import { FITS, nightsLine, reassureFor, reassureOn, sleepStretch } from "@/lib/stretch-reassure";
 import { tipsFor } from "@/lib/child-guide";
 import { child, childPronouns } from "@/lib/names";
 import { Photo } from "@/components/Photo";
@@ -65,7 +65,7 @@ export default async function WeeksPage({ searchParams }: { searchParams: Promis
   let reassure: ReturnType<typeof reassureFor> = null;
   // A parent's, as on Home (not a carer's, not while viewing as someone else), and never beside
   // the guide's red or yellow tip: that tip names the doctor, and usual stays apart from urgent.
-  if (hers && sleepStretch(band) && me.role.id === "admin" && !me.preview && headsUpOn(process.env, !!me.platform)) {
+  if (hers && sleepStretch(band) && me.role.id === "admin" && !me.preview && reassureOn(process.env, !!me.platform)) {
     const { data: wk } = await supabase.rpc("care_entries_list", { p_subject_id: s.id, p_from: new Date(Date.now() - 7 * 86_400_000).toISOString(), p_to: new Date(Date.now() + 3_600_000).toISOString() });
     const rows = ((wk as { entries?: EntryRow[] } | null)?.entries ?? []) as EntryRow[];
     const tip = tipsFor(rows, s.birth_date, Date.now(), { timezone: tz, feedGapMin: summary.types.find((t) => t.id === "lana.feed")?.due_after_min ?? undefined, name: s.name, sex: child(me)?.sex ?? null }).some((t) => t.level !== "info");

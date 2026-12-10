@@ -3,7 +3,8 @@
  * stretch whose own words are about sleep, when the family's own log shows a run of shorter
  * nights, Home says so and that it fits the stretch. Earned by the log, never sent by the
  * calendar: if the nights are fine, or not fully logged, it says nothing. Home only, never a
- * push; it reads the week Home already has. Behind STRETCH_HEADS_UP, as steps 1 and 2.
+ * push; it reads the week Home already has. Behind its own switch, STRETCH_REASSURE (see
+ * reassureOn), and only where STRETCH_HEADS_UP is on too.
  *
  * A night is counted only when it is fully logged: at least one sleep starting between
  * 18:00 and 06:00, every sleep from 18:00 to 10:00 ended, the last ending after 04:00 (the
@@ -17,8 +18,21 @@
  * No "@/" imports: the unit tests run it as it is.
  */
 import { BANDS, type LeapBand } from "./leaps.ts";
+import { headsUpOn } from "./stretch-heads-up.ts";
 import { normsForAge } from "./norms.ts";
 import { addDays, fromLocalInput } from "./time.ts";
+
+/**
+ * Whether the reassurance is on for this home. Its own switch, STRETCH_REASSURE (10 December
+ * 2026, Mido's ask): it decides from the log when nights look harder, so it waits for the
+ * pilot's real logs before every home gets it, while the rest of What to Expect goes on with
+ * STRETCH_HEADS_UP. Read as that switch is: off unless set, "platform" (or "1", "on") for the
+ * first home on the deployment, "all" for every home, ASSISTANT_OTHER_HOMES=off keeping it to
+ * the first. And only where STRETCH_HEADS_UP is on as well: it is a moment of the same stretch.
+ */
+export function reassureOn(env: Record<string, string | undefined>, platform: boolean): boolean {
+  return headsUpOn(env, platform) && headsUpOn({ ...env, STRETCH_HEADS_UP: env.STRETCH_REASSURE }, platform);
+}
 
 /** The fewest shorter nights in a row that earn the notice (the spec's "three"). */
 export const LEAST_NIGHTS = 3;

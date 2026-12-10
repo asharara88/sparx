@@ -303,7 +303,9 @@ Done and live:
   own words) with "When to call" under it. Fine nights, a gap in the log, or the same nights
   outside such a stretch say nothing. Hidden while the guide's red or yellow tip is on: urgent
   stays apart from usual. Home reads nothing new (its week); the card reads the last week once,
-  only on her own sleep stretch. Same switch (`lib/stretch-reassure.ts`). Not yet: feeds (a
+  only on her own sleep stretch. Its own switch since 10 December, `STRETCH_REASSURE`, on top of
+  `STRETCH_HEADS_UP` (`lib/stretch-reassure.ts`, `reassureOn`), so it can wait for the pilot's real
+  logs while the rest of What to Expect goes on. Not yet: feeds (a
   growth spurt's cluster feeding), and a run that ended before this morning.
 - What to Expect, step 4 (10 December): a baby born early. "Born at" on the child's card
   (`profile.gestation`, free text: "34 weeks", "34+2", "34w 2d") under 37 weeks moves the weeks

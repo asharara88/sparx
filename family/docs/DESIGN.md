@@ -1240,7 +1240,8 @@ then, no card. Home's notices lead here: "Behind you now" the day after a stretc
 On her own stretch, when it is about sleep and the log shows three or more shorter nights in a
 row, a lilac card under the stretch's says so in the spec's words ("That fits this stretch. It
 usually passes.") with one row to "When to call". Home's slim notice ("3 shorter nights",
-"Fits this stretch") opens it; neither shows beside the guide's red or yellow tip.
+"Fits this stretch") opens it; neither shows beside the guide's red or yellow tip. Both have their
+own switch, `STRETCH_REASSURE`, on top of `STRETCH_HEADS_UP`.
 
 What left the screen: "Mia is in week 24" under the title (the card says it), the Coming up
 list, and the "Later" and "Earlier weeks" folds, which held titles only: until now four

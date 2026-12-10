@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { LEAST_NIGHTS, nightMinutes, nightsLine, nightsShort, reassureFor, sleepStretch } from "./stretch-reassure.ts";
+import { LEAST_NIGHTS, nightMinutes, nightsLine, nightsShort, reassureFor, reassureOn, sleepStretch } from "./stretch-reassure.ts";
 import { BANDS } from "./leaps.ts";
 import { addDays, fromLocalInput } from "./time.ts";
 
@@ -79,4 +79,22 @@ test("fine nights, two short ones, a gap in the log, or no age say nothing", () 
   const lastFine = [...night(TODAY, "19:00", "06:30"), ...nights(4, "21:00", "05:00").slice(1)];
   assert.equal(reassureFor(lastFine, IN_SLEEP_CHANGE, TODAY, TZ), null, "a good night last night ends it");
   assert.equal(reassureFor(nights(3, "21:00", "05:00"), null, TODAY, TZ), null);
+});
+
+test("reassureOn: its own switch, and only where the stretch notices are on too", () => {
+  // Off unless STRETCH_REASSURE is set, whatever STRETCH_HEADS_UP says.
+  assert.equal(reassureOn({ STRETCH_HEADS_UP: "all" }, true), false);
+  assert.equal(reassureOn({ STRETCH_HEADS_UP: "all", STRETCH_REASSURE: "off" }, true), false);
+  // Needs STRETCH_HEADS_UP on as well.
+  assert.equal(reassureOn({ STRETCH_REASSURE: "all" }, true), false);
+  assert.equal(reassureOn({ STRETCH_HEADS_UP: "off", STRETCH_REASSURE: "all" }, true), false);
+  // "platform": the first home only, even when the stretch notices are on for every home.
+  assert.equal(reassureOn({ STRETCH_HEADS_UP: "all", STRETCH_REASSURE: "platform" }, true), true);
+  assert.equal(reassureOn({ STRETCH_HEADS_UP: "all", STRETCH_REASSURE: "platform" }, false), false);
+  // "all": every home where the stretch notices are on.
+  assert.equal(reassureOn({ STRETCH_HEADS_UP: "all", STRETCH_REASSURE: "all" }, false), true);
+  assert.equal(reassureOn({ STRETCH_HEADS_UP: "platform", STRETCH_REASSURE: "all" }, false), false);
+  assert.equal(reassureOn({ STRETCH_HEADS_UP: "platform", STRETCH_REASSURE: "all" }, true), true);
+  // ASSISTANT_OTHER_HOMES=off keeps it to the first home, as it does the stretch notices.
+  assert.equal(reassureOn({ STRETCH_HEADS_UP: "all", STRETCH_REASSURE: "all", ASSISTANT_OTHER_HOMES: "off" }, false), false);
 });
