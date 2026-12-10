@@ -3208,16 +3208,16 @@ $$;
 
 select pg_temp.assert((select not prosecdef and prosrc !~ 'auth\.' and not has_function_privilege('anon', oid, 'execute') and not has_function_privilege('public', oid, 'execute')
     and has_function_privilege('authenticated', oid, 'execute') and has_function_privilege('service_role', oid, 'execute')
-  from pg_proc where oid = 'public.subject_meal_plan_save(uuid, jsonb, jsonb)'::regprocedure),
+  from pg_proc where oid = 'public.subject_meal_plan_save(uuid, jsonb, jsonb, text)'::regprocedure),
   'the plan''s save runs as the caller, so row security and the guard on the child''s row hold it; signed-out callers cannot run it, members can');
-select pg_temp.assert(to_regprocedure('public.subject_meal_plan_save(uuid, jsonb)') is null and (select count(*) = 1 from pg_proc where proname = 'subject_meal_plan_save'),
-  'it has one form (migration 7095 made it again with what the phone read, rather than beside the first), so a call with two arguments is never ambiguous');
+select pg_temp.assert(to_regprocedure('public.subject_meal_plan_save(uuid, jsonb)') is null and to_regprocedure('public.subject_meal_plan_save(uuid, jsonb, jsonb)') is null and (select count(*) = 1 from pg_proc where proname = 'subject_meal_plan_save'),
+  'it has one form (migrations 7095 and 7170 made it again with what the phone read and the day it was built on, rather than beside the first), so a call with two or three arguments is never ambiguous');
 -- Two sessions cannot be run from here, so the lock is checked in the source: the days read are
 -- compared with the row as locked (taken before the stored days are read), with the lock an
 -- update takes, so a new log entry does not wait on the save. scripts/meal-scenario.mjs runs two
 -- saves that overlap.
 select pg_temp.assert((select prosrc ~ 'for no key update;' and prosrc !~ 'for update;' and position('for no key update;' in prosrc) < position('v_stored :=' in prosrc)
-  from pg_proc where oid = 'public.subject_meal_plan_save(uuid, jsonb, jsonb)'::regprocedure),
+  from pg_proc where oid = 'public.subject_meal_plan_save(uuid, jsonb, jsonb, text)'::regprocedure),
   'the days read are compared with the child''s row as locked, and a new log entry does not wait on the save');
 
 -- 1. Mido plans two days. What comes back is what is stored, and home_summary carries it on the
@@ -3538,6 +3538,42 @@ select pg_temp.assert((pg_temp.plan_read(:lana, jsonb_build_object(:'p_d4', '[{"
       jsonb_build_object(:'p_today', '[{"food": "Oats"}]'::jsonb, :'p_d1', '[{"food": "Banana"}]'::jsonb, :'p_d2', '[{"food": "Sweet potato"}]'::jsonb,
         :'p_d3', '[{"food": "Rice", "allergen": "Wheat"}]'::jsonb, :'p_d4', '[{"food": "Lentils"}]'::jsonb, :'p_d5', null)))->>'ok' = 'true',
   'the same week read again, as it is: days 4 and 5 are saved');
+
+-- The day a save was built on (migration 7170, "Change the week"). With `today` given, a save
+-- made on another home day than that is refused, writing nothing and no audit row; the right day
+-- saves as before; text that is not a date is bad input; left out, nothing changes.
+create or replace function pg_temp.plan_on(p_subject uuid, p_days jsonb, p_read jsonb, p_today text) returns jsonb language sql as $$
+  select public.subject_meal_plan_save(p_subject, p_days, p_read, p_today)
+$$;
+reset role;
+create temp table plan_on_before as select settings, (select count(*) from public.audit_log where target_table = 'care_subjects' and actor_member = :mido) as audits from public.care_subjects where id = :lana;
+select pg_temp.act_as(:mido);
+set role authenticated;
+select pg_temp.assert(pg_temp.plan_on(:lana, jsonb_build_object(:'p_d1', '[{"food": "Kiwi"}]'::jsonb), jsonb_build_object(:'p_d1', '[{"food": "Banana"}]'::jsonb), :'p_yesterday')
+    = jsonb_build_object('ok', false, 'error', 'new_day', 'message', 'A new day has started. Ask again.'),
+  'an answer built yesterday, saved after the home''s midnight: its tomorrow is today, and it is refused');
+select pg_temp.assert((pg_temp.plan_on(:lana, jsonb_build_object(:'p_d2', '[{"food": "Kiwi"}]'::jsonb), jsonb_build_object(:'p_d2', '[{"food": "Sweet potato"}]'::jsonb), :'p_d1'))->>'error' = 'new_day',
+  'a day ahead of the home''s (a phone clock that runs fast) is refused too');
+select pg_temp.assert((pg_temp.plan_on(:lana, jsonb_build_object(:'p_d1', '[{"food": "Kiwi"}]'::jsonb), jsonb_build_object(:'p_d1', '[{"food": "Banana"}]'::jsonb), 'tomorrow'))->>'error' = 'bad_input'
+    and (pg_temp.plan_on(:lana, jsonb_build_object(:'p_d1', '[{"food": "Kiwi"}]'::jsonb), jsonb_build_object(:'p_d1', '[{"food": "Banana"}]'::jsonb), ''))->>'error' = 'bad_input',
+  'a day that is not a date is bad input');
+reset role;
+select pg_temp.assert((select s.settings = b.settings and (select count(*) from public.audit_log where target_table = 'care_subjects' and actor_member = :mido) = b.audits
+  from public.care_subjects s, plan_on_before b where s.id = :lana),
+  'none of those refusals stored anything or wrote an audit row');
+select pg_temp.act_as(:mido);
+set role authenticated;
+select pg_temp.assert((pg_temp.plan_on(:lana, jsonb_build_object(:'p_d1', '[{"food": "Kiwi"}]'::jsonb), jsonb_build_object(:'p_d1', '[{"food": "Banana"}]'::jsonb), :'p_today'))->>'ok' = 'true'
+    and (pg_temp.plan_on(:lana, jsonb_build_object(:'p_d1', '[{"food": "Banana"}]'::jsonb), jsonb_build_object(:'p_d1', '[{"food": "Kiwi"}]'::jsonb), null))->>'ok' = 'true',
+  'built on the home''s day it is saved; with no day given it is saved as before');
+reset role;
+select pg_temp.act_as(:lilly);
+set role authenticated;
+select pg_temp.assert((pg_temp.plan_on(:lana, jsonb_build_object(:'p_d1', '[{"food": "Kiwi"}]'::jsonb), jsonb_build_object(:'p_d1', '[{"food": "Banana"}]'::jsonb), :'p_yesterday'))->>'error' <> 'new_day',
+  'someone who may not save is refused for that, before the day is looked at');
+reset role;
+select pg_temp.act_as(:mido);
+set role authenticated;
 -- Only the days read are compared: a save of one day, read as it is, goes whatever another day holds.
 select pg_temp.assert((pg_temp.plan_read(:lana, jsonb_build_object(:'p_d3', '[{"food": "Rice", "allergen": "Wheat"}, {"food": "Pear"}]'::jsonb), jsonb_build_object(:'p_d3', '[{"food": "Rice", "allergen": "Wheat"}]'::jsonb)))->>'ok' = 'true',
   'day 3, read as it is, is saved though Mido never read the day Dana changed');

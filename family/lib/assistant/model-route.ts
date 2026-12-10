@@ -12,7 +12,8 @@
  * The rules, in order, used only while the switch is on:
  *   1. the illness or the crying skill matched, or the question holds a red-flag term: top.
  *      Checked first, for every kind, so nothing below can send a worried question down.
- *   2. a milk photo: light. A brief, digest, story, week note or plan: standard. A vaccine card
+ *   2. a milk photo: light. A brief, digest, story, week note, plan or meal plan change:
+ *      standard. A vaccine card
  *      page: top (handwriting and Arabic are the hard part, and a misread date is the risk);
  *      VACCINE_CARD_MODEL, when set, is its model whatever the switch says.
  *   3. a question not in English: top.
@@ -23,7 +24,7 @@
  * No "@/" imports: the unit tests run it as it is.
  */
 
-export type RouteKind = "question" | "brief" | "digest" | "story" | "week" | "plan" | "milk_photo" | "vaccine_card";
+export type RouteKind = "question" | "brief" | "digest" | "story" | "week" | "plan" | "milk_photo" | "vaccine_card" | "meal_plan";
 export type Tier = "light" | "standard" | "top";
 
 export interface RouteInput {
@@ -141,7 +142,7 @@ export function ruleTier(input: RouteInput): { tier: Tier; reason: string } {
   if (flag) return { tier: "top", reason: `red-flag term: ${flag}` };
   if (input.kind === "milk_photo") return { tier: "light", reason: "a milk photo" };
   if (input.kind === "vaccine_card") return { tier: "top", reason: "a vaccine card page" };
-  if (input.kind !== "question") return { tier: "standard", reason: `a ${input.kind === "week" ? "week note" : input.kind}` };
+  if (input.kind !== "question") return { tier: "standard", reason: `a ${input.kind === "week" ? "week note" : input.kind === "meal_plan" ? "meal plan change" : input.kind}` };
   if (!inEnglish(q, input.lang)) return { tier: "top", reason: "not in English" };
   const sentences = q.split(/[.?!]+/).filter((s) => s.trim()).length;
   if ((input.turns ?? 0) === 0 && skills.length === 0 && q.length > 0 && q.length <= SHORT_CHARS && sentences <= 1 && LOG_WORDS.test(q)) {

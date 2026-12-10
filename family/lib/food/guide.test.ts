@@ -6,7 +6,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { ALLERGEN_UNPLACED, allergenIn, allergenStatus, buyList, carrierLogged, fillWeek, firstByName, FOODS_BEFORE_ALLERGENS, gapDays, GUIDE_READER, GUIDE_SOURCE, guideBand, guideSentences, held, heldBack, holdsNew, IDEA_GAP, ideasLevel, mealOfRecipe, namesAllergy, nearReaction, NEW_ALLERGEN_GAP_DAYS, noChip, pointsAt, reactedAllergens, reactionOn, readsIdeaRows, ruledOut, seesIdeas, underOne, unplaced } from "./guide.ts";
+import { ALLERGEN_UNPLACED, allergenIn, weekBreaks, allergenStatus, buyList, carrierLogged, fillWeek, firstByName, FOODS_BEFORE_ALLERGENS, gapDays, GUIDE_READER, GUIDE_SOURCE, guideBand, guideSentences, held, heldBack, holdsNew, IDEA_GAP, ideasLevel, mealOfRecipe, namesAllergy, nearReaction, NEW_ALLERGEN_GAP_DAYS, noChip, pointsAt, reactedAllergens, reactionOn, readsIdeaRows, ruledOut, seesIdeas, underOne, unplaced } from "./guide.ts";
 import { foodKey, foodLog, type FoodLog, type LogMeal } from "./log.ts";
 import { applyFill, planWeek, prefill, readPlan, type MealPlan, type PlanMeal, type Proposal } from "./plan.ts";
 import { recipeById, recipesFor, RECIPES } from "./recipes.ts";
@@ -1117,4 +1117,68 @@ test("M9: the guide and every idea say that no paediatrician has read them, besi
   // The register names no reader against any row yet, and says the rows added since were read by no one: the line goes only when that changes.
   assert.match(REGISTER, /wants the reader's name against\s+each row/);
   assert.match(REGISTER, /\*\*have not been read by anyone\*\*/);
+});
+
+// ---- Fill's limits, named row by row (Meals PR 3) ----------------------------------------------
+
+/** STEADY's meals, to add a morning to. */
+const STEADY_MEALS = [meal(8, "12:00", { food: "Carrot" }), meal(7, "12:00", { food: "Avocado" }), meal(6, "12:00", { food: "Banana" }), meal(5, "12:00", { food: "Yoghurt", allergen: "Milk" })];
+/** Each break as "date:row rule", for reading. */
+const breaks = (log: FoodLog, days: Record<string, PlanMeal[]>, perDay = 1) => weekBreaks(week(days, perDay), log, SIX, TZ).map((b) => `${b.date.slice(8)}:${b.row} ${b.rule}`).sort();
+
+test("weekBreaks: a clean week has none; an idea new on Monday is not new again on Wednesday", () => {
+  assert.deepEqual(breaks(STEADY, {}), []);
+  assert.deepEqual(breaks(STEADY, { [day(1)]: [{ food: "Carrot" }], [day(2)]: [{ food: "Banana" }], [day(3)]: [{ food: "Yoghurt" }] }), []);
+  assert.deepEqual(breaks(STEADY, { [day(1)]: [{ food: "Pear mash", recipe: "pear-mash" }], [day(3)]: [{ food: "Pear mash", recipe: "pear-mash" }], [day(4)]: [{ food: "Carrot" }] }), []);
+  assert.deepEqual(breaks(STEADY, { [day(1)]: [{ food: "Pear" }], [day(3)]: [{ food: "Mango" }], [day(5)]: [{ food: "Kiwi" }] }), [], "a day between new foods");
+});
+
+test("weekBreaks: two new on a day, new on days running, and a food twice on a day", () => {
+  assert.deepEqual(breaks(STEADY, { [day(2)]: [{ food: "Pear" }, { food: "Mango" }] }, 2), ["04:0 new", "04:1 new"]);
+  assert.deepEqual(breaks(STEADY, { [day(2)]: [{ food: "Pear" }], [day(3)]: [{ food: "Mango" }] }), ["04:0 running", "05:0 running"]);
+  assert.deepEqual(breaks(STEADY, { [day(2)]: [{ food: "Carrot" }, { food: "carrot " }] }, 2), ["04:1 twice"]);
+  // A first allergen typed on a known food is new to her.
+  assert.deepEqual(breaks(STEADY, { [day(2)]: [{ food: "Banana", allergen: "Egg" }], [day(3)]: [{ food: "Pear" }] }), ["04:0 running", "05:0 running"]);
+  // So is a food whose name may hold an allergen that is not in her log, saved with nothing.
+  assert.deepEqual(breaks(STEADY, { [day(2)]: [{ food: "Scrambled egg" }], [day(3)]: [{ food: "Pear" }] }), ["04:0 running", "05:0 running"]);
+});
+
+test("weekBreaks: what was first logged today or yesterday counts, as Fill counts it", () => {
+  const morning = logOf([...STEADY_MEALS, meal(0, "08:00", { food: "Kiwi" })]);
+  assert.deepEqual(breaks(morning, { [day(1)]: [{ food: "Pear" }] }), ["03:0 running"], "tomorrow, after a first taste this morning");
+  assert.deepEqual(breaks(morning, { [day(0)]: [{ food: "Pear" }] }), ["02:0 new"], "today, beside it");
+  const yesterday = logOf([...STEADY_MEALS, meal(1, "09:00", { food: "Kiwi" })]);
+  assert.deepEqual(breaks(yesterday, { [day(0)]: [{ food: "Pear" }] }), ["02:0 running"], "today, after one yesterday");
+  assert.deepEqual(breaks(yesterday, { [day(1)]: [{ food: "Pear" }] }), []);
+});
+
+/** A small seeded random, so a failure can be run again. */
+function seeded(seed: number) {
+  let x = seed >>> 0;
+  return () => ((x = (Math.imul(x ^ (x >>> 15), 2246822507) + 0x9e3779b9) >>> 0) / 2 ** 32);
+}
+
+test("weekBreaks and fillWeek are one set of rules: no row Fill proposes is ever named", () => {
+  const logs = [NOTHING, STEADY, RASH, logOf(BASE), logOf(KEPT), logOf([...KEPT, meal(0, "08:00", { food: "Kiwi" })]), logOf([...KEPT, meal(1, "09:00", { food: "Toast", allergen: "Wheat" })])];
+  const typed: PlanMeal[] = [{ food: "Carrot" }, { food: "Banana" }, { food: "Pear" }, { food: "Mango" }, { food: "Kiwi" }, { food: "Scrambled egg" }, { food: "Yoghurt" }, { food: "Banana", allergen: "Egg" }, ...SIX.slice(0, 12).map(mealOfRecipe)];
+  const rnd = seeded(20261210);
+  let proposed = 0;
+  for (let i = 0; i < 500; i++) {
+    const log = logs[i % logs.length];
+    const perDay = 1 + Math.floor(rnd() * 3);
+    const days: Record<string, PlanMeal[]> = {};
+    for (let d = 0; d < 7; d++) {
+      const n = Math.floor(rnd() * (perDay + 1));
+      const meals = Array.from({ length: n }, () => typed[Math.floor(rnd() * typed.length)]);
+      if (meals.length > 0) days[day(d)] = meals;
+    }
+    const before = week(days, perDay);
+    const ps = fillWeek(before, SIX, log, { hold: holdsNew(log, ""), tz: TZ });
+    proposed += ps.length;
+    const filled: Record<string, PlanMeal[]> = {};
+    for (const d of before) filled[d.date] = applyFill(d, ps) ?? d.rows.flatMap((r) => (r.meal ? [r.meal] : []));
+    const named = weekBreaks(week(filled, perDay), log, SIX, TZ);
+    for (const p of ps) assert.equal(named.some((b) => b.date === p.date && b.row === p.row), false, `week ${i}: ${p.date} row ${p.row} ${p.meal.food} is named ${JSON.stringify(named.filter((b) => b.date === p.date))}`);
+  }
+  assert.ok(proposed > 300, `the walk proposed ${proposed} meals`);
 });

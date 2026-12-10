@@ -833,6 +833,28 @@ are one place, as Feeds and Sleep are.
     is on record: an allergen that is only pointed at is in no line. A row nothing fits stays
     empty. Nothing is proposed when her log could not be
     read whole. A refusal is brought into view, wherever the tap was.
+  - **Change the week** (Meals PR 3), a quiet button beside Fill the week, in the same block,
+    for a parent whose home has the switch on, the helper on and a model set up, and not while
+    viewing as someone else. The round helper button leaves this screen while it is there (one
+    helper per screen: `body:has([data-own-helper])` in `globals.css`), so nothing is added that
+    floats. A tap opens a sheet (its body loads on that first tap, so the plan's JavaScript does
+    not grow) with one question, "What should change?": two example chips ("No fish", only while
+    a day it may change holds fish, and "No new foods") that put their sentence in the box, a
+    box of 120 characters, "Today stays as it is.", and **Ask the helper**. The answer is one
+    view, "Changed days": the wish, each changed day as it would be (a "New" pill as on the
+    plan) with its "Was" line, one line when not all of the wish could be met, the line "From
+    {Name}'s own foods and the meal ideas." with the reader's line (P28), "Nothing is saved
+    yet.", then **Use these days** or **Keep mine**. Use these days reads the week again as
+    Fill's Use these does ("The week changed. Look again."), saves, and leaves one status line,
+    "Week changed.", with **Undo** for 30 seconds. When the helper cannot or may not help, one
+    sentence in the sheet says so and the wish stays: "The helper cannot change this plan.
+    Change it by hand.", "The helper could not answer this time. Your plan is as it was.",
+    "The helper's answer did not fit the plan's rules, so it is not shown. Your plan is as it
+    was.", "Nothing to change for that. Your plan is as it was.", "No connection.", "A new day has started. Ask
+    again." The helper picks only from a numbered list the server makes and never sees her
+    name, her birth date, the card, a reaction or a date; the server checks its answer against
+    Fill's own limits (`checkAnswer` in `lib/food/ask.ts`; row P29). One model call a tap,
+    inside the helper's daily limit (README, "Spending limit").
   - **Food guide** (`/baby/meals/guide`). The question: what does she eat at this age? Her
     age's card (how many meals, what texture: three to five lines); **Allergens**, read from
     her log (a reaction on record; logged with none; logged too lately to say, until a meal
@@ -882,6 +904,11 @@ are one place, as Feeds and Sleep are.
     an idea before it still reads for those the switch includes, as a plain food.
   - **A rule bent, and named.** Nothing left the plan to make room. It stood at 2 of its 8
     blocks, and it grows (to 5) only for a parent in a home where the switch is on.
+    Change the week (10 December) adds no block while Fill the week shows: it shares Fill's.
+    On a week Fill has nothing to offer (every row planned, or nothing fits an empty row: the
+    usual week to re-arrange) it is a block of its own, one more, still within the 8. The round
+    helper button leaves the screen in its place; it was never counted (it floats outside the
+    page), so the taps grow by one either way.
 - The address `/baby/meals` goes to Milk for a child who does not eat yet, in a home with
   the Meal type switched off, and for a baby under the age to eat whose only meal was deleted.
   Only where Milk has no half either (no milk stored and the Meal type off) Meals is drawn
@@ -986,6 +1013,15 @@ its chips at once: every figure above the same (the guide 125, an idea 55 → 61
 and 864 kB, the plan 3 and 875 kB on both builds). On the day's sheet a first-taste chip is
 dimmed in its place until the page is read again, and in 240 frames after a tap nothing
 arrived, left or moved.
+
+Change the week, measured 10 December in screenshot mode (dev server, switch on, Dana on the
+demo home, the same database with and without a model set up). The demo week, where Fill the
+week shows: blocks 8 → 8, taps 12 → 13, words 55 → 58, 1 screen. A copy with every row of the
+week planned from her own foods, where Fill has nothing to offer: blocks 7 → 8, taps 26 → 27,
+words 60 → 63, 1.8 screens. Every figure within budget; the phone checks pass on both. The page
+makes no new database call (the button reads what the plan already read), and the sheet's body
+loads only on the first tap, so the plan's JavaScript should stay inside its 910 kB; the speed
+check against a production build is still to be run, and its figures go here.
 
 ### Milk
 
