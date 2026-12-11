@@ -604,6 +604,9 @@ reset role;
 select pg_temp.act_as(:mido);
 set role authenticated;
 select pg_temp.assert((select count(*) from public.roles where id = 'sitter') = 1, 'the babysitter role exists');
+-- Migration 7230: the nanny is a Family carer; Home carer is retired (hidden, kept).
+select pg_temp.assert((select label from public.roles where id = 'family_carer') = 'Family carer or nanny', 'the family carer role names the nanny');
+select pg_temp.assert((select retired from public.roles where id = 'home_carer') and not (select retired from public.roles where id = 'family_carer') and not (select retired from public.roles where id = 'sitter') and not (select retired from public.roles where id = 'admin'), 'home carer is retired, the other roles are not');
 select pg_temp.assert((select count(*) from public.permissions where role_id = 'sitter' and allowed) = 7, 'with Lana view/add, chat view/add, photos view/add, assistant view');
 select pg_temp.assert((public.member_save(null, 'Sitter Sam', 'sam@test.local', 'sitter', null, 'Babysitter', true))->>'ok' = 'true', 'Mido adds a babysitter');
 select pg_temp.assert((public.memory_remove((select (x->>'id')::uuid from jsonb_array_elements((public.memory_list())->'items') x limit 1)))->>'ok' = 'true', 'an admin can remove any memory');

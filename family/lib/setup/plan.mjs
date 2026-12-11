@@ -13,7 +13,7 @@
 // in the file are reported and left alone, unless `household.deactivate_missing`
 // is true.
 
-export const ROLES = ["admin", "family_carer", "home_carer", "sitter"];
+export const ROLES = ["admin", "family_carer", "sitter"];
 export const LANGS = ["en", "ar", "ru"];
 export const PRESENCES = ["lives_here", "staying_with_us", "visiting_today", "away"];
 

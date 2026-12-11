@@ -9,7 +9,7 @@ const base = () => ({
   members: [
     { name: "Haitham", email: "haitham@example.com", role: "admin", relationship: "Parent" },
     { name: "Noor", email: "noor@example.com", role: "admin", relationship: "Parent", work_from: "08:30", work_to: "17:30" },
-    { name: "Maria", role: "home_carer", work_days: [0, 2, 3] },
+    { name: "Maria", role: "family_carer", work_days: [0, 2, 3] },
   ],
 });
 const existing = () => [
@@ -85,7 +85,7 @@ test("planMembers: a changed e-mail on a linked member is refused, not quietly k
 
 test("planMembers: matching by id wins over e-mail and name; an unknown id stops the run", () => {
   const cfg = base();
-  cfg.members[2] = { id: "00000000-0000-4000-8000-000000000003", name: "Maria Santos", role: "home_carer" };
+  cfg.members[2] = { id: "00000000-0000-4000-8000-000000000003", name: "Maria Santos", role: "family_carer" };
   const p = planMembers(cfg, existing(), HOME);
   assert.deepEqual(p.errors, []);
   const maria = p.members[2];
