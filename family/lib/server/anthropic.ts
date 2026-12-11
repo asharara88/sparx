@@ -113,7 +113,8 @@ export function friendlyModelError(e: unknown): { message: string; setup: boolea
   const status = typeof (e as { status?: unknown })?.status === "number" ? (e as { status: number }).status : /^\s*(\d{3})\b/.exec(raw)?.[1] ? Number(/^\s*(\d{3})\b/.exec(raw)![1]) : null;
   if (/anthropic-workspace-id|not scoped to a workspace/i.test(raw)) return { message: "The assistant key needs a workspace: set ANTHROPIC_WORKSPACE_ID on the server, or use a key made inside a workspace.", setup: true };
   if (status === 401 || /invalid x-api-key|authentication_error/i.test(raw)) return { message: gatewayKey() ? "The assistant key is not valid. Check AI_GATEWAY_API_KEY on the server." : "The assistant key is not valid. Check ANTHROPIC_API_SECRET_KEY on the server.", setup: true };
-  if (status === 402) return { message: "The assistant account has no credit left.", setup: true };
+  // The gateway refuses a paid model with a 403 when its account has no credit (free tier).
+  if (status === 402 || /free tier|gateway credit|RestrictedModelsError/i.test(raw)) return { message: "The assistant account has no credit left.", setup: true };
   if (status === 403 || /permission_error/i.test(raw)) return { message: "The assistant key is not allowed to use this model.", setup: true };
   if (status === 429 || /rate_limit/i.test(raw)) return { message: "The assistant is busy right now. Try again in a minute.", setup: false };
   if (status === 529 || /overloaded/i.test(raw)) return { message: "The assistant is overloaded right now. Try again in a minute.", setup: false };

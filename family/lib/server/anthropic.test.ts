@@ -56,3 +56,11 @@ test("client options: the gateway's URL and key when set; Anthropic as before wh
     process.env = keep;
   }
 });
+
+test("the gateway's free-tier refusal reads as no credit, a plain 403 still as not allowed", async () => {
+  const { friendlyModelError } = await import("./anthropic.ts");
+  const free = Object.assign(new Error('403 {"error":{"message":"Free tier users do not have access to this model. Buy AI Gateway Credit at ...","type":"no_providers_available"}}'), { status: 403 });
+  assert.equal(friendlyModelError(free).message, "The assistant account has no credit left.");
+  const plain = Object.assign(new Error('403 {"type":"error","error":{"type":"permission_error","message":"no"}}'), { status: 403 });
+  assert.equal(friendlyModelError(plain).message, "The assistant key is not allowed to use this model.");
+});
