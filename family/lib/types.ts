@@ -37,6 +37,8 @@ export interface Role {
   label: string;
   description: string | null;
   sort: number;
+  /** A role no longer offered (migration 7230: Home carer): hidden from the pickers, kept in the table. */
+  retired?: boolean;
 }
 
 export interface Module {

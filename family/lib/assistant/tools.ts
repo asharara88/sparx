@@ -302,7 +302,7 @@ function whoIsHome(): AssistantTool {
   return {
     def: {
       name: "who_is_home",
-      description: "Who is in the house today, who is away, and who is working today (staff work days). Use for 'who's home', 'is the home carer working', 'where is grandma'.",
+      description: "Who is in the house today, who is away, and who is working today (staff work days). Use for 'who's home', 'is the nanny working', 'where is grandma'.",
       input_schema: obj({}),
     },
     run: async (_input, ctx) => {

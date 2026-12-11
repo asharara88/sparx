@@ -184,7 +184,7 @@ export default function Welcome() {
             <div className="w-roles">
               <Role icon="heart" tint="var(--w-honey)" who="Parents" what="See and change everything, invite people and choose what each one can do." />
               <Role icon="users" tint="var(--w-sage)" who="Family" what="Grandparents and relatives log, read the day, and use the calendar and the family chat." delay={80} />
-              <Role icon="clock" tint="var(--w-clay)" who="The nanny or helper" what="Clocks in and out, and sees today's calendar and the family chat, in their own language." delay={160} />
+              <Role icon="clock" tint="var(--w-clay)" who="The nanny" what="Logs feeds, naps and diapers, and sees today's calendar and the family chat, in their own language." delay={160} />
             </div>
             <p className="w-after">One tap shows who has the baby right now, and who is home today.</p>
           </div>

@@ -29,7 +29,7 @@ export default async function RolesPage() {
         </p>
       )}
       <PermissionGrid
-        roles={roles as Role[]}
+        roles={(roles as Role[]).filter((r) => !r.retired)}
         // The child module is named after this home's child, as on the entry types screen.
         modules={(modules as Module[]).map((m) => (m.id === "lana" ? { ...m, label: logName(me) } : m))}
         permissions={(perms as { role_id: string; module_id: string; action: string; allowed: boolean }[]) ?? []}

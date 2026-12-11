@@ -74,7 +74,8 @@ export function MemberForm({ member, roles, isSelf, children }: { member: Member
                 Choose a role
               </option>
             )}
-            {roles.map((r) => (
+            {/* A retired role is offered only to a member who still has it. */}
+            {roles.filter((r) => !r.retired || r.id === member?.role_id).map((r) => (
               <option key={r.id} value={r.id}>
                 {r.label}
               </option>
