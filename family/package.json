@@ -20,6 +20,7 @@
     "@supabase/ssr": "^0.12.7",
     "@supabase/supabase-js": "^2.117.3",
     "@vercel/connect": "^2.9.3",
+    "ai": "^7.1.4",
     "jose": "^6.2.12",
     "next": "16.4.6",
     "react": "19.3.0",
