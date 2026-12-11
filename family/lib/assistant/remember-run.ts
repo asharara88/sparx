@@ -3,7 +3,7 @@ import type { Me } from "@/lib/types";
 import type { MemoryFact } from "./memory";
 import { client } from "./run";
 import { checkAllowance } from "./allowance";
-import { anthropicApiKey, federationConfigured } from "@/lib/server/anthropic";
+import { modelConfigured } from "@/lib/server/anthropic";
 import { newCandidates, parseCandidates, rememberPrompt, shouldMine, type MemoryCandidate } from "./remember";
 
 /**
@@ -19,7 +19,7 @@ export const REMEMBER_MODEL = process.env.ASSISTANT_REMEMBER_MODEL ?? "claude-ha
 export function rememberEnabled(): boolean {
   const v = (process.env.ASSISTANT_REMEMBER ?? "").trim().toLowerCase();
   const off = v === "0" || v === "false" || v === "off";
-  return !off && !!(anthropicApiKey() || federationConfigured());
+  return !off && modelConfigured();
 }
 
 type Msg = { role?: string; text?: string };
