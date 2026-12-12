@@ -534,7 +534,7 @@ test("milkTab: gone only when a readable day says no milk is stored", () => {
 });
 
 test("feedingTab: on Milk wherever milk has a place, on Meals where the day says none is stored", () => {
-  assert.deepEqual(feedingTab(stored({ stores_milk: true })), { href: "/baby/milk", icon: "droplet" });
+  assert.deepEqual(feedingTab(stored({ stores_milk: true })), { href: "/baby/milk", icon: "bottle" });
   assert.deepEqual(feedingTab(stored({ stores_milk: false })), { href: "/baby/meals", icon: "bowl" });
   // No day, or one that does not read (a baby's home, an older session): Milk, as the tab always was.
   for (const d of [undefined, null, {}, stored({ v: 2, stores_milk: false }), { stores_milk: false }]) assert.equal(feedingTab(d).href, "/baby/milk", JSON.stringify(d));

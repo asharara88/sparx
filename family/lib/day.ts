@@ -110,8 +110,8 @@ export function milkTab(day: unknown): boolean {
  * with the Meal type switched off as well, Meals is drawn with nothing to log, so the tab
  * never lands on a closed Milk screen.)
  */
-export function feedingTab(day: unknown): { href: "/baby/milk" | "/baby/meals"; icon: "droplet" | "bowl" } {
-  return milkTab(day) ? { href: "/baby/milk", icon: "droplet" } : { href: "/baby/meals", icon: "bowl" };
+export function feedingTab(day: unknown): { href: "/baby/milk" | "/baby/meals"; icon: "bottle" | "bowl" } {
+  return milkTab(day) ? { href: "/baby/milk", icon: "bottle" } : { href: "/baby/meals", icon: "bowl" };
 }
 
 /** What a screen knows when it asks for the plan. Every time is ISO or null for never. */
