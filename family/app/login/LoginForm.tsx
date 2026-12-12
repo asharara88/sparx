@@ -8,6 +8,9 @@ import { passkeysSupported, passkeyWords } from "@/lib/passkey";
 
 type Mode = "signin" | "signup" | "forgot" | "link" | "phone";
 
+/** Passkey answers that come only after she picked one in the autofill: worth words on the screen. */
+const PICKED_AND_FAILED = new Set(["webauthn_credential_not_found", "webauthn_verification_failed", "email_not_confirmed", "phone_not_confirmed", "user_banned"]);
+
 /** Plain words for Supabase's error strings. */
 function friendly(message: string): string {
   const m = message.toLowerCase();
@@ -57,8 +60,18 @@ export function LoginForm({ initialMode = "signin", next = "/", joining = false,
     void (async () => {
       const can = await window.PublicKeyCredential.isConditionalMediationAvailable?.().catch(() => false);
       if (!can || gone) return;
-      const { error } = await supabaseBrowser().auth.signInWithPasskey({ options: { mediation: "conditional", signal: ctrl.signal } });
-      if (gone || error) return;
+      // The challenge behind the autofill lasts five minutes; one picked after that fails with
+      // challenge_expired, and the autofill is offered again with a fresh one (as Supabase asks).
+      for (;;) {
+        const { error } = await supabaseBrowser().auth.signInWithPasskey({ options: { mediation: "conditional", signal: ctrl.signal } });
+        if (gone) return;
+        if (!error) break;
+        const code = (error as { code?: string }).code;
+        if (code === "webauthn_challenge_expired" || code === "webauthn_challenge_not_found") continue;
+        // She picked a passkey and it failed: say why. Anything before that (off, no connection) stays quiet.
+        if (code && PICKED_AND_FAILED.has(code)) setError(passkeyWords(error as never));
+        return;
+      }
       router.replace(next);
       router.refresh();
     })();
