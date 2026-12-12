@@ -160,3 +160,22 @@ test("linkOutcome says what really happened to the link", () => {
   assert.match(other.text, /different account/);
   assert.equal(linkOutcome({ user_id: null }, undefined).link, false);
 });
+
+test("planMembers: a nanny added by the file starts with the days she logged and no saving", () => {
+  const cfg = base();
+  cfg.members[2] = { name: "Rosa", role: "family_carer", nanny: true };
+  assert.deepEqual(validateConfig(cfg), []);
+  const rosa = planMembers(cfg, [], HOME).members.find((m) => m.row.display_name === "Rosa");
+  assert.equal(rosa?.action, "insert");
+  assert.equal(rosa?.row.photo_view, "own_days");
+  assert.equal(rosa?.row.photo_save, false);
+  // A row already in the home keeps the photo rules a parent may have set in the app.
+  cfg.members[2] = { name: "Maria", role: "family_carer", nanny: true };
+  const maria = planMembers(cfg, existing(), HOME).members.find((m) => m.row.display_name === "Maria");
+  assert.equal(maria?.row.photo_view, undefined);
+  const relative = planMembers(base(), [], HOME).members.find((m) => m.row.display_name === "Maria");
+  assert.equal(relative?.row.photo_view, undefined, "no nanny, no rule: the role's default");
+  const sitter = base();
+  sitter.members[2] = { name: "Sam", role: "sitter", nanny: true };
+  assert.ok(validateConfig(sitter).some((e) => e.includes("nanny")));
+});

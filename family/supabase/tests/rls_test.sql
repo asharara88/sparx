@@ -7022,5 +7022,39 @@ reset role;
 rollback;
 select set_config('request.jwt.claims', '', false);
 
-\echo 'All Step 1 to 6 database checks passed (view-as, adoptions, finishing, perf, chat, vaccines, end_if, milk, parity, smart care, coach, skills, week, helper skills, entry checks, memory, sprouty, timers, preview guards, signed out, end once, many homes, definer scope, home ops, homes per account, home on screen, invite links, helper cards, diaper, family words, milk past its time, after the first birthday, the child''s facts, the answer follows the member, the family''s day, the meal plan, before others join, more children, photo privacy, start codes and the password step, the vaccine card, photo capture, past photos, who sees the photos, the note limit, the text limits, a story per child, the day''s list whole, the stretch switch, the new-food watch, the photo gallery).'
+-- 7250: a nanny starts with the days she logged and no saving. Rolled back.
+begin;
+select pg_temp.assert(not has_function_privilege('anon', 'public.member_save(uuid, text, text, text, date, text, boolean, text, boolean)', 'execute'), 'nobody signed out adds a nanny');
+select pg_temp.assert(not (select prosecdef from pg_proc where oid = 'public.member_save(uuid, text, text, text, date, text, boolean, text, boolean)'::regprocedure), 'adding a nanny runs as the caller');
+select pg_temp.act_as(:mido); select set_config('fam.m.member', '', true);
+set local role authenticated;
+select (public.member_save(null, 'Rosa', null, 'family_carer', null, 'Nanny', true, null, true)) as n1 \gset
+select pg_temp.assert((:'n1'::jsonb)->>'ok' = 'true', 'Mido adds Rosa as the nanny');
+select (public.member_save(null, 'Teta', null, 'family_carer', null, 'Grandmother', true, null, false)) as r1 \gset
+select pg_temp.assert((:'r1'::jsonb)->>'ok' = 'true', 'and Teta as a relative');
+select (public.member_save(null, 'Old way', null, 'family_carer', null, null, true, 'Mornings')) as o1 \gset
+select pg_temp.assert((:'o1'::jsonb)->>'ok' = 'true', 'eight arguments still add a member as before');
+select pg_temp.assert((public.member_save(null, 'Sam', null, 'sitter', null, null, true, null, true))->>'error' = 'bad_input', 'nanny is asked of a family carer only');
+select pg_temp.assert((public.member_save((:'r1'::jsonb->>'id')::uuid, 'Teta', null, 'family_carer', null, 'Grandmother', true, null, true))->>'error' = 'bad_input', 'and only when adding');
+reset role;
+select pg_temp.assert((select photo_view = 'own_days' and photo_save = false and routine is null from public.members where id = (:'n1'::jsonb->>'id')::uuid), 'Rosa sees the days she logged, with no saving');
+select pg_temp.assert((select photo_view is null and photo_save is null from public.members where id = (:'r1'::jsonb->>'id')::uuid), 'Teta keeps the relative''s default');
+select pg_temp.assert((select photo_view is null and routine = 'Mornings' from public.members where id = (:'o1'::jsonb->>'id')::uuid), 'the eight-argument add keeps the default and the routine');
+select pg_temp.assert(not exists (select 1 from public.members where display_name = 'Sam'), 'a refused nanny is not added');
+select pg_temp.assert((select count(*) from public.audit_log where target_table = 'members' and action = 'edit' and module_id = 'photos' and allowed and target_id = :'n1'::jsonb->>'id') = 1, 'Rosa''s photo rules are in the audit log');
+
+-- Only a parent adds a nanny, even one who may add members.
+insert into public.permissions (role_id, module_id, action, allowed)
+  select r.role_id, 'members', 'add', true from public.members r where r.id = :wafa
+  on conflict (role_id, module_id, action) do update set allowed = true;
+select pg_temp.act_as(:wafa); select set_config('fam.m.member', '', true);
+set local role authenticated;
+select pg_temp.assert((public.member_save(null, 'Nina', null, 'family_carer', null, 'Nanny', true, null, true))->>'error' = 'not_allowed', 'Wafa cannot add a nanny');
+reset role;
+select pg_temp.assert(not exists (select 1 from public.members where display_name = 'Nina'), 'and nobody was added');
+select pg_temp.assert((select count(*) from public.audit_log where target_table = 'members' and action = 'add' and not allowed and actor_member = :wafa) >= 1, 'her refusal is in the audit log');
+rollback;
+select set_config('request.jwt.claims', '', false);
+
+\echo 'All Step 1 to 6 database checks passed (view-as, adoptions, finishing, perf, chat, vaccines, end_if, milk, parity, smart care, coach, skills, week, helper skills, entry checks, memory, sprouty, timers, preview guards, signed out, end once, many homes, definer scope, home ops, homes per account, home on screen, invite links, helper cards, diaper, family words, milk past its time, after the first birthday, the child''s facts, the answer follows the member, the family''s day, the meal plan, before others join, more children, photo privacy, start codes and the password step, the vaccine card, photo capture, past photos, who sees the photos, the note limit, the text limits, a story per child, the day''s list whole, the stretch switch, the new-food watch, the photo gallery, the nanny''s photos).'
 select count(*) as audit_rows, sum(case when allowed then 0 else 1 end) as denied from public.audit_log;

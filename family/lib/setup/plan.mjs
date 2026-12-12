@@ -84,6 +84,8 @@ export function validateConfig(cfg) {
     if (m.id && !UUID.test(m.id)) errors.push(`${who}: id is not a uuid`);
     if (m.active != null && typeof m.active !== "boolean") errors.push(`${who}: active must be true or false`);
     if (m.relink != null && typeof m.relink !== "boolean") errors.push(`${who}: relink must be true or false`);
+    if (m.nanny != null && typeof m.nanny !== "boolean") errors.push(`${who}: nanny must be true or false`);
+    if (m.nanny === true && m.role !== "family_carer") errors.push(`${who}: nanny: true is for a family_carer`);
     if (blankToNull(m.email) != null && !EMAIL.test(String(m.email).trim())) errors.push(`${who}: "${m.email}" is not an e-mail address`);
     typed(who, m, ["birth_date"], ["work_from", "work_to"]);
     if (m.work_days != null && !Array.isArray(m.work_days)) errors.push(`${who}: work_days must be a list of days, 0 (Sunday) to 6`);
@@ -157,6 +159,9 @@ export function planMembers(cfg, existing, homeId) {
     let note = "";
     if (!found) {
       row.is_active = m.active !== false;
+      // A nanny starts with the photos of the days they logged and no saving, as in the app
+      // (migration 7250). Only when added: a parent may have changed it since.
+      if (m.nanny === true) Object.assign(row, { photo_view: "own_days", photo_save: false });
       if (!row.is_active) warnings.push(`member ${m.name}: active: false on a member who is not in the home yet; added deactivated`);
       members.push({ action: "insert", found: null, row, relink, note });
       continue;
