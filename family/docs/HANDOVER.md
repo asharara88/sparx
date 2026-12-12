@@ -482,9 +482,11 @@ Done and live:
   /calendar too. Meals PR 2 made the Calendar read a meal planned from an idea by the plan screen's own rule
   for the same person (`ideaRowsFor` in `lib/server/meals.ts`: the switch and who is looking),
   and `scripts/idea-scenario.mjs` reads the Calendar after Fill the week, as a carer, and with
-  the switch off. Open, Mido's to decide: the helper does not know
-  the meals (its calendar tool reads `calendar_list` only, and its question on the Calendar is
-  "What is on tomorrow?"); and two "plans" sit on one screen over the same days: the helper's
+  the switch off. The helper knows the meals since 12 December (Mido's
+  ask): its calendar tool adds each child's planned meals for the days of the range inside the
+  plan's week, by the same `plannedForCalendar` (now in `lib/food/calendar-meals.ts`, no server
+  imports), one `home_summary` a child it may view, none on the simple screen. Open, Mido's to
+  decide: two "plans" sit on one screen over the same days: the helper's
   weekly draft, "Next week's plan (...)" under the days, covers tomorrow to a week today, and
   the meal rows' "This week's plan" covers today to six days on, so six days are in both. One
   way out: the draft's title drops "plan", or the meal row's grey line says "Meal plan".

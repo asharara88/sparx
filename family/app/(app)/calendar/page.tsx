@@ -6,7 +6,7 @@ import { addDays, todayYmd } from "@/lib/time";
 import { CalendarView } from "@/components/CalendarView";
 import { PlanButton } from "@/components/PlanButton";
 import { meOnce } from "@/lib/server/me";
-import { plannedForCalendar } from "@/lib/server/meals";
+import { plannedForCalendar } from "@/lib/food/calendar-meals";
 import { homeSummary } from "@/lib/server/child";
 
 export const dynamic = "force-dynamic";
