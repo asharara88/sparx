@@ -1,10 +1,15 @@
 "use client";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { supabaseBrowser } from "@/lib/supabase/client";
 import { GoogleButton } from "@/components/GoogleButton";
+import { PhoneSignIn } from "@/components/PhoneSignIn";
+import { passkeysSupported, passkeyWords } from "@/lib/passkey";
 
-type Mode = "signin" | "signup" | "forgot" | "link";
+type Mode = "signin" | "signup" | "forgot" | "link" | "phone";
+
+/** Passkey answers that come only after she picked one in the autofill: worth words on the screen. */
+const PICKED_AND_FAILED = new Set(["webauthn_credential_not_found", "webauthn_verification_failed", "email_not_confirmed", "phone_not_confirmed", "user_banned"]);
 
 /** Plain words for Supabase's error strings. */
 function friendly(message: string): string {
@@ -20,7 +25,9 @@ function friendly(message: string): string {
 }
 
 /**
- * Sign in with Google (one tap, no password), or with e-mail and password. First time:
+ * Sign in with Google (one tap, no password), with a text to a mobile number (components/
+ * PhoneSignIn), with a passkey (offered in the e-mail box's autofill, or "Sign in with a
+ * passkey"; lib/passkey.ts), or with e-mail and password. First time:
  * "Create account" with any e-mail: then start a home, or open an invite link, the only way into
  * someone else's (`joining`: opened from one, the link makes the account that member, lib/join.ts). "Forgot password" and
  * "e-mail me a link" use the same one-time link mechanism and land on /auth/callback, which
@@ -37,6 +44,55 @@ export function LoginForm({ initialMode = "signin", next = "/", joining = false,
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState<string | null>(null);
+
+  const [canPasskey, setCanPasskey] = useState(false);
+  const waiting = useRef<AbortController | null>(null);
+
+  // A passkey this phone holds is offered in the e-mail box's autofill (WebAuthn conditional UI),
+  // so the screen shows nothing more for it. Off in Supabase, or none on the phone: silence.
+  useEffect(() => {
+    if (!passkeysSupported()) return;
+    setCanPasskey(true);
+    if (mode !== "signin") return;
+    let gone = false;
+    const ctrl = new AbortController();
+    waiting.current = ctrl;
+    void (async () => {
+      const can = await window.PublicKeyCredential.isConditionalMediationAvailable?.().catch(() => false);
+      if (!can || gone) return;
+      // The challenge behind the autofill lasts five minutes; one picked after that fails with
+      // challenge_expired, and the autofill is offered again with a fresh one (as Supabase asks).
+      for (;;) {
+        const { error } = await supabaseBrowser().auth.signInWithPasskey({ options: { mediation: "conditional", signal: ctrl.signal } });
+        if (gone) return;
+        if (!error) break;
+        const code = (error as { code?: string }).code;
+        if (code === "webauthn_challenge_expired" || code === "webauthn_challenge_not_found") continue;
+        // She picked a passkey and it failed: say why. Anything before that (off, no connection) stays quiet.
+        if (code && PICKED_AND_FAILED.has(code)) setError(passkeyWords(error as never));
+        return;
+      }
+      router.replace(next);
+      router.refresh();
+    })();
+    return () => {
+      gone = true;
+      ctrl.abort();
+    };
+  }, [mode, next, router]);
+
+  async function passkey() {
+    waiting.current?.abort();
+    setBusy(true);
+    setError(null);
+    const { error } = await supabaseBrowser().auth.signInWithPasskey();
+    if (error) {
+      setBusy(false);
+      return setError(passkeyWords(error as never));
+    }
+    router.replace(next);
+    router.refresh();
+  }
 
   const addr = () => email.trim().toLowerCase();
   const callback = () => `${window.location.origin}/auth/callback`;
@@ -80,6 +136,8 @@ export function LoginForm({ initialMode = "signin", next = "/", joining = false,
     }
   }
 
+  if (mode === "phone") return <PhoneSignIn next={next} onBack={() => { setMode("signin"); setError(null); }} />;
+
   if (done) {
     return (
       <div role="status" className="notice notice-ok">
@@ -108,12 +166,19 @@ export function LoginForm({ initialMode = "signin", next = "/", joining = false,
       {mode !== "forgot" && (
         <>
           <GoogleButton onError={(m) => setError(friendly(m))} label={mode === "signup" ? "Create account with Google" : "Continue with Google"} signup={mode === "signup"} beforeRedirect={beforeRedirect} />
+          <button type="button" className="btn w-full text-lg" onClick={() => { setMode("phone"); setError(null); }}>
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <rect x="6" y="2" width="12" height="20" rx="2.5" />
+              <path d="M11 18h2" />
+            </svg>
+            Continue with your phone
+          </button>
           <p className="muted text-center text-sm">or with your e-mail</p>
         </>
       )}
       <label className="flex flex-col gap-1">
         <span className="font-semibold">Your e-mail</span>
-        <input className="input" type="email" inputMode="email" autoComplete="email" autoCapitalize="none" required value={email} onChange={(e) => setEmail(e.target.value)} placeholder="name@example.com" />
+        <input className="input" type="email" inputMode="email" autoComplete={mode === "signin" ? "username webauthn" : "email"} autoCapitalize="none" required value={email} onChange={(e) => setEmail(e.target.value)} placeholder="name@example.com" />
       </label>
       {(mode === "signin" || mode === "signup") && (
         <label className="flex flex-col gap-1">
@@ -152,6 +217,11 @@ export function LoginForm({ initialMode = "signin", next = "/", joining = false,
             <button type="button" className="muted underline" onClick={() => { setMode("link"); setError(null); }}>
               E-mail me a link instead
             </button>
+            {canPasskey && (
+              <button type="button" className="muted underline" onClick={() => void passkey()} disabled={busy}>
+                Sign in with a passkey
+              </button>
+            )}
           </>
         )}
       </div>

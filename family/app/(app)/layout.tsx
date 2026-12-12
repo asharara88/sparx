@@ -1,4 +1,5 @@
 import { redirect } from "next/navigation";
+import { accountLabel } from "@/lib/phone";
 import { cookies } from "next/headers";
 import { isConfigured } from "@/lib/env";
 import { createClient } from "@/lib/supabase/server";
@@ -52,7 +53,7 @@ export default async function AppLayout({
   // In no home yet: make one, or wait to be added (docs/MULTI_HOME.md). A start code's link
   // left the code in a cookie (app/start/[code]): the form opens with it.
   if (me && !me.ok && me.error === "no_member")
-    return <CreateHome email={auth.user.email ?? null} code={codeFromCookie((await cookies()).get(START_COOKIE)?.value)} />;
+    return <CreateHome email={auth.user.email || null} phone={auth.user.phone || null} code={codeFromCookie((await cookies()).get(START_COOKIE)?.value)} />;
 
   // This device was showing a home the account is no longer in (removed, or deleted):
   // nothing runs as it; pick one of the others (the switch binds the device to it).
@@ -65,7 +66,7 @@ export default async function AppLayout({
           <div className="mt-4">
             <HomeSwitcher homes={me.homes ?? []} recover />
           </div>
-          <p className="muted mt-2 text-sm">Signed in as {auth.user.email}</p>
+          <p className="muted mt-2 text-sm">Signed in as {accountLabel(auth.user)}</p>
           <div className="mt-6">
             <SignOutButton />
           </div>
@@ -84,7 +85,7 @@ export default async function AppLayout({
               ? me.message
               : "We could not load your details. Check your connection and try again."}
           </p>
-          <p className="muted mt-2 text-sm">Signed in as {auth.user.email}</p>
+          <p className="muted mt-2 text-sm">Signed in as {accountLabel(auth.user)}</p>
           <div className="mt-6">
             <SignOutButton />
           </div>

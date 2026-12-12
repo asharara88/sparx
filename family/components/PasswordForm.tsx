@@ -4,9 +4,8 @@ import { useRouter } from "next/navigation";
 import { supabaseBrowser } from "@/lib/supabase/client";
 
 /**
- * Choose a password for the signed-in account (More → Password, or after a reset link). An
- * account that only ever signed in by e-mail link sets its first one here. The page's header
- * says "Password"; only the reset link's way in adds its own line.
+ * Choose a password for the signed-in account (More → Sign-in, under the passkey card, or after a
+ * reset link). An account that only ever signed in by e-mail link sets its first one here.
  */
 export function PasswordForm({ afterReset = false }: { afterReset?: boolean }) {
   const router = useRouter();

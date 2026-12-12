@@ -10,13 +10,15 @@ import { passwordErrorWords, passwordSaveOk } from "@/lib/join";
  * had is "saved" without signing anyone out). Each step repeats safely: a second tap after a
  * dropped connection meets same_password, which counts as saved. Null when done, else the words.
  */
-export async function choosePassword(email: string | null, password: string): Promise<string | null> {
-  if (!email) return passwordErrorWords("no_email", "save");
+export async function choosePassword(email: string | null, password: string, phone: string | null = null): Promise<string | null> {
+  // An account made by a text has a phone number and no e-mail; it signs in with that instead.
+  const login = email ? { email, password } : phone ? { phone, password } : null;
+  if (!login) return passwordErrorWords("no_email", "save");
   const auth = supabaseBrowser().auth;
   const saved = await auth.updateUser({ password }).catch(() => ({ error: { code: "network" } }));
   const code = saved.error ? (saved.error.code ?? "unknown") : null;
   if (!passwordSaveOk(code)) return passwordErrorWords(code, "save");
-  const signedIn = await auth.signInWithPassword({ email, password }).catch(() => ({ error: { code: "network" } }));
+  const signedIn = await auth.signInWithPassword(login).catch(() => ({ error: { code: "network" } }));
   if (signedIn.error) return passwordErrorWords(signedIn.error.code ?? null, "sign_in");
   await signOutOthers();
   return null;

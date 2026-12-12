@@ -1,4 +1,5 @@
 "use client";
+import { accountLabel } from "@/lib/phone";
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { apiFetch, supabaseBrowser } from "@/lib/supabase/client";
@@ -34,12 +35,15 @@ import { PasswordBoxes } from "./PasswordBoxes";
  */
 export function CreateHome({
   email,
+  phone = null,
   name,
   another = false,
   code: codeIn = null,
   askCode = true,
 }: {
   email: string | null;
+  /** An account made by a text has a phone number and no e-mail. */
+  phone?: string | null;
   name?: string;
   another?: boolean;
   code?: string | null;
@@ -96,7 +100,7 @@ export function CreateHome({
     // The password was just chosen (choosePassword signs other sessions out itself).
     const proven = needPw;
     if (needPw) {
-      const failed = await choosePassword(email, password);
+      const failed = await choosePassword(email, password, phone);
       if (failed) {
         setBusy(false);
         return setMsg(failed);
@@ -160,7 +164,7 @@ export function CreateHome({
         <div className="card flex flex-col gap-4">
           <div>
             <h1 className="text-2xl font-bold">Not in a home yet</h1>
-            <p className="muted mt-1">Signed in as {email ?? "you"}.</p>
+            <p className="muted mt-1">Signed in as {accountLabel({ email, phone }) ?? "you"}.</p>
           </div>
           <div className="flex flex-col gap-2">
             <h2 className="text-lg font-semibold">Joining a family already on elnunu?</h2>

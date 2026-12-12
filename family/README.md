@@ -447,6 +447,41 @@ invite link, like any other. Google puts a person on the account that already ha
 address, which is why "Confirm email" comes first: with it on, a password a stranger set on
 that address before it was confirmed is removed when the real person signs in with Google.
 
+#### Sign in with a text (SMS)
+
+"Continue with your phone" on the login and invite screens: the mobile number, then the code
+Supabase texts through Twilio (`components/PhoneSignIn.tsx`). A number typed without a country
+is read as a UAE one (`lib/phone.ts`); +44… and 0044… keep their own. A number new to the app
+becomes a new account with no e-mail, which joins a home by its invite link like any other;
+"Signed in as" then shows the number. No migration: the database already took accounts
+with no e-mail.
+
+Set up once: **Supabase → Authentication → Sign In / Providers → Phone**: enable, SMS provider
+Twilio (or Twilio Verify), Account SID, Auth Token and the Messaging Service SID or sender.
+Until then the button says "Text sign-in is not switched on yet" and the e-mail ways work.
+
+Every text costs money, and an open sign-in box is what "SMS pumping" fraud looks for (bots
+asking for codes to expensive numbers). Two guards, both on Mido's side:
+- **Twilio → Messaging → Settings → Geo permissions**: tick only the countries the family's
+  phones are from (the UAE, and any other a carer's number is in). Texts to anywhere else are
+  refused before they cost anything.
+- **Supabase → Authentication → Rate Limits → "SMS messages sent"**: per hour for the whole
+  project; 30 is plenty for one family. Each number may ask once a minute in any case.
+
+#### Passkeys
+
+A passkey is Face ID, a fingerprint or the phone's PIN instead of a password. A signed-in
+person adds one under **More → Sign-in** (`components/PasskeyCard.tsx`), where old ones are
+removed too. After that the login and invite screens offer it in the e-mail box's autofill, and
+through "Sign in with a passkey" under the other ways. Where the browser has none, or they are
+off in Supabase, the card and the link do not show.
+
+Set up once: **Supabase → Authentication → Passkeys**: enable; Relying Party Display Name
+*elnunu*; Relying Party ID `elnunu.com`; Origins `https://elnunu.com` (and `https://www.elnunu.com`
+if that address serves the app). **Do not change the ID later**: every passkey made under it
+stops working. Passkeys work on that address only, so not on Vercel previews. Supabase marks
+the feature experimental; `@supabase/supabase-js` 2.105 or later has it on by default.
+
 ### Set up the household (once per family)
 
 The household's name, the people and the child come from one file, written to

@@ -29,7 +29,8 @@ export default async function NewHomePage() {
     <div className="flex flex-col gap-4">
       <PageHeader back="/me/homes" title="Create another home" subtitle="It starts empty; you stay in this one too." />
       <CreateHome
-        email={auth.user?.email ?? null}
+        email={auth.user?.email || null}
+        phone={auth.user?.phone || null}
         name={me && me.ok ? me.member.display_name : undefined}
         another
         askCode={!(me && me.ok && me.platform && me.role.id === "admin")}
