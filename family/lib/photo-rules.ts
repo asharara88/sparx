@@ -2,6 +2,8 @@
 // seeing; this file only says it in words and decides whether the app offers "Save".
 // The defaults by role match private.photo_scope(): a parent sees and saves everything; a
 // relative too; the helper and the babysitter see the days they logged and are not offered Save.
+// The nanny is a family carer (migration 7230), so the role's default is the wide one: a nanny is
+// narrowed on their own row when added ("Nanny or relative?", migration 7250).
 
 export type PhotoView = "all" | "own_days";
 

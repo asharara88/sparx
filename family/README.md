@@ -461,7 +461,8 @@ npm run setup:household -- household.json --accounts
 ```
 
 `household.json` is ignored by git. The example file documents every field: roles (`admin`,
-`family_carer` for the nanny and relatives, `sitter`), presence, work days, who breastfeeds, work hours, the
+`family_carer` for the nanny and relatives, `sitter`; `"nanny": true` on a family carer the file
+adds starts them with the photos of the days they logged and no saving), presence, work days, who breastfeeds, work hours, the
 child's name in Arabic and Russian for the simple screen, night window, ambulance number,
 blood group, doctor. The whole file is checked before the first write. Members match by `id`
 (every run prints each member's id), else by e-mail, else by name; a member linked to a

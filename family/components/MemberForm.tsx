@@ -25,12 +25,17 @@ export function MemberForm({ member, roles, isSelf, children }: { member: Member
   const [active, setActive] = useState(member?.is_active ?? true);
   const [breastfeeds, setBreastfeeds] = useState(member?.breastfeeds ?? false);
   const [routine, setRoutine] = useState(member?.routine ?? "");
+  // Adding a family carer asks nanny or relative: a nanny starts with the photos of the days they
+  // logged and no saving (migration 7250); a relative with every photo. Asked once, on adding.
+  const [nanny, setNanny] = useState<boolean | null>(null);
+  const asksNanny = !member && role === "family_carer";
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
 
   async function save(e: React.FormEvent) {
     e.preventDefault();
     if (!role) return setMsg("Choose a role.");
+    if (asksNanny && nanny === null) return setMsg("Choose nanny or relative.");
     setBusy(true);
     setMsg(null);
     const { data, error } = await supabaseBrowser().rpc("member_save", {
@@ -44,6 +49,8 @@ export function MemberForm({ member, roles, isSelf, children }: { member: Member
       p_relationship: relationship || null,
       p_is_active: active,
       p_routine: routine || null,
+      // Sent only when asked: without it the eight-argument member_save answers, as before.
+      ...(asksNanny ? { p_nanny: nanny } : {}),
     });
     if (!error && (data as { ok: boolean })?.ok && member && breastfeeds !== member.breastfeeds) {
       await supabaseBrowser().from("members").update({ breastfeeds }).eq("id", member.id);
@@ -83,6 +90,22 @@ export function MemberForm({ member, roles, isSelf, children }: { member: Member
           </select>
           {isSelf && <span className="muted text-sm">You cannot change your own role.</span>}
         </label>
+        {asksNanny && (
+          <div className="flex flex-col gap-1">
+            <span className="font-semibold" id={`${formId}-kind`}>Nanny or relative?</span>
+            <div className="segmented" role="group" aria-labelledby={`${formId}-kind`}>
+              <button type="button" aria-pressed={nanny === true} onClick={() => { setNanny(true); if (!relationship) setRelationship("Nanny"); }}>
+                Nanny
+              </button>
+              <button type="button" aria-pressed={nanny === false} onClick={() => { setNanny(false); if (relationship === "Nanny") setRelationship(""); }}>
+                Relative
+              </button>
+            </div>
+            {nanny !== null && (
+              <span className="muted text-sm">{nanny ? "Sees the photos of the days they log, with no saving." : "Sees every photo and can save them."} You can change it later.</span>
+            )}
+          </div>
+        )}
         <label className="flex flex-col gap-1">
           <span className="font-semibold">Relationship</span>
           <input className="input" value={relationship} onChange={(e) => setRelationship(e.target.value)} placeholder="e.g. the father's mother" />

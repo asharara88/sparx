@@ -1273,6 +1273,16 @@ list. As an admin at 390 px: Months 3 blocks, 16 numbers, 36 words, 1 screen; Ki
 1; Hearts 3, 0, 4, 1; a month opened 2, 3, 7, 1. Phone checks pass. About her gained the row:
 8 blocks, 40 words, 1.4 screens.
 
+### Adding a member (`/members/new`, 12 December)
+
+A family carer is a nanny or a relative, and the two start with different photo rules, so
+adding one asks "Nanny or relative?" as a two-part switch under Role. It shows only when adding
+with that role, nothing is picked until the parent picks, and Save asks for it. The line under
+it says what the choice means for the photos and that it can be changed later. Nothing left
+the screen: the question is only there for the one case that needs it. Measured as admin at
+390 px, at load (the question hidden): 3 blocks, 1 card, 2 taps, 33 words, 1.1 screens, before
+and after; with it open the form grows by one row and one line, phone checks pass.
+
 ### Trends (`/baby/trends`, About her → Growing)
 
 How has she been doing, for us and for the doctor? One chart a screen (Mido's pick of three
