@@ -36,13 +36,25 @@ From top to bottom, always in this order:
    the meals (30 November; the tab was "Milk", and was gone where no milk is stored). It opens
    on Milk, or on Meals where the child's day says no milk is stored (`feedingTab` in
    `lib/day.ts`), and both screens light it. Nothing else is fixed to the
-   screen but **the helper's button** (Mido, 12 November): round, dark cocoa, above the tab bar on the
-   right, on every screen but Home (its "Tell me" is in the log card), the helper's own screen,
-   the family chat and More (its helper rows come first). It opens the helper in a sheet over the
-   screen; it steps aside while a sheet is open or the keyboard is up, and moves up clear of a
-   screen's bottom button and then of any words or taps under it, when a clear spot is within
-   160 px (12 November: it sat on Milk's "Put a bottle away" and Members' invite buttons); in a
+   screen but **the helper's star** (Mido, 12 November; 12 December: "the star on Home too, the
+   star opens the entire chat"): a round cocoa orb with the sparkles, above the tab bar on the
+   right, on every screen but the helper's own and Home, where it would float on the log rows'
+   round buttons: there it is the first of the header's round buttons, before Calendar and
+   Emergency (a screen that carries its own way to the helper, `data-own-helper`, still has
+   none). A tap opens Ask, the
+   whole chat as it was in this tab, with the screen it came from (`?from=`), whose own
+   questions come first. It steps aside while a sheet is open or the keyboard is up, and moves
+   up clear of a screen's bottom button and then of any words or taps under it, when a clear
+   spot is within 160 px (12 November: it sat on Milk's "Put a bottle away" and Members' invite
+   buttons; on a form, the note field and Save); in a
    dense list it stays put (`components/HelperFab.tsx`, `lib/fab-place.ts`).
+   **Ask** (`/ask`, 12 December: "more dynamic and engaging, worth paying money for") wears the
+   same orb: beside its title, large in the welcome (a greeting by name and one line), and small
+   beside each answer, where it glows while the helper works. The suggested questions are one
+   card of rows, each with a small picture of what it is about. Answers and questions arrive
+   with a short rise, the helper's thinking is three dots and what it is doing ("Reading the
+   log…"), and the box is Tell me's shapes in one rounded bar above the tab bar. All motion is
+   CSS and stops for someone who asked for less.
 
 The thumb reaches the bottom half of the phone easily and the top corners hardly at all.
 What people tap often lives low; what they tap rarely (or must not tap by accident, like

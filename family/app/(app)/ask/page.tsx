@@ -6,6 +6,7 @@ import { Assistant } from "@/components/Assistant";
 import { quickContextOf } from "@/lib/assistant/quick-context";
 import { meOnce } from "@/lib/server/me";
 import { homeSummary } from "@/lib/server/child";
+import { questionsFor } from "@/lib/assistant/screen-questions";
 
 export const dynamic = "force-dynamic";
 
@@ -23,8 +24,11 @@ export default async function AskPage({ searchParams }: { searchParams: Promise<
     );
   }
   const child = childName(me);
+  // The screen the star was tapped on (components/HelperFab): its own questions come first.
+  const screen = from && /^(home|child|lana|patterns|milk|plan|calendar|simple)$/.test(from) ? from : null;
   const s: string[] = [];
   if (q && q.trim()) s.push(q.trim().slice(0, 200));
+  s.push(...questionsFor(screen, me));
   if (can(me, "lana", "view")) s.push(`When did ${child} last feed?`, `How did ${child} sleep last night?`);
   if (can(me, "calendar", "view")) s.push("Who's home Thursday?", "What's on tomorrow?");
   if (can(me, "assistant", "add") && can(me, "lana", "add")) s.push("Log a 120 ml bottle now");
@@ -36,6 +40,8 @@ export default async function AskPage({ searchParams }: { searchParams: Promise<
     c && /^[0-9a-f-]{36}$/.test(c) ? supabase.from("ask_chats").select("*").eq("id", c).maybeSingle() : Promise.resolve({ data: null }),
     quickOn ? homeSummary(supabase, me) : Promise.resolve({ data: null }),
   ]);
+  const hour = Number(new Intl.DateTimeFormat("en-GB", { hour: "numeric", hourCycle: "h23", timeZone: me.household.timezone }).format(new Date()));
+  const greeting = `${hour < 5 ? "Hello" : hour < 12 ? "Good morning" : hour < 18 ? "Good afternoon" : "Good evening"}, ${me.member.display_name}`;
   const quick = quickContextOf(sumData as HomeSummary | RpcError | null, me);
-  return <Assistant key={c ?? say ?? "new"} suggestions={s} chats={(chatRows as Pick<AskChat, "id" | "title" | "updated_at">[] | null) ?? []} initial={(current as AskChat | null) ?? null} autoAsk={say?.trim().slice(0, 300) || null} screen={from?.trim().slice(0, 20) || null} quick={quick} />;
+  return <Assistant key={c ?? say ?? "new"} suggestions={[...new Set(s)].slice(0, 5)} greeting={greeting} chats={(chatRows as Pick<AskChat, "id" | "title" | "updated_at">[] | null) ?? []} initial={(current as AskChat | null) ?? null} autoAsk={say?.trim().slice(0, 300) || null} screen={screen} quick={quick} />;
 }

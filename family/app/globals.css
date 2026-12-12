@@ -678,6 +678,51 @@ select.input-half { padding-inline: 10px 4px; font-size: 0.9375rem; }
 @keyframes pulse { 50% { opacity: 0.6; } }
 @media (prefers-reduced-motion: reduce) { .mic-on { animation: none; } }
 
+/* The helper's star (Mido, 12 December: "more dynamic and engaging, worth paying for"): one orb,
+   cocoa lit from the top left, the same on the round button, Ask's title, the welcome and beside
+   each answer. It glows softly while the helper works; still for someone who asked for less motion. */
+.ask-orb {
+  display: inline-flex; flex: none; align-items: center; justify-content: center; border-radius: 999px;
+  color: var(--fab-fg);
+  background: radial-gradient(circle at 30% 25%, color-mix(in oklab, var(--fab-fg) 38%, var(--fab-bg)), var(--fab-bg) 72%);
+  box-shadow: inset 0 0 0 1.5px var(--fab-ring);
+}
+.ask-orb-xs { width: 28px; height: 28px; }
+.ask-orb-sm { width: 30px; height: 30px; }
+.ask-orb-lg { width: 76px; height: 76px; box-shadow: inset 0 0 0 1.5px var(--fab-ring), 0 0 0 10px var(--accent-soft), 0 14px 32px color-mix(in srgb, var(--fab-bg) 30%, transparent); }
+.ask-hello { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 18px 8px 6px; text-align: center; }
+.ask-hello .ask-orb-lg { margin-bottom: 10px; }
+.ask-hello-name { font-family: var(--font-display); font-size: 1.5rem; font-weight: 600; line-height: 1.2; }
+/* A suggested question: a small tinted picture of what it is about, then the question. */
+.ask-idea-icon { display: inline-flex; flex: none; width: 34px; height: 34px; align-items: center; justify-content: center; border-radius: 999px; background: var(--accent-soft); color: var(--accent); }
+/* Under 360 px the question needs the room more than its picture ("When did Lana last feed?" wrapped). */
+@media (max-width: 359px) { .ask-idea-icon { display: none; } }
+/* An answer: the star on the left, the bubble beside it, its tail toward the star. */
+.ask-said { display: flex; align-items: flex-end; gap: 8px; }
+.bubble-it { border-bottom-left-radius: 6px; min-width: 0; }
+.bubble-me { border-bottom-right-radius: 6px; background: linear-gradient(160deg, color-mix(in oklab, var(--accent) 82%, white), var(--accent)); }
+.ask-typing { display: flex; align-items: center; gap: 10px; min-height: 24px; }
+.ask-dots { display: inline-flex; gap: 4px; }
+.ask-dots i { width: 7px; height: 7px; border-radius: 999px; background: var(--muted); opacity: 0.5; }
+.ask-caret { display: inline-block; width: 2px; height: 1em; margin-inline-start: 2px; vertical-align: text-bottom; background: var(--accent); }
+/* Ask's box: Tell me's shapes in one rounded bar that floats above the tab bar. */
+.ask-composer { margin-top: 4px; padding: 6px; border-radius: 999px; background: var(--card); box-shadow: 0 6px 24px rgb(0 0 0 / 0.14), inset 0 0 0 1px var(--line); }
+.ask-composer .tell-box { border-color: transparent; background: transparent; padding-inline: 8px; }
+.ask-composer .tell-box:focus { outline: none; }
+.ask-composer:focus-within { box-shadow: 0 6px 24px rgb(0 0 0 / 0.14), inset 0 0 0 2px var(--accent); }
+@media (prefers-reduced-motion: no-preference) {
+  .ask-msg { animation: ask-in 0.24s ease-out both; }
+  .ask-dots i { animation: ask-dot 1.1s ease-in-out infinite; }
+  .ask-dots i:nth-child(2) { animation-delay: 0.15s; }
+  .ask-dots i:nth-child(3) { animation-delay: 0.3s; }
+  .ask-caret { animation: ask-blink 1s steps(1) infinite; }
+  .ask-orb-busy, .ask-orb-lg { animation: ask-glow 2.4s ease-in-out infinite; }
+}
+@keyframes ask-in { from { opacity: 0; transform: translateY(8px); } }
+@keyframes ask-dot { 0%, 60%, 100% { transform: translateY(0); opacity: 0.45; } 30% { transform: translateY(-4px); opacity: 1; } }
+@keyframes ask-blink { 50% { opacity: 0; } }
+@keyframes ask-glow { 50% { filter: brightness(1.18); } }
+
 /* ---- the breastfeed pair (components/Boobs.tsx) */
 .boob {
   position: relative;
@@ -1087,7 +1132,7 @@ main:has(.bottom-action) > div > .flex-col:has(> .bottom-action) { flex: 1 0 aut
   bottom: calc(var(--tabbar-h) + env(safe-area-inset-bottom) + 14px + var(--fab-lift, 0px));
   width: 56px; height: 56px; border-radius: 999px; border: none;
   display: inline-flex; align-items: center; justify-content: center;
-  background: var(--fab-bg); color: var(--fab-fg);
+  background: radial-gradient(circle at 30% 25%, color-mix(in oklab, var(--fab-fg) 38%, var(--fab-bg)), var(--fab-bg) 72%); color: var(--fab-fg);
   box-shadow: inset 0 0 0 1.5px var(--fab-ring), 0 8px 24px color-mix(in srgb, var(--fab-bg) 35%, transparent);
   -webkit-tap-highlight-color: transparent; -webkit-touch-callout: none;
 }
@@ -1132,4 +1177,4 @@ body:has([data-own-helper]) main { padding-bottom: calc(var(--tabbar-h) + env(sa
    bar, and the helper's box sits on the keyboard. */
 html.kb-open .tabbar, html.kb-open .helper-fab, html.kb-open .celebrate-peek { display: none; }
 html.kb-open .sheet { padding-bottom: 12px; }
-html.kb-open .ask-composer { bottom: 0; padding-bottom: 8px; }
+html.kb-open .ask-composer { bottom: 8px; }
