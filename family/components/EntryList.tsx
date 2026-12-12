@@ -90,7 +90,9 @@ export function EntryList({ entries, types, timezone, canEdit, canDelete, bare =
                   Dana"), and the row's one number, how long, on the right. When it ended is in the sheet. */}
               <button type="button" className="flex w-full items-center gap-2 text-left" onClick={() => setOpen(e)}>
                 <span className="w-12 shrink-0 font-semibold tabular-nums">{fmtTime(e.occurred_at, timezone)}</span>
-                <span aria-hidden className={`icon-disc tint-${tintFor(key)} ${icon ? "" : "text-lg"}`} style={{ width: 32, height: 32 }}>
+                {/* Under 360 px the picture goes (its row names the kind) and the words keep its room:
+                    a sleep read "S… C…" at 320 px beside "4 h 45 min" (12 December). */}
+                <span aria-hidden className={`icon-disc tint-${tintFor(key)} ${icon ? "" : "text-lg"} max-[359px]:hidden`} style={{ width: 32, height: 32 }}>
                   {icon ? <Icon name={icon} size={17} /> : e.icon}
                 </span>
                 <span className="min-w-0 flex-1">
