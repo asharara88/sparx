@@ -54,7 +54,7 @@ export function GalleryRows({ groups, base }: { groups: GalleryGroup[]; base: st
  * A group's photos, three to a row of square small pictures (a photo is the one thing on this
  * screen that is read as a picture, not as words). A tap opens it at full size.
  */
-export function PhotoGrid({ photos, birthDate, tz }: { photos: GalleryPhoto[]; birthDate: string | null; tz: string }) {
+export function PhotoGrid({ photos, birthDate, tz, heartsOnly = false }: { photos: GalleryPhoto[]; birthDate: string | null; tz: string; heartsOnly?: boolean }) {
   const [shown, setShown] = useState(photos);
   const [open, setOpen] = useState<number | null>(null);
   useEffect(() => setShown(photos), [photos]);
@@ -84,7 +84,12 @@ export function PhotoGrid({ photos, birthDate, tz }: { photos: GalleryPhoto[]; b
           tz={tz}
           onMove={setOpen}
           onHeart={(id, on) => setShown((all) => all.map((p) => (p.id === id ? { ...p, heart: on || undefined } : p)))}
-          onClose={() => setOpen(null)}
+          onClose={() => {
+            setOpen(null);
+            // In Hearts, a photo whose heart came off leaves the grid once the viewer closes
+            // (not while it is open: newer and older would jump).
+            if (heartsOnly) setShown((all) => all.filter((p) => p.heart));
+          }}
         />
       )}
     </>

@@ -69,7 +69,7 @@ export default async function PhotosPage({ searchParams }: { searchParams: Promi
           </nav>
           {by === "hearts" ? (
             hearts.length ? (
-              <PhotoGrid photos={hearts} birthDate={birth} tz={tz} />
+              <PhotoGrid photos={hearts} birthDate={birth} tz={tz} heartsOnly />
             ) : (
               <p className="muted px-1">{me.role.id === "admin" ? "Tap the heart on a photo to keep it here." : "A parent's favourite photos show here."}</p>
             )
