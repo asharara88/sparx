@@ -941,7 +941,7 @@ are one place, as Feeds and Sleep are.
 - Messages that send someone to the stash still say "Milk" ("add the bottle on Milk"): it
   is that screen's name, under Feeding.
 
-The tab keeps the milk's drop (the meal's bowl where it opens on Meals); the word is always
+The tab shows a bottle (the meal's bowl where it opens on Meals); the word is always
 Feeding. Three things carry nearly the same word, and each is its own: the **Feeding** tab is
 the milk kept and the meals eaten; the **Feeds** section (every breastfeed and bottle, beside
 Sleep) stays where it was, reached from Home; and "Feeding" on Home's state card is a feed
