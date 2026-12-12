@@ -332,6 +332,21 @@ Done and live:
   Week by week, its cards and the monthly story stay: she opens those herself. Her own switch:
   `me_stretch_notices_set(p_on)` takes no member id and refuses "view as". me() carries it, so no
   new call (`lib/stretch-heads-up.ts` `noticesWanted`).
+- Photo moments, phase 2 (12 December, `…7240`; Mido's brief of 7 December): the gallery.
+  About her → Growing → **Photos** (`/baby/photos`, shown to whoever may view photos). Months
+  (her month of life, Story's count, with its dates; calendar months with no birth date), Kinds
+  (Firsts first, then each kind by how many photos, then "Other photos": past photos kept on the
+  child), Hearts. A month or a kind opens a grid of its photos; a photo opens large in a sheet
+  with what, when, her age and who added it, Save where the photo rules allow it, and "Entry".
+  A parent's heart (`photo_heart_set`, parents only, not in view-as; `photo_hearts`, one per
+  photo for the home) is the shortlist phase 3's collages will draw from. One call lists the
+  child's photos (`photos_gallery`, security invoker, so the 7140 rules decide what is listed;
+  at most 2000, newest first) and one storage request signs the small pictures on screen.
+  Not built: phase 3 (collages), the "moment" entry from a photo taken with no entry open, the
+  nanny's "same day" limit on deleting her own photos. Found on 12 December: since 7230 a nanny
+  is a family carer, whose photo default is every photo with Save; the brief's default for a
+  nanny is the days she logged without Save. On live Lilly has no rules of her own, so she sees
+  every photo; a parent sets hers under Members (Mido's call).
 - Photos, step 3 (9 December, `…7140`): who sees what. A parent sets, per person, on their page
   under "Photos": every photo, or the days they logged (their own photos and those of any home
   calendar day on which they logged or were named on an entry), and whether the app offers
