@@ -33,8 +33,10 @@ export default async function AskPage({ searchParams }: { searchParams: Promise<
   if (can(me, "calendar", "view")) s.push("Who's home Thursday?", "What's on tomorrow?");
   if (can(me, "assistant", "add") && can(me, "lana", "add")) s.push("Log a 120 ml bottle now");
   // Plain logs ("120 ml bottle", "wet nappy") are read on the phone and saved at once: it needs
-  // the child, her entry types and any running sleep. One child only; with more, the helper asks whose.
-  const quickOn = can(me, "lana", "add") && (me.subjects?.length ?? 1) <= 1;
+  // the child, her entry types and any running sleep. With two or more children the context
+  // carries them all and a log that names nobody asks "Whose?" (lib/assistant/quick-who.ts), as
+  // Home's Tell me does; the child on screen is the one this phone shows (homeSummary).
+  const quickOn = can(me, "lana", "add");
   const [{ data: chatRows }, { data: current }, { data: sumData }] = await Promise.all([
     supabase.from("ask_chats").select("id, title, updated_at").order("updated_at", { ascending: false }).limit(30),
     c && /^[0-9a-f-]{36}$/.test(c) ? supabase.from("ask_chats").select("*").eq("id", c).maybeSingle() : Promise.resolve({ data: null }),
