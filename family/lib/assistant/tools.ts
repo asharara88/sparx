@@ -4,6 +4,8 @@ import type { AssistantChoice, AssistantProposal, AssistantRef, AssistantSkill, 
 import { selectSkills, skillText, type Selection } from "./skills";
 import { MAX_FACTS, selectMemories, type ChatRecap, type MemoryFact } from "./memory";
 import { EVENT_KINDS, can } from "@/lib/types";
+import type { HomeSummary, RpcError } from "@/lib/types";
+import { plannedForCalendar } from "@/lib/food/calendar-meals";
 import { addDays, dayRange, fmtDuration, parseHouseholdTime, todayYmd, toLocalInput } from "@/lib/time";
 import { sleepCoach, awakeWindow, ageOutlook, daySchedule, napPattern, type NapPattern } from "@/lib/child-insights";
 import { calendarFrom, leapWeek } from "@/lib/leaps";
@@ -333,7 +335,7 @@ function calendar(ctx0: ToolContext): AssistantTool {
   return {
     def: {
       name: "calendar",
-      description: `Events, plans, reminders, guests, deliveries, contractor visits and appointments between two dates (inclusive), plus for each day who is in the house and who works. Today is ${today}. Use for 'what's on Thursday', 'who's home on the weekend', 'when is the vet appointment'.`,
+      description: `Events, plans, reminders, guests, deliveries, contractor visits and appointments between two dates (inclusive), plus for each day who is in the house and who works, and the meals planned in a child's weekly meal plan (the plan covers today and the six days after; days past that have none). Today is ${today}. Use for 'what's on Thursday', 'who's home on the weekend', 'when is the vet appointment', 'what's for lunch tomorrow'.`,
       input_schema: obj(
         {
           from: { type: "string", description: "First day, YYYY-MM-DD." },
@@ -347,8 +349,25 @@ function calendar(ctx0: ToolContext): AssistantTool {
       let to = String(input.to ?? from).slice(0, 10);
       if (to < from) to = from;
       if (to > addDays(from, 31)) to = addDays(from, 31);
-      const r = await rpc(ctx, "calendar_list", { p_from: from, p_to: to });
+      // The planned meals, as the Calendar shows them (lib/food/calendar-meals.ts): only where the
+      // range meets the plan's seven days, for each child this person may view, never on the
+      // simple screen. One home_summary a child, read alongside the calendar.
+      const planEnd = addDays(today, 6);
+      const mealKids = from <= planEnd && to >= today && !ctx.me.member.simple_mode ? ctx.subjects.filter((s) => can(ctx.me, s.module_id, "view")) : [];
+      const [r, ...sums] = await Promise.all([
+        rpc(ctx, "calendar_list", { p_from: from, p_to: to }),
+        ...mealKids.map((s) => rpc(ctx, "home_summary", { p_subject_id: s.id })),
+      ]);
       if (!r.ok) return r;
+      const parent = ctx.me.role.id === "admin";
+      const meals = mealKids.flatMap((s, i) => {
+        const sum = sums[i] as unknown as HomeSummary | RpcError;
+        // A summary without its types (an older database) plans nothing.
+        if (!sum?.ok || !Array.isArray((sum as HomeSummary).types)) return [];
+        return plannedForCalendar(sum, ctx.tz, today, parent, ctx.now.getTime())
+          .filter((d) => d.date >= from && d.date <= to)
+          .map((d) => ({ child: s.name, date: d.date, meals: d.meals }));
+      });
       const events = ((r.events as Record<string, unknown>[]) ?? []).map((e) => {
         ctx.refs[e.id as string] = { href: "/calendar", label: `${e.title} ${e.date}` };
         return {
@@ -364,7 +383,7 @@ function calendar(ctx0: ToolContext): AssistantTool {
         };
       });
       const days = ((r.days as Record<string, unknown>[]) ?? []).map((d) => ({ date: d.date, in_house: d.in_house, working: d.working ?? d.works }));
-      return { from, to, events, days };
+      return meals.length ? { from, to, events, days, meals } : { from, to, events, days };
     },
   };
 }

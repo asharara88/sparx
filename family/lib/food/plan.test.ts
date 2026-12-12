@@ -714,12 +714,12 @@ test("the Calendar, 10: the Calendar says each day with the plan screen's own st
 });
 
 test("the Calendar, 11: the Calendar reads recipe rows by the plan page's own rule", async () => {
-  // The plan page and lib/server/meals.ts `plannedForCalendar` each choose how readPlan treats a
+  // The plan page and lib/food/calendar-meals.ts `plannedForCalendar` each choose how readPlan treats a
   // recipe's row. If they differ, a day the plan shows (a recipe) is missing on the Calendar. The
   // advice switch is spelt `gate.mode` on the page and `adviceMode()` on the server: the same thing.
   const { readFileSync } = await import("node:fs");
   const page = readFileSync(new URL("../../app/(app)/baby/meals/plan/page.tsx", import.meta.url), "utf8");
-  const server = readFileSync(new URL("../server/meals.ts", import.meta.url), "utf8");
+  const server = readFileSync(new URL("./calendar-meals.ts", import.meta.url), "utf8");
   const onPage = /readPlan\(summary\.subject\.settings, today, \{ recipeRows: ([^}]+?) \}\)/.exec(page)?.[1];
   const calendar = /recipeRows: ([^,\n]+),/.exec(server.slice(server.indexOf("export function plannedForCalendar")))?.[1];
   assert.ok(onPage && calendar, `found the plan page's rule (${onPage}) and the Calendar's (${calendar})`);

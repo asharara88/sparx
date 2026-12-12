@@ -2,19 +2,19 @@ import { redirect } from "next/navigation";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { createClient } from "@/lib/supabase/server";
 import { meOnce } from "@/lib/server/me";
-import type { CalendarMeal, EntryType, HomeSummary, Me, RpcError } from "@/lib/types";
+import type { EntryType, HomeSummary, Me, RpcError } from "@/lib/types";
 import { can } from "@/lib/types";
 import { addDays, todayYmd } from "@/lib/time";
 import { ageInDays, stageFor, type Stage } from "@/lib/stage";
-import { ageDays } from "@/lib/norms";
-import { milkTab, readDay } from "@/lib/day";
-import { eatsNow } from "@/lib/food-day";
 import { foodLog, type FoodLog, type LogMeal } from "@/lib/food/log";
-import { foodWatchOn, guideBand, ideasLevel, readsIdeaRows, seesIdeas, underOne, watchOn, type IdeasLevel } from "@/lib/food/guide";
+import { foodWatchOn, guideBand, ideasLevel, seesIdeas, underOne, watchOn, type IdeasLevel } from "@/lib/food/guide";
 import { cardWordsOf, holdWindows, readWatch, watchesOf, widenHolds, WATCH_KEEP_DAYS, type Watch } from "@/lib/food/watch";
-import { calendarMeals } from "@/lib/food/plan";
 import { recipesFor, type IdeaFrom, type Recipe } from "@/lib/food/recipes";
 import { homeSummary } from "@/lib/server/child";
+import { ideaRowsFor, mealsPlace } from "@/lib/food/calendar-meals";
+
+// Moved to lib/food/calendar-meals.ts so the helper can read the week's meals too; kept here for callers.
+export { ideaRowsFor, mealsPlace, plannedForCalendar } from "@/lib/food/calendar-meals";
 
 /**
  * What every screen under /baby/meals starts from: who is looking, the child, and whether
@@ -65,20 +65,6 @@ export type MealsGate = {
    */
   watch: boolean;
 };
-
-/**
- * Where Meals is for this home, as values: the rule `mealsGate` redirects by, so the Calendar
- * can ask the same question without redirecting. `meals`: Meals opens (else Milk). `plan`: a
- * screen behind Meals' doors, This week's plan among them, has something to show.
- */
-export function mealsPlace(summary: HomeSummary, stage: Stage, today: string): { mealType: EntryType | undefined; milk: boolean; meals: boolean; plan: boolean } {
-  const mealType = summary.types.find((t) => t.key === "meal");
-  // Milk has its half unless the child's day says no milk is stored: the rule the tab bar follows.
-  const age = summary.subject.birth_date ? ageDays(summary.subject.birth_date, today) : null;
-  const milk = milkTab(readDay(summary.subject.settings, age, summary.subject.birth_date));
-  const meals = !(milk && (!mealType || !eatsNow(stage, summary)));
-  return { mealType, milk, meals, plan: meals && !!mealType };
-}
 
 /**
  * The gate, lifted from the Meals page as it stood (30 November). In order:
@@ -139,15 +125,6 @@ export function watchGate(summary: HomeSummary, level: IdeasLevel, hasMealType: 
   return watchOn(foodWatchOn(process.env.FOOD_WATCH), level, young, hasMealType);
 }
 
-/**
- * A planned meal that came from an idea is read for this viewer (`MealsGate.ideaRows`): the
- * switch and who is looking, in a home with the Meal type. One rule for the plan screen and
- * the Calendar (`plannedForCalendar`), so a day cannot show an idea on one and not the other.
- */
-export function ideaRowsFor(mealType: EntryType | undefined, parent: boolean): boolean {
-  return !!mealType && readsIdeaRows(ideasLevel(process.env.MEAL_IDEAS), parent);
-}
-
 /** The Meal entry's own "Allergen in it" answers for this home; none where the entry is off or was changed to have none. */
 export function allergenOptions(g: Pick<MealsGate, "mealType">): string[] {
   return g.mealType?.fields.find((f) => f.key === "allergen")?.options ?? [];
@@ -156,29 +133,6 @@ export function allergenOptions(g: Pick<MealsGate, "mealType">): string[] {
 /** The ideas for her age that this home's Meal entry can hold (lib/food/recipes.ts `recipesFor`); none for a viewer who is not shown them. */
 export function ideasOf(g: Pick<MealsGate, "ideas" | "band" | "mealType">): Recipe[] {
   return g.ideas && g.band ? recipesFor(g.band, allergenOptions(g)) : [];
-}
-
-/**
- * The week's meals for the Calendar: [] unless the summary came back and the plan screen
- * opens in this home (`mealsPlace`). No database call: it reads the summary the Calendar
- * fetched. The caller decides who may see it (the child's log, not the simple screen). The
- * same today, rows, meal words, order and words as This week's plan (lib/food/plan.ts
- * `calendarMeals`); only words come back, never the stored plan.
- */
-export function plannedForCalendar(summary: HomeSummary | RpcError | null, tz: string, today: string, parent: boolean, now = Date.now()): CalendarMeal[] {
-  if (!summary || !summary.ok) return [];
-  const stage = stageFor(summary.subject.birth_date, now, tz);
-  const place = mealsPlace(summary, stage, today);
-  if (!place.plan) return [];
-  // A meal planned from an idea, by the plan screen's own rule for this viewer (`ideaRowsFor`).
-  const ideaRows = ideaRowsFor(place.mealType, parent);
-  return calendarMeals(summary.subject.settings, today, {
-    // The Calendar must read recipe rows exactly as the plan screen does (its readPlan, in
-    // app/(app)/baby/meals/plan/page.tsx): change the two together.
-    recipeRows: ideaRows,
-    ageDays: ageInDays(summary.subject.birth_date, now, tz),
-    toddler: stage.toddler,
-  });
 }
 
 /**
