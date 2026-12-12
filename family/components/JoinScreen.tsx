@@ -5,6 +5,7 @@ import { apiFetch, supabaseBrowser } from "@/lib/supabase/client";
 import { LoginForm } from "@/app/login/LoginForm";
 import { joinPath, passwordBoxesWords } from "@/lib/join";
 import { choosePassword, signOutOthers } from "@/lib/password-step";
+import { accountLabel } from "@/lib/phone";
 import { SignOutButton } from "./SignOutButton";
 import { PasswordBoxes } from "./PasswordBoxes";
 
@@ -35,7 +36,8 @@ export interface Invite {
 export function JoinScreen({
   token,
   invite,
-  email,
+  email: emailIn,
+  phone = null,
   google = false,
   reset = false,
   error = null,
@@ -43,11 +45,15 @@ export function JoinScreen({
   token: string | null;
   invite: Invite | null;
   email: string | null;
+  /** An account made by a text has a phone number and no e-mail (components/PhoneSignIn). */
+  phone?: string | null;
   google?: boolean;
   /** Came from a password-reset link (lib/join.ts afterRecovery): the boxes show whatever the link's state. */
   reset?: boolean;
   error?: "google_off" | "google" | "link" | null;
 }) {
+  // Who is signed in, in words: the e-mail, else the phone number; null when nobody is.
+  const email = accountLabel({ email: emailIn, phone });
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
   const [password, setPassword] = useState("");
@@ -79,7 +85,7 @@ export function JoinScreen({
     if (boxes) return setMsg(boxes);
     setBusy(true);
     setMsg(null);
-    const failed = await choosePassword(email, password);
+    const failed = await choosePassword(emailIn, password, phone);
     if (failed) {
       setBusy(false);
       return setMsg(failed);

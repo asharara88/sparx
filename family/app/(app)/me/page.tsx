@@ -73,7 +73,7 @@ export default async function MePage() {
     { href: "/me/presence", icon: "pin", label: "Where you are", hint: hereLabel },
     ...(!me.preview ? [{ href: "/me/homes", icon: "home" as IconName, label: "Your homes", hint: `${homes.length || 1}` }] : []),
     { href: "/me/install", icon: "plus", label: "Add to your phone" },
-    { href: "/me/password", icon: "key", label: "Password" },
+    { href: "/me/password", icon: "key", label: "Sign-in" },
   ];
 
   return (

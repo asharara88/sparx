@@ -138,6 +138,13 @@ Done and live:
   apply). Works once the Google provider is on in Supabase (README,
   "Auth settings"); until then the button says so. Not to be switched on before
   "Confirm email" is on (Open, below).
+- Sign in with a text and passkeys (12 December; Mido turned both on in Supabase, Twilio for
+  the texts). "Continue with your phone" (`components/PhoneSignIn.tsx`, `lib/phone.ts`: a number
+  without a country is a UAE one) makes accounts with no e-mail: "Signed in as" shows the number
+  (`accountLabel`), the password step signs in with the phone (`lib/password-step.ts`). Passkeys:
+  added and removed under More → Sign-in (`components/PasskeyCard.tsx`), offered on the login
+  screen in the e-mail box's autofill and by a link (`lib/passkey.ts`). The cost guards for texts
+  (Twilio geo permissions, Supabase's SMS rate limit) are in the README, "Sign in with a text".
 - Dependencies: a weekly audit workflow at the repo root checks this app and opens
   an issue when something is found; what was upgraded and when is in
   `docs/SECURITY_UPDATES.md` (repo root).

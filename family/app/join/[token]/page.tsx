@@ -32,7 +32,7 @@ export default async function JoinPage({ params, searchParams }: { params: Promi
           <Name className="text-4xl" />
         </h1>
       </div>
-      <JoinScreen token={token} invite={invite} email={auth.user?.email ?? null} google={providers.includes("google")} reset={reset === "1"} error={error === "google_off" || error === "google" || error === "link" ? error : null} />
+      <JoinScreen token={token} invite={invite} email={auth.user?.email || null} phone={auth.user?.phone || null} google={providers.includes("google")} reset={reset === "1"} error={error === "google_off" || error === "google" || error === "link" ? error : null} />
     </main>
   );
 }
