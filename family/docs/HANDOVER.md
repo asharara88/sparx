@@ -384,9 +384,10 @@ Done and live:
   log, download them all as a zip (300 to a file, read as the parent, not with the server's
   key), delete them all. "On the log" is photos on entries: the day, Firsts, the story. Profile
   pictures and chat photos are not part of it. **Built and switched off:** the consent screen
-  (`PHOTO_CONSENT=1` on Vercel). Its wording in `lib/photo-consent.ts` is a draft for Mido;
-  it does not say where the storage sits or how long the provider's own backups keep an erased
-  file, because neither is known. The database stores the answer and does not itself refuse a
+  (`PHOTO_CONSENT=1` on Vercel). Its wording in `lib/photo-consent.ts` was revised and approved
+  by Mido on 12 December (who sees which photos, storage in Mumbai, the vaccine card exception);
+  it still does not say how long the provider's own backups keep an erased file, because that is
+  not known. A lawyer's read is still open. The database stores the answer and does not itself refuse a
   photo without one: the app asks. Not built yet: thumbnails, the library, background upload
   (step 2), who sees which photos (step 3).
 - The vaccine card (December; part 1 `…7111`, part 2 the screens): a parent or family carer

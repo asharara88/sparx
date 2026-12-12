@@ -1,9 +1,10 @@
 /**
  * The words a parent agrees to before the home's first photo on the log.
  *
- * DRAFT, FOR MIDO'S REVIEW (written 9 December 2026, revised 12 December). Nobody sees this
- * while the switch is off: it shows only when PHOTO_CONSENT=1 is set on the server
- * (docs/HANDOVER.md, "Photos"). Nobody has agreed to version 1 yet, so the revision kept it.
+ * Approved by Mido on 12 December 2026 (written 9 December, revised 12 December). Nobody sees
+ * this while the switch is off: it shows only when PHOTO_CONSENT=1 is set on the server
+ * (docs/HANDOVER.md, "Photos"); switching it on is Mido's step in Vercel. Nobody had agreed to
+ * version 1 before the revision, so it kept the number.
  * A parent relies on every line, so each one says only what the code does today:
  *   - "redrawn on the phone": lib/photos.ts `downscale`, checked by lib/jpeg.ts.
  *   - "only signed-in members of your home": the photos bucket is private and its policies
