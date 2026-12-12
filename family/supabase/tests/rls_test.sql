@@ -6932,5 +6932,95 @@ select pg_temp.assert(not has_function_privilege('anon', 'public.me_stretch_noti
 rollback;
 select set_config('request.jwt.claims', '', false);
 
-\echo 'All Step 1 to 6 database checks passed (view-as, adoptions, finishing, perf, chat, vaccines, end_if, milk, parity, smart care, coach, skills, week, helper skills, entry checks, memory, sprouty, timers, preview guards, signed out, end once, many homes, definer scope, home ops, homes per account, home on screen, invite links, helper cards, diaper, family words, milk past its time, after the first birthday, the child''s facts, the answer follows the member, the family''s day, the meal plan, before others join, more children, photo privacy, start codes and the password step, the vaccine card, photo capture, past photos, who sees the photos, the note limit, the text limits, a story per child, the day''s list whole, the stretch switch, the new-food watch).'
+-- 7240: the photo gallery and a parent's heart. Rolled back.
+begin;
+select 'home-' || household_id || '/entries/' as gdir from public.members where id = :mido \gset
+select pg_temp.assert(not has_function_privilege('anon', 'public.photos_gallery(uuid)', 'execute')
+  and not has_function_privilege('anon', 'public.photo_heart_set(uuid, boolean)', 'execute'), 'nobody signed out can list the gallery or heart a photo');
+select pg_temp.assert((select prosecdef and pg_get_userbyid(proowner) = 'app_rls' from pg_proc where proname = 'photo_heart_set')
+  and not (select prosecdef from pg_proc where proname = 'photos_gallery'), 'the heart runs as app_rls; the gallery runs as the caller, under the photo rules');
+update public.members set photo_view = 'own_days', photo_save = false, is_active = true where id = :lilly;
+update public.members set photo_view = null, photo_save = null, is_active = true where id = :wafa;
+insert into public.permissions (role_id, module_id, action, allowed)
+  select r.role_id, m, a, true from public.members r, unnest(array['lana', 'photos']) m, unnest(array['view', 'add']) a where r.id = :lilly
+  on conflict (role_id, module_id, action) do update set allowed = true;
+
+-- Wafa logs on 10 May with a photo; Lilly logs on 10 May; Mido adds a past photo of 11 May and a first with a photo.
+select pg_temp.act_as(:wafa); select set_config('fam.m.member', '', true);
+set local role authenticated;
+select (public.care_entry_log(:lana, 'lana.note', '2026-05-10 10:00+04', null, '{}', 'Swim', gen_random_uuid()))->>'id' as gw_entry \gset
+select (public.entry_photo_add(:'gw_entry', null, :'gdir' || 'g-wafa.jpg', :'gdir' || 'g-wafa.t.jpg', null))->>'id' as gw_photo \gset
+reset role;
+select pg_temp.act_as(:lilly); select set_config('fam.m.member', '', true);
+set local role authenticated;
+select (public.care_entry_log(:lana, 'lana.note', '2026-05-10 08:00+04', null, '{}', 'Breakfast', gen_random_uuid()))->>'id' as gl_entry \gset
+reset role;
+select pg_temp.act_as(:mido); select set_config('fam.m.member', '', true);
+set local role authenticated;
+select (public.child_photo_add(:lana, :'gdir' || 'g-11.jpg', null, '2026-05-11 09:00+04'))->>'id' as g11 \gset
+select (public.care_entry_log(:lana, 'lana.milestone', '2026-05-12 17:00+04', null, '{"what": "First swim"}', null, gen_random_uuid()))->>'id' as gm_entry \gset
+select (public.entry_photo_add(:'gm_entry', null, :'gdir' || 'g-first.jpg', null, null))->>'id' as gm_photo \gset
+select pg_temp.assert(:'gw_photo' is not null and :'g11' is not null and :'gm_photo' is not null and :'gl_entry' is not null, 'the gallery''s photos are in');
+
+-- A parent sees them all, newest first, each with what the gallery sorts by.
+select (public.photos_gallery(:lana)) as g \gset
+select pg_temp.assert((:'g'::jsonb)->>'ok' = 'true' and not ((:'g'::jsonb)->>'more')::boolean, 'Mido lists the gallery');
+select pg_temp.assert((select array_agg(x->>'id' order by o) from jsonb_array_elements((:'g'::jsonb)->'photos') with ordinality t(x, o) where x->>'id' in (:'gw_photo', :'g11', :'gm_photo'))
+  = array[:'gm_photo', :'g11', :'gw_photo'], 'newest first: the first swim, the past photo, Wafa''s');
+select pg_temp.assert((select x->>'first' = 'true' and x->>'what' = 'First swim' and x->>'type' = 'lana.milestone' and x->>'entry' = :'gm_entry' and x->>'by_name' = 'Mido'
+  from jsonb_array_elements((:'g'::jsonb)->'photos') x where x->>'id' = :'gm_photo'), 'a first carries its words, its kind, its entry and who added it');
+select pg_temp.assert((select x->>'type' = 'lana.note' and x->>'label' is not null and x->>'thumb' = :'gdir' || 'g-wafa.t.jpg' and not x ? 'first' and not x ? 'what' and (x->>'at')::timestamptz = '2026-05-10 10:00+04'
+  from jsonb_array_elements((:'g'::jsonb)->'photos') x where x->>'id' = :'gw_photo'), 'a photo on an entry is at the entry''s time, with its kind and small picture');
+select pg_temp.assert((select not x ? 'type' and not x ? 'entry' and (x->>'at')::timestamptz = '2026-05-11 09:00+04'
+  from jsonb_array_elements((:'g'::jsonb)->'photos') x where x->>'id' = :'g11'), 'a past photo is at its own time, with no entry');
+
+-- A parent hearts one; twice is once; another tap takes it off.
+select pg_temp.assert((public.photo_heart_set(:'g11', null))->>'error' = 'bad_input', 'a heart is on or off');
+select pg_temp.assert((public.photo_heart_set(:'g11', true))->>'ok' = 'true' and (public.photo_heart_set(:'g11', true))->>'ok' = 'true', 'Mido hearts the past photo, twice');
+select pg_temp.assert((select x->>'heart' = 'true' from jsonb_array_elements((public.photos_gallery(:lana))->'photos') x where x->>'id' = :'g11')
+  and (select not x ? 'heart' from jsonb_array_elements((public.photos_gallery(:lana))->'photos') x where x->>'id' = :'gw_photo'), 'the gallery shows the heart on that photo only');
+select pg_temp.assert((public.photo_heart_set(:'gm_photo', true))->>'ok' = 'true', 'and hearts the first');
+select pg_temp.assert(pg_temp.fails(format('insert into public.photo_hearts (attachment_id) values (%L)', :'gw_photo')), 'a heart is never written directly');
+reset role;
+select pg_temp.assert((select count(*) from public.photo_hearts where attachment_id in (:'g11', :'gm_photo') and hearted_by = :mido) = 2, 'two hearts kept, with who gave them');
+
+-- Nobody else hearts.
+select pg_temp.act_as(:wafa); select set_config('fam.m.member', '', true);
+set local role authenticated;
+select pg_temp.assert((public.photo_heart_set(:'gw_photo', true))->>'error' = 'not_allowed' and (public.photo_heart_set(:'g11', false))->>'error' = 'not_allowed', 'Wafa, a relative, cannot heart or unheart');
+select pg_temp.assert(jsonb_array_length((public.photos_gallery(:lana))->'photos') >= 3, 'she sees every photo by default');
+reset role;
+select pg_temp.assert((select count(*) from public.photo_hearts where attachment_id = :'g11') = 1 and (select count(*) from public.photo_hearts where attachment_id = :'gw_photo') = 0, 'and nothing changed');
+select pg_temp.assert((select count(*) from public.audit_log where target_table = 'photo_hearts' and not allowed and actor_member = :wafa) = 2, 'her refusals are in the audit log');
+
+-- The photo rules hold in the gallery: Lilly sees the days she logged.
+select pg_temp.act_as(:lilly); select set_config('fam.m.member', '', true);
+set local role authenticated;
+select pg_temp.assert((select count(*) from jsonb_array_elements((public.photos_gallery(:lana))->'photos') x where x->>'id' = :'gw_photo') = 1
+  and (select count(*) from jsonb_array_elements((public.photos_gallery(:lana))->'photos') x where x->>'id' in (:'g11', :'gm_photo')) = 0, 'Lilly''s gallery holds 10 May, the day she logged, and not 11 or 12 May');
+reset role;
+
+-- Another home.
+select pg_temp.act_as(:haitham); select set_config('fam.m.member', '', true);
+set local role authenticated;
+select pg_temp.assert((public.photos_gallery(:lana))->>'error' = 'not_found', 'the Khans'' parent cannot list our child''s photos');
+select pg_temp.assert((public.photo_heart_set(:'g11', false))->>'error' = 'not_found', 'nor touch our heart');
+select pg_temp.assert(not exists (select 1 from public.photo_hearts), 'nor read our hearts');
+reset role;
+select pg_temp.assert((select count(*) from public.photo_hearts where attachment_id = :'g11') = 1, 'our heart stays');
+
+-- A removed photo leaves the gallery, heart and all.
+select pg_temp.act_as(:mido); select set_config('fam.m.member', '', true);
+set local role authenticated;
+select pg_temp.assert((public.attachment_remove(:'g11'))->>'ok' = 'true', 'Mido removes the past photo');
+select pg_temp.assert(not exists (select 1 from jsonb_array_elements((public.photos_gallery(:lana))->'photos') x where x->>'id' = :'g11'), 'it is gone from the gallery');
+select pg_temp.assert((public.photo_heart_set(:'g11', true))->>'error' = 'not_found', 'and a removed photo cannot be hearted');
+select pg_temp.assert((public.photo_heart_set(:'gm_photo', false))->>'ok' = 'true', 'a second tap takes a heart off');
+select pg_temp.assert((select not x ? 'heart' from jsonb_array_elements((public.photos_gallery(:lana))->'photos') x where x->>'id' = :'gm_photo'), 'and the gallery shows it off');
+select pg_temp.assert((public.photos_gallery(:zayd))->>'error' = 'not_found', 'another home''s child: not found');
+reset role;
+rollback;
+select set_config('request.jwt.claims', '', false);
+
+\echo 'All Step 1 to 6 database checks passed (view-as, adoptions, finishing, perf, chat, vaccines, end_if, milk, parity, smart care, coach, skills, week, helper skills, entry checks, memory, sprouty, timers, preview guards, signed out, end once, many homes, definer scope, home ops, homes per account, home on screen, invite links, helper cards, diaper, family words, milk past its time, after the first birthday, the child''s facts, the answer follows the member, the family''s day, the meal plan, before others join, more children, photo privacy, start codes and the password step, the vaccine card, photo capture, past photos, who sees the photos, the note limit, the text limits, a story per child, the day''s list whole, the stretch switch, the new-food watch, the photo gallery).'
 select count(*) as audit_rows, sum(case when allowed then 0 else 1 end) as denied from public.audit_log;

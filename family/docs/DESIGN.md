@@ -1250,6 +1250,29 @@ five-month-old, before → after: 7 → 6 blocks, 6 → 10 numbers, 135 → 112 
 screens; a family carer with large text 1.5 → 1.3 screens. Phone checks pass. The bend is the
 one Feeds and Sleep made: the swipe.
 
+### Photos (`/baby/photos`, About her → Growing, 12 December)
+
+The brief's phase 2 ("A parent finds every swim or month 4 without scrolling the log"). The
+screen answers one question: where is that photo? Under the title, a segmented control:
+**Months**, **Kinds**, **Hearts**.
+
+- **Months** and **Kinds** are one white list. A row: the newest photo's small picture, the
+  group's name ("Month 4", "Firsts", "Bath"), the month's dates muted under it, how many photos
+  on the right. A tap opens the group: its title, its dates, then its photos three to a row.
+- **Hearts** is the grid of a parent's hearted photos, newest first.
+- A photo opens in a sheet: the photo at its own shape, one muted line (when, her age, who
+  added it), then the row of taps: newer, older, the heart (a parent), Save (whoever the photo
+  rules let save), Entry (a photo on an entry).
+
+The grid is the one place in the app that is a grid of tiles: a photo is read as a picture, not
+as words, and a list row per photo would show a picture too small to tell one bath from another.
+It is three squares to a row, never wider than the phone, no strip that scrolls sideways. The
+heart is the accent colour, not red: red means act now (rule 7). Months is over on numbers
+(16 against 12 with four months: two dates and a count a row), the accepted exception for a
+list. As an admin at 390 px: Months 3 blocks, 16 numbers, 36 words, 1 screen; Kinds 3, 6, 17,
+1; Hearts 3, 0, 4, 1; a month opened 2, 3, 7, 1. Phone checks pass. About her gained the row:
+8 blocks, 40 words, 1.4 screens.
+
 ### Trends (`/baby/trends`, About her → Growing)
 
 How has she been doing, for us and for the doctor? One chart a screen (Mido's pick of three

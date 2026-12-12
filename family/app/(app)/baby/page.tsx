@@ -321,6 +321,7 @@ function AboutTab({ me, summary, today }: { me: Me; summary: HomeSummary; today:
       rows: [
         { href: "/baby/trends", icon: "trend", label: "Growth and trends" },
         { href: "/baby/milestones", icon: "star", label: "Firsts" },
+        { href: "/baby/photos", icon: "camera", label: "Photos", show: can(me, "photos", "view") },
         { href: "/baby/weeks", icon: "calendar", label: "Week by week" },
         { href: "/baby/activities", icon: "sparkles", label: "Play" },
         // The story is the first child's in this version: another child has no Story row yet.

@@ -1,17 +1,22 @@
 /**
  * The words a parent agrees to before the home's first photo on the log.
  *
- * DRAFT, FOR MIDO'S REVIEW (written 9 December 2026). Nobody sees this while the switch is
- * off: it shows only when PHOTO_CONSENT=1 is set on the server (docs/HANDOVER.md, "Photos").
+ * DRAFT, FOR MIDO'S REVIEW (written 9 December 2026, revised 12 December). Nobody sees this
+ * while the switch is off: it shows only when PHOTO_CONSENT=1 is set on the server
+ * (docs/HANDOVER.md, "Photos"). Nobody has agreed to version 1 yet, so the revision kept it.
  * A parent relies on every line, so each one says only what the code does today:
  *   - "redrawn on the phone": lib/photos.ts `downscale`, checked by lib/jpeg.ts.
  *   - "only signed-in members of your home": the photos bucket is private and its policies
  *     check the home on every read (migrations 4100, 3900).
- *   - "the helper does not look at photos": nothing under lib/assistant reads the bucket.
+ *   - who sees which photos and who may save: lib/photo-rules.ts and private.photo_scope()
+ *     (migration 7140). Only the babysitter role starts narrowed by name here: a family carer
+ *     may be a nanny or a grandparent, so her default is not promised in this text.
+ *   - "in Mumbai, India": the live project's region is ap-south-1 (Supabase, 12 December).
+ *   - "the helper does not look at them": nothing under lib/assistant reads the bucket. The
+ *     vaccine card's photo is sent to the model once and never stored (lib/vaccines/card-read.ts).
  *   - "erased from our storage": migration 7100 and lib/server/photo-removals.ts.
- * Not said, because it is not checked: in which country the storage sits, and how long the
- * storage provider's own backups keep an erased file. Mido: both want an answer before
- * other families are asked to agree, and a lawyer's read of the whole text is still open.
+ * Not said, because it is not checked: how long the storage provider's own backups keep an
+ * erased file. A lawyer's read of the whole text is still open.
  *
  * Change a line that changes what is agreed → raise CONSENT_VERSION: homes are asked again.
  * Pure: no imports.
@@ -33,14 +38,17 @@ export const CONSENT_SECTIONS: ConsentSection[] = [
       "The photos you and your carers add to the log, in your home's private space in elnunu.",
       "Each photo is redrawn on the phone before it is sent. The file we keep holds the picture only: not where it was taken, and not which phone took it.",
       "With each photo we keep which entry it is on, who added it and when.",
+      "The photos are stored with our storage provider, Supabase, in Mumbai, India.",
     ],
   },
   {
     heading: "Who can see it",
     lines: [
-      "Only signed-in members of your home who can see the log. There is no public link to a photo.",
+      "Only signed-in members of your home. There is no public link to a photo.",
+      "A parent decides, person by person, whether someone sees every photo or only the days they logged, and whether the app lets them save photos to their phone. A babysitter starts with only the days they logged and no saving.",
       "Someone you take out of the home can no longer open any photo. A photo they already saved or screenshotted stays on their phone.",
       "Photos are shown to your family and used for nothing else: no adverts, no statistics, and the helper does not look at them.",
+      "One exception you choose yourself: a photo of the vaccine card is read once by the AI service that reads it, and is not kept.",
     ],
   },
   {
