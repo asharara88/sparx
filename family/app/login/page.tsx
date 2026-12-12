@@ -8,6 +8,7 @@ import { NotConfigured } from "@/components/NotConfigured";
 import { HashSession } from "@/components/HashSession";
 import { Mark, Name } from "@/components/Brand";
 import { WelcomeBack } from "@/components/WelcomeBack";
+import { providerWords, signInError } from "@/lib/oauth";
 
 export const dynamic = "force-dynamic";
 
@@ -41,7 +42,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
       <div className="card">
         {error && (
           <p className="notice notice-danger mb-4" role="alert">
-            {error === "link" ? "That link did not work. It may be old. Ask for a new one." : error === "google_off" ? "Google sign-in is not switched on yet. Use your e-mail for now." : error === "google" ? "Google sign-in did not finish. Try again, or use your e-mail." : error}
+            {error === "link" ? "That link did not work. It may be old. Ask for a new one." : (signInError(error) && providerWords(signInError(error)!)) || error}
           </p>
         )}
         <LoginForm initialMode={initialMode} next={next} />

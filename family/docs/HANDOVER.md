@@ -138,6 +138,13 @@ Done and live:
   apply). Works once the Google provider is on in Supabase (README,
   "Auth settings"); until then the button says so. Not to be switched on before
   "Confirm email" is on (Open, below).
+- Apple sign-in (12 December): built and off. "Continue with Apple"
+  (`components/AppleButton.tsx`, Supabase's redirect flow through `/auth/callback`) shows only
+  with `NEXT_PUBLIC_APPLE_SIGNIN=1`; a short `oauth_via` cookie tells the callback which
+  provider a failed tap was, so the screen names the right one (`lib/oauth.ts`). Needs the
+  paid Apple Developer Program and a Supabase secret that expires every six months
+  (`scripts/apple-secret.mjs`; README, "Apple sign-in"). Same order as Google: not before
+  "Confirm email".
 - Dependencies: a weekly audit workflow at the repo root checks this app and opens
   an issue when something is found; what was upgraded and when is in
   `docs/SECURITY_UPDATES.md` (repo root).

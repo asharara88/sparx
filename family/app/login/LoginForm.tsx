@@ -3,6 +3,8 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { supabaseBrowser } from "@/lib/supabase/client";
 import { GoogleButton } from "@/components/GoogleButton";
+import { AppleButton } from "@/components/AppleButton";
+import { APPLE_SIGNIN, offWords } from "@/lib/oauth";
 
 type Mode = "signin" | "signup" | "forgot" | "link";
 
@@ -15,12 +17,13 @@ function friendly(message: string): string {
   if (m.includes("rate limit")) return "Too many e-mails just now. Wait a little and try again.";
   if (m.includes("password should be")) return "Use at least 8 characters.";
   if (m.includes("failed to fetch")) return "No connection. Check the internet and try again.";
-  if (m.includes("provider is not enabled") || m.includes("unsupported provider")) return "Google sign-in is not switched on yet. Use your e-mail for now.";
+  if (m.includes("provider is not enabled") || m.includes("unsupported provider")) return offWords("google");
   return message;
 }
 
 /**
- * Sign in with Google (one tap, no password), or with e-mail and password. First time:
+ * Sign in with Google (one tap, no password), with Apple where it is switched on
+ * (lib/oauth.ts, APPLE_SIGNIN), or with e-mail and password. First time:
  * "Create account" with any e-mail: then start a home, or open an invite link, the only way into
  * someone else's (`joining`: opened from one, the link makes the account that member, lib/join.ts). "Forgot password" and
  * "e-mail me a link" use the same one-time link mechanism and land on /auth/callback, which
@@ -108,6 +111,7 @@ export function LoginForm({ initialMode = "signin", next = "/", joining = false,
       {mode !== "forgot" && (
         <>
           <GoogleButton onError={(m) => setError(friendly(m))} label={mode === "signup" ? "Create account with Google" : "Continue with Google"} signup={mode === "signup"} beforeRedirect={beforeRedirect} />
+          {APPLE_SIGNIN && <AppleButton onError={(m) => setError(friendly(m))} signup={mode === "signup"} beforeRedirect={beforeRedirect} />}
           <p className="muted text-center text-sm">or with your e-mail</p>
         </>
       )}

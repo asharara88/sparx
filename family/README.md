@@ -447,6 +447,36 @@ invite link, like any other. Google puts a person on the account that already ha
 address, which is why "Confirm email" comes first: with it on, a password a stranger set on
 that address before it was confirmed is removed when the real person signs in with Google.
 
+#### Apple sign-in
+
+Same rule: **not before "Confirm email" is on**. It needs the paid Apple Developer Program
+($99 a year, under the Apple ID that will own it); a free Apple account cannot open the
+pages below. "Continue with Apple" is Supabase's redirect flow, back through
+`/auth/callback` like an e-mail link, so invites apply. Four places, once:
+
+1. **developer.apple.com → Certificates, Identifiers & Profiles**
+   - *Identifiers → + → App IDs*: any name, a bundle id such as `com.elnunu.app`, tick
+     **Sign in with Apple**.
+   - *Identifiers → + → Services IDs*: e.g. `com.elnunu.web` (this is the client id). Open it,
+     tick **Sign in with Apple**, Configure: that App ID; domains `elnunu.com` and
+     `<project-ref>.supabase.co`; return URL `https://<project-ref>.supabase.co/auth/v1/callback`.
+   - *Keys → +*: tick **Sign in with Apple**, Configure it with that App ID, register, and
+     download `AuthKey_<KEY ID>.p8`. Apple lets you download it once: keep it safe.
+   - *Sign in with Apple → Email Communication*: register the domain the app's mail is sent
+     from, or mail to people who chose "Hide My Email" (`@privaterelay.appleid.com`) is dropped.
+2. **The secret** Supabase wants is a token signed with that key, good for **six months at
+   most**: when it runs out, Apple sign-in stops until a new one is pasted. Make it with the
+   generator on Supabase's "Sign in with Apple" docs page (Chrome or Firefox; the key stays in
+   the browser), or here: `node scripts/apple-secret.mjs --p8 AuthKey_XXXX.p8 --team <Team ID>
+   --client com.elnunu.web`, which prints it and the date it stops.
+3. **Supabase → Authentication → Sign In / Providers → Apple**: enable; Client IDs: the
+   Services ID (first, if there are ever more); Secret Key: the token. Save.
+4. **Vercel → Environment Variables**: `NEXT_PUBLIC_APPLE_SIGNIN=1` (`VERCEL_ENV.md`), then
+   redeploy. Without it the login and invite screens show no Apple button at all.
+
+If the provider is off while the button shows, the tap says so in plain words; an expired
+secret comes back as "Apple sign-in did not finish".
+
 ### Set up the household (once per family)
 
 The household's name, the people and the child come from one file, written to

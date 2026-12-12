@@ -1,6 +1,6 @@
 "use client";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { supabaseBrowser } from "@/lib/supabase/client";
+import { startOAuth } from "@/lib/oauth-start";
 import { GOOGLE_CLIENT_ID, GOOGLE_LOGIN_PATH, googleButtonWidth } from "@/lib/google";
 
 type Props = { onError: (message: string) => void; label?: string; signup?: boolean; beforeRedirect?: () => Promise<unknown> };
@@ -130,30 +130,11 @@ function RedirectButton({ onError, label, signup, beforeRedirect }: Props) {
     // Whatever the page must have saved before the browser leaves (an invite screen
     // remembers its link in a cookie) is awaited here, so a quick tap cannot lose it.
     if (beforeRedirect) await beforeRedirect();
-    const { data, error } = await supabaseBrowser().auth.signInWithOAuth({
-      provider: "google",
-      options: { redirectTo: `${window.location.origin}/auth/callback`, queryParams: { prompt: "select_account" }, skipBrowserRedirect: true },
-    });
-    if (error || !data.url) {
-      setBusy(false);
-      return onError(error?.message ?? "Could not start Google sign-in.");
-    }
-    // With the provider off, Supabase answers the authorize address with a bare JSON error
-    // page ("Unsupported provider: provider is not enabled") instead of coming back to the
-    // app. Ask it first without following the redirect: a refusal is readable here and
-    // becomes a plain sentence; anything else (the redirect to Google, no answer) goes ahead.
-    try {
-      const probe = await fetch(data.url, { redirect: "manual", credentials: "omit" });
-      if (probe.status >= 400) {
-        const body = (await probe.json().catch(() => null)) as { msg?: string; error_description?: string } | null;
-        setBusy(false);
-        return onError(body?.msg ?? body?.error_description ?? "provider is not enabled");
-      }
-    } catch {
-      // Opaque or blocked: nothing to learn here; let the browser go.
-    }
-    window.location.assign(data.url);
-    // The browser is on its way to Google; stay busy until it leaves.
+    // Resolves only when it cannot go (the provider off, no connection); otherwise the
+    // browser is on its way to Google and the button stays busy until it leaves.
+    const message = await startOAuth("google", { queryParams: { prompt: "select_account" } });
+    setBusy(false);
+    onError(message);
   }
 
   return (

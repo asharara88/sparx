@@ -1,6 +1,7 @@
 import { isConfigured } from "@/lib/env";
 import { createClient } from "@/lib/supabase/server";
 import { inviteToken, joinPath } from "@/lib/join";
+import { signInError } from "@/lib/oauth";
 import { NotConfigured } from "@/components/NotConfigured";
 import { HashSession } from "@/components/HashSession";
 import { Mark, Name } from "@/components/Brand";
@@ -32,7 +33,7 @@ export default async function JoinPage({ params, searchParams }: { params: Promi
           <Name className="text-4xl" />
         </h1>
       </div>
-      <JoinScreen token={token} invite={invite} email={auth.user?.email ?? null} google={providers.includes("google")} reset={reset === "1"} error={error === "google_off" || error === "google" || error === "link" ? error : null} />
+      <JoinScreen token={token} invite={invite} email={auth.user?.email ?? null} google={providers.includes("google")} reset={reset === "1"} error={signInError(error)} />
     </main>
   );
 }

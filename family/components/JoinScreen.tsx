@@ -5,6 +5,7 @@ import { apiFetch, supabaseBrowser } from "@/lib/supabase/client";
 import { LoginForm } from "@/app/login/LoginForm";
 import { joinPath, passwordBoxesWords } from "@/lib/join";
 import { choosePassword, signOutOthers } from "@/lib/password-step";
+import { providerWords, type SignInError } from "@/lib/oauth";
 import { SignOutButton } from "./SignOutButton";
 import { PasswordBoxes } from "./PasswordBoxes";
 
@@ -46,7 +47,7 @@ export function JoinScreen({
   google?: boolean;
   /** Came from a password-reset link (lib/join.ts afterRecovery): the boxes show whatever the link's state. */
   reset?: boolean;
-  error?: "google_off" | "google" | "link" | null;
+  error?: SignInError | null;
 }) {
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
@@ -225,7 +226,7 @@ export function JoinScreen({
         <div className="card">
           {error && (
             <p className="notice notice-danger mb-4" role="alert">
-              {error === "google_off" ? "Google sign-in is not switched on yet. Use your e-mail for now." : error === "google" ? "Google sign-in did not finish. Try again, or use your e-mail." : "That sign-in link did not work. It may be old. Ask for a new one below."}
+              {providerWords(error) ?? "That sign-in link did not work. It may be old. Ask for a new one below."}
             </p>
           )}
           <LoginForm next={joinPath(token)} joining beforeRedirect={remember} />

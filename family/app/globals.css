@@ -288,6 +288,8 @@ h2.section-title { letter-spacing: 0.06em; }
 .btn-secondary { background: var(--accent-soft); border-color: transparent; color: var(--accent); box-shadow: none; }
 .btn-ghost { background: transparent; border-color: transparent; box-shadow: none; color: var(--accent); }
 .btn-danger { background: var(--danger-soft); border-color: transparent; color: var(--danger); box-shadow: none; }
+/* Sign in with Apple: black, as Apple asks of its button, in light and dark alike. */
+.btn-apple { background: #000; border-color: #000; color: #fff; }
 .btn[disabled], .chip[disabled] { opacity: 0.45; cursor: default; }
 .btn-lg { min-height: 60px; font-size: 1.1rem; border-radius: 16px; }
 
