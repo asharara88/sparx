@@ -542,7 +542,7 @@ export default async function HomePage() {
     <div className="screen-fill">
       {/* It keys its own lines by what is new, and holds an open round-number card through a refresh. */}
       <Celebration fresh={fresh} cheers={cheers} mark={mark} name={summary && summary.ok ? summary.subject.name : ""} today={today} timezone={tz} />
-      <HomeHeader summary={summary} calendar={can(me, "calendar", "view")} others={others} />
+      <HomeHeader summary={summary} calendar={can(me, "calendar", "view")} helper={can(me, "assistant", "view")} others={others} />
       <HomeState summary={summary} stage={{ toddler: isToddler(age), limits: limitsFor(age) }} timezone={tz} clockIso={now.toISOString()} nap={napWatch && nap?.at != null ? { at: nap.at, isBedtime: !!nap.isBedtime } : null} />
       <TodayStrip summary={summary} entries={week} day={today} timezone={tz} nowIso={now.toISOString()} napExpected={pattern.expected} plan={plan} />
       {/* One thing that needs a look, on one line; the rest wait behind "More" beside it

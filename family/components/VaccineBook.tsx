@@ -103,10 +103,12 @@ export function VaccineBook({ subjectId, name, data, timezone, canAdd, canEdit, 
         const key = `visit:${v.visit}`;
         return (
           <section key={v.visit} className={`card flex flex-col gap-2 ${v.status === "upcoming" ? "opacity-80" : ""}`}>
-            <div className="flex items-center justify-between gap-2">
-              <h2 className="section-title">{v.visit}</h2>
+            {/* On a narrow phone the date and the pill move under the visit's name, whole, rather than
+                break "4 MONTHS" and "5 Oct 2026" over two lines each (320 px, 12 December). */}
+            <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
+              <h2 className="section-title whitespace-nowrap">{v.visit}</h2>
               <span className="flex items-center gap-2">
-                {v.due_on && <span className="muted text-sm">{fmt(v.due_on)}</span>}
+                {v.due_on && <span className="muted whitespace-nowrap text-sm">{fmt(v.due_on)}</span>}
                 {pill(v.status)}
               </span>
             </div>

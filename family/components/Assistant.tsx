@@ -59,6 +59,17 @@ interface Msg {
 export type ChatSummary = Pick<AskChat, "id" | "title" | "updated_at">;
 
 
+/** The small picture beside a suggested question: what it is about, at a glance. */
+function ideaIcon(q: string): "bottle" | "zzz" | "calendar" | "users" | "diaper" | "sparkles" {
+  const t = q.toLowerCase();
+  if (/sleep|nap|bed/.test(t)) return "zzz";
+  if (/diaper|nappy/.test(t)) return "diaper";
+  if (/feed|bottle|milk|\bml\b|fridge|freezer|eat/.test(t)) return "bottle";
+  if (/who'?s home|who is home/.test(t)) return "users";
+  if (/tomorrow|today|week|calendar/.test(t)) return "calendar";
+  return "sparkles";
+}
+
 /** This tab's unsaved chat, kept per member so a sign-in after someone else on the same phone starts clean. */
 const storeKey = (memberId: string) => `family.ask.v1.${memberId}`;
 
@@ -92,7 +103,7 @@ function sameRow(a: { occurred_at: string; ended_at: string | null; payload: Rec
 }
 
 /** `onStart`: called once, when the conversation gets its first message (the helper's sheet grows to full height then). */
-export function Assistant({ suggestions, chats = [], initial = null, autoAsk = null, screen = null, quick = null, embedded = false, onStart }: { suggestions: string[]; chats?: ChatSummary[]; initial?: AskChat | null; autoAsk?: string | null; screen?: string | null; quick?: QuickContext | null; embedded?: boolean; onStart?: () => void }) {
+export function Assistant({ suggestions, chats = [], initial = null, autoAsk = null, screen = null, quick = null, embedded = false, greeting = null, onStart }: { suggestions: string[]; chats?: ChatSummary[]; initial?: AskChat | null; autoAsk?: string | null; screen?: string | null; quick?: QuickContext | null; embedded?: boolean; greeting?: string | null; onStart?: () => void }) {
   const me = useMe();
   const router = useRouter();
   const STORE = storeKey(me.member.id);
@@ -776,11 +787,14 @@ export function Assistant({ suggestions, chats = [], initial = null, autoAsk = n
   // question ("How much milk is in the freezer?") wrapped a chip onto two lines at 320 px.
   const suggestionRows = (list: string[]) =>
     list.length > 0 && (
-      <ul className="card flex flex-col divide-y divide-[var(--line)] p-0">
+      <ul className="card ask-ideas flex flex-col divide-y divide-[var(--line)] p-0">
         {list.map((s) => (
           <li key={s}>
-            <button type="button" className="row row-link w-full px-4 text-left font-medium" onClick={() => void ask(s)}>
-              {s}
+            <button type="button" className="row row-link w-full gap-3 px-4 text-left font-medium" onClick={() => void ask(s)}>
+              <span className="ask-idea-icon" aria-hidden>
+                <Icon name={ideaIcon(s)} size={18} />
+              </span>
+              <span className="min-w-0 flex-1">{s}</span>
             </button>
           </li>
         ))}
@@ -794,8 +808,16 @@ export function Assistant({ suggestions, chats = [], initial = null, autoAsk = n
       {!embedded && (
         <PageHeader
           // Ask is never a tab (Nav.tsx): everyone, staff included, comes to it from More or Chat.
-          back="/me"
-          title="Ask"
+          // The star brings people here from any screen; from outside the app, back goes Home.
+          back="/"
+          title={
+            <span className="inline-flex items-center gap-2">
+              <span className="ask-orb ask-orb-sm" aria-hidden>
+                <Icon name="sparkles" size={16} />
+              </span>
+              Helper
+            </span>
+          }
           action={
             <>
               {canTalk && (
@@ -887,7 +909,14 @@ export function Assistant({ suggestions, chats = [], initial = null, autoAsk = n
       )}
       {msgs.length === 0 && !embedded && (
         <>
-          <p className="muted px-1">Ask anything about the family’s day.</p>
+          {/* The welcome: the helper's star, who it is talking to, and what it can do. */}
+          <div className="ask-hello" data-block>
+            <span className="ask-orb ask-orb-lg" aria-hidden>
+              <Icon name="sparkles" size={34} />
+            </span>
+            {greeting && <p className="ask-hello-name">{greeting}</p>}
+            <p className="muted">{quick ? "Ask anything, or tell me what happened." : "Ask anything about the family’s day."}</p>
+          </div>
           {suggestionRows(suggestions)}
           <Fold title="How it works">
             <p className="text-sm">Every answer links to the entry it came from.</p>
@@ -899,11 +928,31 @@ export function Assistant({ suggestions, chats = [], initial = null, autoAsk = n
 
       <ol className={`flex flex-1 flex-col gap-3 ${embedded ? "min-h-0 overflow-y-auto overscroll-contain" : ""}`} aria-live="polite">
         {msgs.map((m, i) => (
-          <li key={i} className={m.role === "user" ? "self-end" : "self-start"} style={{ maxWidth: "92%" }}>
+          <li key={i} className={`ask-msg ${m.role === "user" ? "self-end" : "self-start"}`} style={{ maxWidth: "92%" }}>
             {(m.role === "user" || m.text || m.streaming || !m.proposals?.length) && (
-              <div className={m.role === "user" ? "bubble bubble-me" : `bubble ${m.error ? "bubble-err" : ""}`}>
-                {m.role === "user" ? <p>{m.text}</p> : m.streaming && !m.text ? <p className="muted">{m.status ?? "Thinking…"}</p> : <Cited text={m.text} refs={m.refs} />}
-                {m.streaming && m.text && <span className="muted"> ▍</span>}
+              <div className={m.role === "user" ? "" : "ask-said"}>
+                {m.role === "assistant" && (
+                  <span className={`ask-orb ask-orb-xs ${m.streaming ? "ask-orb-busy" : ""}`} aria-hidden>
+                    <Icon name="sparkles" size={14} />
+                  </span>
+                )}
+                <div className={m.role === "user" ? "bubble bubble-me" : `bubble bubble-it ${m.error ? "bubble-err" : ""}`}>
+                  {m.role === "user" ? (
+                    <p>{m.text}</p>
+                  ) : m.streaming && !m.text ? (
+                    <p className="ask-typing" role="status">
+                      <span className="ask-dots" aria-hidden>
+                        <i />
+                        <i />
+                        <i />
+                      </span>
+                      <span className="muted text-sm">{m.status ?? "Thinking…"}</span>
+                    </p>
+                  ) : (
+                    <Cited text={m.text} refs={m.refs} />
+                  )}
+                  {m.streaming && m.text && <span className="ask-caret" aria-hidden />}
+                </div>
               </div>
             )}
             {m.role === "assistant" && !m.streaming && !embedded && !!m.skills?.length && (
@@ -991,28 +1040,23 @@ export function Assistant({ suggestions, chats = [], initial = null, autoAsk = n
       </ol>
 
       <form
-        className={embedded ? "tell-bar shrink-0 border-t border-[var(--line)] bg-[var(--bg)] pt-3" : "ask-composer sticky bottom-[calc(var(--tabbar-h)+env(safe-area-inset-bottom))] flex gap-2 bg-[var(--bg)] pt-2"}
+        className={embedded ? "tell-bar shrink-0 border-t border-[var(--line)] bg-[var(--bg)] pt-3" : "ask-composer tell-bar sticky bottom-[calc(var(--tabbar-h)+env(safe-area-inset-bottom))]"}
         onSubmit={(e) => {
           e.preventDefault();
           if (aloud || talk) unlockAudio();
           void ask(input);
         }}
       >
-        {/* In a sheet (Home's Tell me, the helper's button) it takes Tell me's shapes: a round
-            mic, a pill box and a round send, as on Home's log card. */}
-        {canSpeak &&
-          (embedded ? (
-            <button type="button" className={`round-btn ${listening ? "mic-on" : "tint-guide"}`} onClick={toggleListening} aria-pressed={listening} aria-label={listening ? "Stop listening" : "Speak"} disabled={busy}>
-              <Icon name="mic" size={22} />
-            </button>
-          ) : (
-            <button type="button" className={`btn mic ${listening ? "mic-on" : ""}`} onClick={toggleListening} aria-pressed={listening} aria-label={listening ? "Stop listening" : "Speak"} disabled={busy}>
-              {listening ? <span className="dot dot-danger" /> : <Icon name="mic" />}
-            </button>
-          ))}
-        <input className={embedded ? "tell-box text-[var(--fg)]" : "input flex-1"} value={input} onChange={(e) => setInput(e.target.value)} placeholder={listening ? (talk ? "Listening… say something, or tap End" : "Listening…") : talk && busy ? "Thinking…" : "Ask or tell me"} aria-label="Your question" autoComplete="off" enterKeyHint="send" autoFocus={embedded && !autoAsk} />
-        <button type="submit" className={embedded ? "round-btn bg-[var(--accent)] text-[var(--accent-fg)] disabled:opacity-45" : "btn btn-primary"} disabled={busy || !input.trim()} aria-label="Send">
-          <Icon name="send" size={embedded ? 20 : undefined} />
+        {/* Tell me's shapes, here and in Home's sheet: a round mic, a pill box and a round send,
+            as on Home's log card. On Ask they float in one rounded bar above the tab bar. */}
+        {canSpeak && (
+          <button type="button" className={`round-btn ${listening ? "mic-on" : "tint-guide"}`} onClick={toggleListening} aria-pressed={listening} aria-label={listening ? "Stop listening" : "Speak"} disabled={busy}>
+            <Icon name="mic" size={22} />
+          </button>
+        )}
+        <input className="tell-box text-[var(--fg)]" value={input} onChange={(e) => setInput(e.target.value)} placeholder={listening ? (talk ? "Listening… say something, or tap End" : "Listening…") : talk && busy ? "Thinking…" : "Ask or tell me"} aria-label="Your question" autoComplete="off" enterKeyHint="send" autoFocus={embedded && !autoAsk} />
+        <button type="submit" className="round-btn bg-[var(--accent)] text-[var(--accent-fg)] disabled:opacity-45" disabled={busy || !input.trim()} aria-label="Send">
+          <Icon name="send" size={20} />
         </button>
       </form>
     </div>

@@ -1,16 +1,11 @@
 "use client";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useMe } from "@/lib/me-context";
-import { can, type HomeSummary, type Me, type RpcError } from "@/lib/types";
-import { childName } from "@/lib/names";
-import { supabaseBrowser } from "@/lib/supabase/client";
-import { homeSummary } from "@/lib/server/child";
-import { quickContextOf, type QuickContext } from "@/lib/assistant/quick-context";
-import { Assistant } from "./Assistant";
+import { can } from "@/lib/types";
+import { screenOf } from "@/lib/assistant/screen-questions";
 import { Icon } from "./Icon";
-import { Sheet } from "./Sheet";
 import { fabLift, type Box } from "@/lib/fab-place";
 
 const MAX_LIFT = 160;
@@ -51,60 +46,25 @@ function contentBoxes(base: Box, maxLift: number): Box[] {
 }
 
 /**
- * The helper's own screens, Home (its "Tell me" is already in the log card) and More (its
- * first rows are the helper's) carry no button.
+ * Every screen carries the star (Mido, 12 December: "the star on Home too, the star opens the
+ * entire chat") but the helper's own screen, and Home, where it floated on the log rows' round
+ * buttons: there it is in the header (components/HomeHeader). On a form it rests clear of the
+ * note field and Save (fabLift below), and it steps aside while the keyboard is up (globals.css).
  */
-// Not on a log or edit form either: it sat on the note field, and a form has its own Save at the thumb.
-// The child's day is such a form.
-const NOT_HERE = [/^\/$/, /^\/ask(\/|$)/, /^\/chat(\/|$)/, /^\/me$/, /^\/baby\/log\//, /^\/baby\/entry\//, /^\/baby\/day$/, /^\/entry\//, /^\/members\/([0-9a-f-]{36}|new)$/];
-
-/** Which screen the question came from, as the helper's prompt knows them (app/api/assistant). */
-function screenOf(path: string): string | null {
-  if (path.startsWith("/baby/milk")) return "milk";
-  if (path.startsWith("/baby")) return "child";
-  if (path.startsWith("/calendar")) return "calendar";
-  return null;
-}
+const NOT_HERE = [/^\/$/, /^\/ask(\/|$)/];
 
 /**
- * A question or two about the screen it was opened from, as one-tap rows in the empty sheet.
- * Questions only, never a phrase that logs something ("Put 120 ml in the freezer" would save in
- * one tap).
- */
-function questionsFor(screen: string | null, me: Me): string[] {
-  const child = childName(me);
-  if (screen === "milk") return ["How long will the fridge last?", "What is in the freezer?"];
-  if (screen === "child" && can(me, "lana", "view")) return [`When did ${child} last feed?`, `How did ${child} sleep last night?`];
-  if (screen === "calendar" && can(me, "calendar", "view")) return ["What is on tomorrow?"];
-  return [];
-}
-
-/**
- * The helper from any screen (Mido, 12 November: "a floating button to chat with the helper
- * from any screen"): a round button above the tab bar, on the right, that opens the helper in
- * a sheet over the screen, so the screen stays where it was. Plain logs are saved at once
- * there too: the child's quick context is fetched when the sheet opens. Hidden while a sheet
- * is open or the keyboard is up (globals.css), and moved up clear of a screen's bottom button.
+ * The helper from any screen (Mido, 12 November; the full chat since 12 December): a round star
+ * above the tab bar, on the right, that opens the helper's own screen with the chat as it was
+ * in this tab and the screen it came from (`?from=`, for the first questions and the prompt).
+ * Plain logs are saved at once there too. Hidden while a sheet is open or the keyboard is up
+ * (globals.css), and moved up clear of a screen's bottom button.
  */
 export function HelperFab() {
   const me = useMe();
   const path = usePathname() ?? "/";
-  const [open, setOpen] = useState<number | null>(null);
-  const [quick, setQuick] = useState<QuickContext | null>(null);
-  // The sheet stays as tall as what it holds until the chat starts, then fills the screen so the
-  // conversation scrolls inside it (an empty full-height sheet was a screen of blank).
-  const [tall, setTall] = useState(false);
-  const ref = useRef<HTMLButtonElement>(null);
+  const ref = useRef<HTMLAnchorElement>(null);
   const hidden = !can(me, "assistant", "view") || NOT_HERE.some((r) => r.test(path));
-  // The button lives in the app's layout and outlives a screen: an answer's link (an entry,
-  // the calendar) moves to another screen, and the sheet must close with it, or it would cover
-  // the new screen and keep it from scrolling.
-  const lastPath = useRef(path);
-  useEffect(() => {
-    if (lastPath.current === path) return;
-    lastPath.current = path;
-    setOpen(null);
-  }, [path]);
   // Where the button rests. A screen's own bottom button (Milk's "Put a bottle away") wins the
   // spot: the helper's button moves up just enough to clear it. Then it slides up to the
   // nearest spot where it covers nothing a person reads or taps (a row's amount, "Send an
@@ -157,33 +117,10 @@ export function HelperFab() {
   }, [path, hidden]);
   if (hidden) return null;
 
-  const show = () => {
-    setTall(false);
-    setOpen((n) => (n ?? 0) + 1);
-    if (can(me, "lana", "add")) {
-      // Offline or refused: no quick logs, and the helper still answers.
-      // The child this phone shows (me.shown, two or more children), else today's call.
-      homeSummary(supabaseBrowser(), me)
-        .then(
-          ({ data }: { data: unknown }) => setQuick(quickContextOf(data as HomeSummary | RpcError | null, me)),
-          () => setQuick(null),
-        );
-    }
-  };
-
+  const from = screenOf(path);
   return (
-    <>
-      <button ref={ref} type="button" className="helper-fab" aria-label="Ask the helper" onClick={show}>
-        <Icon name="sparkles" size={26} />
-      </button>
-      {open != null && (
-        <Sheet title="Helper" fill={tall} onClose={() => setOpen(null)}>
-          <Assistant key={open} embedded suggestions={questionsFor(screenOf(path), me)} quick={quick} screen={screenOf(path)} onStart={() => setTall(true)} />
-          <Link prefetch={false} href="/ask" className="muted flex min-h-[44px] shrink-0 items-center self-end text-sm font-semibold" onClick={() => setOpen(null)}>
-            Open the full chat ›
-          </Link>
-        </Sheet>
-      )}
-    </>
+    <Link ref={ref} prefetch={false} href={from ? `/ask?from=${from}` : "/ask"} className="helper-fab" aria-label="Ask the helper">
+      <Icon name="sparkles" size={26} />
+    </Link>
   );
 }
